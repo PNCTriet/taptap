@@ -193,7 +193,16 @@ export function OffDayApp() {
       );
       break;
     case "map":
-      content = <PersonalMap state={state} t={t} onScan={scanNfc} onCollection={() => setScreen({ name: "collection" })} />;
+      content = (
+        <PersonalMap
+          state={state}
+          t={t}
+          onScan={scanNfc}
+          onCollection={() => setScreen({ name: "collection" })}
+          onDraw={startDraw}
+          onVisited={(id) => update((s) => ({ ...s, visited: { ...s.visited, [id]: new Date().toISOString() } }))}
+        />
+      );
       break;
     case "collection":
       content = <Collection state={state} t={t} onBack={() => setScreen({ name: "map" })} />;
