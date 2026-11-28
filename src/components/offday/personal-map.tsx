@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ANIMALS, getAnimal } from "@/data/offday/animals";
 import { isBlankDrawing } from "@/lib/offday/drawing";
+import { ADMIN_MAP_STORAGE_KEY } from "@/features/offday/admin/schema";
 import { latLngToPercent, loadAdminMap, type AdminMapData } from "@/lib/offday/calibration";
 import { cellPosition, enclosurePadPath, MAP_IMAGE, pickMotion } from "@/lib/offday/map";
 import {
@@ -78,6 +79,11 @@ export function PersonalMap({ state, t, onScan, onCollection, onDraw, onVisited,
 
   useEffect(() => {
     setAdmin(loadAdminMap());
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === null || event.key === ADMIN_MAP_STORAGE_KEY) setAdmin(loadAdminMap());
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
   }, []);
 
   function clamp(next: View): View {

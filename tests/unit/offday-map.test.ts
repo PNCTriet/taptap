@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { getAnimal } from "@/data/offday/animals";
 import { PATH_GRAPH } from "@/data/offday/path-graph";
-import { fitAffine, latLngToPercent, parseAdminMap } from "@/lib/offday/calibration";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { ADMIN_MAP_STORAGE_KEY, createEmptyAdminMap } from "@/features/offday/admin/schema";
+import { saveAdminMap } from "@/features/offday/admin/storage";
+import { shortestPath } from "@/features/offday/wrapped/route";
+import { EMPTY_ADMIN_MAP, latLngToPercent, readAdminMap } from "@/lib/offday/calibration";
+import { WRAPPED_PATH } from "@/lib/offday/map";
 import { animalForTag, routeBetween, walkMinutes } from "@/lib/offday/route";
 
 describe("Off Day path graph", () => {
@@ -22,27 +28,55 @@ describe("Off Day path graph", () => {
     expect(animalForTag("gate-lion", { sutu: "gate-lion" })?.id).toBe("sutu");
   });
 
-  it("fits an affine lat/lng onto map percent from part 3 anchors", () => {
-    const affine = fitAffine([
-      { lat: 10, lng: 106, x: 0, y: 0 },
-      { lat: 11, lng: 106, x: 100, y: 0 },
-      { lat: 10, lng: 107, x: 0, y: 100 },
-    ]);
-    expect(affine).not.toBeNull();
-    const mid = latLngToPercent(affine!, 10.5, 106.5);
-    expect(mid.x).toBeCloseTo(50, 4);
-    expect(mid.y).toBeCloseTo(50, 4);
-    const parsed = parseAdminMap({
-      calibration: {
-        anchors: [
-          { lat: 10, lng: 106, x: 0, y: 100 },
-          { lat: 12, lng: 106, x: 0, y: 0 },
-          { lat: 10, lng: 108, x: 100, y: 100 },
-        ],
-      },
-      enclosures: [{ id: "voi", nfc: "voi", lat: 10.78, lng: 106.7 }],
+  it("reads GPS calibration and NFC codes from the admin map document", () => {
+    const doc = createEmptyAdminMap("2026-11-28T00:00:00.000Z");
+    const anchor = (id: string, mapX: number, mapY: number, lat: number, lng: number) => ({
+      id,
+      mapX,
+      mapY,
+      lat,
+      lng,
+      accuracyMeters: 5,
+      samples: 3,
     });
-    expect(parsed.affine).not.toBeNull();
-    expect(parsed.pins.voi?.nfc).toBe("voi");
+    doc.calibration.anchors = [
+      anchor("a", 0, 0, 10, 106),
+      anchor("b", 100, 0, 11, 106),
+      anchor("c", 0, 100, 10, 107),
+    ];
+    doc.enclosures = doc.enclosures.map((e) => (e.animalId === "voi" ? { ...e, nfcTagCode: "elephant-01" } : e));
+    const store = new Map<string, string>();
+    const storage = { getItem: (key: string) => store.get(key) ?? null, setItem: (key: string, value: string) => void store.set(key, value) };
+    expect(ADMIN_MAP_STORAGE_KEY).toBe("taptap_offday_admin_map_v1");
+    expect(readAdminMap(storage).affine).toBeNull();
+    saveAdminMap(storage, doc);
+    const data = readAdminMap(storage);
+    expect(data.affine).not.toBeNull();
+    const mid = latLngToPercent(data.affine!, 10.5, 106.5);
+    expect(mid.x).toBeCloseTo(50, 3);
+    expect(mid.y).toBeCloseTo(50, 3);
+    expect(data.pins.voi?.nfc).toBe("elephant-01");
+    expect(data.pins.sutu?.nfc).toBeUndefined();
+    expect(animalForTag("elephant-01", { voi: data.pins.voi!.nfc! })?.id).toBe("voi");
+  });
+
+  it("ignores unreadable admin data instead of throwing", () => {
+    expect(readAdminMap({ getItem: () => "{not json" })).toEqual(EMPTY_ADMIN_MAP);
+    expect(readAdminMap({ getItem: () => JSON.stringify({ calibration: { anchors: [] } }) })).toEqual(EMPTY_ADMIN_MAP);
+    expect(readAdminMap(null)).toEqual(EMPTY_ADMIN_MAP);
+  });
+
+  it("sends Finish to the Wrapped page, which exists", () => {
+    expect(WRAPPED_PATH).toBe("/offday/wrapped");
+    expect(existsSync(join(process.cwd(), "src/app/offday/wrapped/page.tsx"))).toBe(true);
+    const app = readFileSync(join(process.cwd(), "src/components/offday/offday-app.tsx"), "utf8");
+    expect(app).toContain("router.push(WRAPPED_PATH)");
+  });
+
+  it("has a single walking graph, and Wrapped routes over it", () => {
+    expect(existsSync(join(process.cwd(), "src/features/offday/wrapped/walk-graph.ts"))).toBe(false);
+    const route = readFileSync(join(process.cwd(), "src/features/offday/wrapped/route.ts"), "utf8");
+    expect(route).toContain('@/data/offday/path-graph');
+    expect(shortestPath("cong-a", "voi")?.dist).toBeGreaterThan(50);
   });
 });

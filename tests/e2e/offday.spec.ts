@@ -68,4 +68,26 @@ test.describe("Off Day v5 core flow", () => {
     await page.getByRole("button", { name: "Hoàn thành", exact: true }).click();
     await expect(page.getByText(/Mimi mất chiều 21\/10\/2026/)).toBeVisible();
   });
+
+  test("Finish the walk opens Wrapped for the drawings on the map", async ({ page }) => {
+    const png =
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+    await page.evaluate((dataUrl) => {
+      localStorage.setItem(
+        "taptap_offday_v1",
+        JSON.stringify({
+          user: { name: "Guest", email: "" },
+          drawings: { capybara: { dataUrl, durationSec: 30, autoSubmit: false, createdAt: "2026-11-28T03:00:00.000Z" } },
+          order: ["capybara"],
+          visited: {},
+          onboarded: true,
+        })
+      );
+    }, png);
+    await page.reload();
+    await page.getByRole("button", { name: "My map" }).click();
+    await expect(page.getByRole("heading", { name: "Your map" })).toBeVisible();
+    await page.getByRole("button", { name: "Finish the walk" }).click();
+    await expect(page).toHaveURL(/\/offday\/wrapped$/);
+  });
 });

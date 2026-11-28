@@ -2,7 +2,7 @@ import { ANIMALS, TITLES, type OffdayTitle } from "@/data/offday/animals";
 import type { LocalizedText } from "@/types/domain";
 import type { OffdayState } from "@/lib/offday/state";
 import { routeThrough } from "@/features/offday/wrapped/route";
-import type { OffdayGraphPoint } from "@/features/offday/wrapped/walk-graph";
+import type { MapPoint as OffdayGraphPoint } from "@/data/offday/path-graph";
 
 /** Metres per step, from the Summit Your Drawing demo. */
 export const STEP_METERS = 0.75;

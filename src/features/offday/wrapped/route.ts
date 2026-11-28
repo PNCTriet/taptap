@@ -3,11 +3,8 @@
  * own units (treated as metres by the tour summary).
  */
 import { getAnimal } from "@/data/offday/animals";
-import {
-  OFFDAY_LANDMARKS,
-  OFFDAY_PATH_GRAPH,
-  type OffdayGraphPoint,
-} from "@/features/offday/wrapped/walk-graph";
+import { PATH_GRAPH, type MapPoint as OffdayGraphPoint } from "@/data/offday/path-graph";
+import { OFFDAY_LANDMARKS } from "@/features/offday/wrapped/landmarks";
 
 type Adj = Map<string, Array<{ to: string; w: number }>>;
 
@@ -21,7 +18,7 @@ function adjacency(): Adj {
     list.push({ to, w: weight });
     built.set(from, list);
   };
-  for (const edge of OFFDAY_PATH_GRAPH.edges) {
+  for (const edge of PATH_GRAPH.edges) {
     add(edge[0], edge[1], edge[2]);
     add(edge[1], edge[0], edge[2]);
   }
@@ -30,7 +27,7 @@ function adjacency(): Adj {
 }
 
 export function nodePosition(id: string): OffdayGraphPoint | null {
-  const node = OFFDAY_PATH_GRAPH.nodes[id];
+  const node = PATH_GRAPH.nodes[id];
   if (node) return { x: node.x, y: node.y };
   const animal = getAnimal(id);
   if (animal) return { x: animal.cell.x, y: animal.cell.y };
@@ -40,7 +37,7 @@ export function nodePosition(id: string): OffdayGraphPoint | null {
 }
 
 function attachId(id: string): string {
-  return OFFDAY_PATH_GRAPH.animalSnap[id]?.attach ?? id;
+  return PATH_GRAPH.animalSnap[id]?.attach ?? id;
 }
 
 export function shortestPath(
