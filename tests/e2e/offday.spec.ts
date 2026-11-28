@@ -32,19 +32,31 @@ test.describe("Off Day v5 core flow", () => {
     await expect(page.getByRole("heading", { name: "Save your drawing" })).toBeVisible();
     await page.getByRole("button", { name: "Continue without signing in" }).click();
 
+    // Personal map: the drawing sits on the Capybara cell, the rest are dashed outlines.
+    await expect(page.getByRole("heading", { name: "Your map" })).toBeVisible();
+    await expect(page.getByText("1 / 15")).toBeVisible();
+    await expect(page.locator('[data-cell="capybara"] img')).toHaveCount(1);
+    await expect(page.locator(".pad-empty")).toHaveCount(14);
+    const stored = await page.evaluate(() => JSON.parse(localStorage.getItem("taptap_offday_v1") ?? "{}"));
+    expect(stored.order).toEqual(["capybara"]);
+    expect(stored.drawings.capybara.dataUrl).toMatch(/^data:image\/png;base64,/);
+    expect(stored.user).toEqual({ name: "Guest", email: "" });
+
+    await page.getByRole("button", { name: "Collection" }).click();
     await expect(page.getByRole("heading", { name: "Collection" })).toBeVisible();
     await page.getByRole("button", { name: "Skip", exact: true }).click().catch(() => undefined);
     await expect(page.getByText("1 of 15 enclosures drawn")).toBeVisible();
+    await page.getByRole("button", { name: "Back to map" }).click();
 
     // Second scan goes to the simulated NFC picker, without onboarding.
-    await page.getByRole("button", { name: "Scan the next enclosure" }).click();
+    await page.getByRole("button", { name: "Scan NFC" }).click();
     await expect(page.getByRole("heading", { name: "Choose enclosure" })).toBeVisible();
   });
 
   test("NFC tag link opens the artboard and the lion gets the memorial screen in Vietnamese", async ({ page }) => {
     await page.getByRole("button", { name: "VI", exact: true }).click();
     await page.evaluate(() =>
-      localStorage.setItem("offday:v1", JSON.stringify({ version: 1, onboarded: true, guest: true, drawings: {}, order: [] }))
+      localStorage.setItem("taptap_offday_v1", JSON.stringify({ user: { name: "Guest", email: "" }, drawings: {}, order: [], visited: {}, onboarded: true }))
     );
     await page.goto("/offday?tag=sutu");
     await expect(page).toHaveURL(/\/offday$/);

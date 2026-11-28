@@ -2,22 +2,20 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useExplorer } from "@/context/explorer-context";
+import { ANIMALS, FIRST_ANIMAL, MEMORIAL_ANIMAL, getAnimal } from "@/data/offday/animals";
 import {
-  findOffDayAnimal,
-  OFFDAY_ANIMALS,
-  OFFDAY_FIRST_ANIMAL,
-} from "@/features/offday/animals";
-import type { Drawing } from "@/features/offday/drawing";
-import {
-  createOffDayState,
-  loadOffDayState,
-  persistOffDayState,
-  saveDrawing,
-  type OffDayState,
-} from "@/features/offday/storage";
+  emptyState,
+  loadState,
+  resetState,
+  saveState,
+  withDrawing,
+  type OffdayDrawing,
+  type OffdayState,
+} from "@/lib/offday/state";
 import type { LocalizedText } from "@/types/domain";
 import { Artboard } from "./artboard";
 import { Collection } from "./collection";
+import { PersonalMap } from "./personal-map";
 import { ResultScreen } from "./result-screen";
 
 type Screen =
@@ -26,7 +24,10 @@ type Screen =
   | { name: "draw"; animalId: string; runId: number }
   | { name: "result"; animalId: string }
   | { name: "login" }
-  | { name: "collection"; grid?: boolean };
+  | { name: "map" }
+  | { name: "collection" };
+
+const GUEST = { name: "Guest", email: "" };
 
 function LocalePill() {
   const { locale, setLocale } = useExplorer();
@@ -58,24 +59,23 @@ function OffDayMark() {
 
 export function OffDayApp() {
   const { t, isAuthenticated, isSupabaseConfigured, signInWithGoogle, user, authError, hydrated } = useExplorer();
-  const [state, setState] = useState<OffDayState>(createOffDayState);
+  const [state, setState] = useState<OffdayState>(emptyState);
   const [ready, setReady] = useState(false);
   const [screen, setScreen] = useState<Screen>({ name: "welcome" });
   const [signInError, setSignInError] = useState<string | null>(null);
 
-  // Load local progress and handle NFC tag links (?tag=capybara) and the OAuth return (?step=collection).
+  // Load local progress; handle NFC tag links (?tag=capybara) and the OAuth return (?step=map).
   useEffect(() => {
-    const loaded = loadOffDayState();
-    setState(loaded);
+    setState(loadState());
     const params = new URLSearchParams(window.location.search);
-    const tag = findOffDayAnimal(params.get("tag"));
+    const tag = getAnimal(params.get("tag"));
     if (tag) {
       setScreen({ name: "draw", animalId: tag.id, runId: Date.now() });
     } else if (params.get("auth_error")) {
       setScreen({ name: "login" });
       setSignInError("callback_failed");
-    } else if (params.get("step") === "collection") {
-      setScreen({ name: "collection", grid: true });
+    } else if (params.get("step") === "map") {
+      setScreen({ name: "map" });
     }
     if (params.has("tag") || params.has("step") || params.has("auth_error")) {
       window.history.replaceState(null, "", window.location.pathname);
@@ -83,13 +83,21 @@ export function OffDayApp() {
     setReady(true);
   }, []);
 
-  const update = useCallback((fn: (s: OffDayState) => OffDayState) => {
+  const update = useCallback((fn: (s: OffdayState) => OffdayState) => {
     setState((prev) => {
       const next = fn(prev);
-      persistOffDayState(next);
+      saveState(next);
       return next;
     });
   }, []);
+
+  // Real Google sign-in (Supabase OAuth): mirror the account into the local state's user.
+  useEffect(() => {
+    if (!ready || !hydrated || !isAuthenticated || !user) return;
+    const email = user.email ?? "";
+    if (state.user && state.user.email === email && email) return;
+    update((s) => ({ ...s, user: { name: user.displayName || user.name || email, email } }));
+  }, [ready, hydrated, isAuthenticated, user, state.user, update]);
 
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -98,35 +106,31 @@ export function OffDayApp() {
   const startDraw = (animalId: string) => setScreen({ name: "draw", animalId, runId: Date.now() });
 
   const scanNfc = () => {
-    if (state.order.length === 0) startDraw(OFFDAY_FIRST_ANIMAL);
+    if (state.order.length === 0) startDraw(FIRST_ANIMAL);
     else setScreen({ name: "pick" });
   };
 
   const onSubmit = useCallback(
-    (drawing: Drawing) => {
-      update((s) => saveDrawing(s, drawing));
-      setScreen({ name: "result", animalId: drawing.animalId });
+    (animalId: string, drawing: OffdayDrawing) => {
+      update((s) => withDrawing(s, animalId, drawing));
+      setScreen({ name: "result", animalId });
     },
     [update]
   );
 
   const afterResult = () => {
-    const firstEver = state.order.length <= 1;
-    if (firstEver && !isAuthenticated && !state.guest) setScreen({ name: "login" });
-    else setScreen({ name: "collection" });
+    if (!state.user && !isAuthenticated) setScreen({ name: "login" });
+    else setScreen({ name: "map" });
   };
 
   const resetDemo = () => {
     const ok = window.confirm(t({ en: "Reset the demo? Your drawings on this device will be deleted.", vi: "Reset demo? Các bức vẽ trên máy này sẽ bị xóa." }));
     if (!ok) return;
-    const fresh = createOffDayState();
-    persistOffDayState(fresh);
-    setState(fresh);
+    setState(resetState());
     setScreen({ name: "welcome" });
   };
 
-  const drawings = state.order.map((id) => state.drawings[id]).filter((d): d is Drawing => Boolean(d));
-  const dark = screen.name === "result" && Boolean(findOffDayAnimal(screen.animalId)?.memorial);
+  const dark = screen.name === "result" && screen.animalId === MEMORIAL_ANIMAL;
 
   useEffect(() => {
     document.body.style.background = dark ? "#000" : "";
@@ -137,24 +141,19 @@ export function OffDayApp() {
 
   if (!ready) return <div className="od-phone" />;
 
+  const hasDrawings = state.order.length > 0;
   let content: React.ReactNode = null;
   switch (screen.name) {
     case "welcome":
       content = (
-        <Welcome
-          t={t}
-          hasDrawings={drawings.length > 0}
-          onScan={scanNfc}
-          onCollection={() => setScreen({ name: "collection", grid: true })}
-          onReset={resetDemo}
-        />
+        <Welcome t={t} hasDrawings={hasDrawings} onScan={scanNfc} onMap={() => setScreen({ name: "map" })} onReset={resetDemo} />
       );
       break;
     case "pick":
-      content = <PickEnclosure t={t} state={state} onPick={startDraw} onBack={() => setScreen({ name: "welcome" })} />;
+      content = <PickEnclosure t={t} state={state} onPick={startDraw} onBack={() => setScreen(hasDrawings ? { name: "map" } : { name: "welcome" })} />;
       break;
     case "draw": {
-      const animal = findOffDayAnimal(screen.animalId)!;
+      const animal = getAnimal(screen.animalId)!;
       content = (
         <Artboard
           key={screen.runId}
@@ -168,7 +167,7 @@ export function OffDayApp() {
       break;
     }
     case "result": {
-      const animal = findOffDayAnimal(screen.animalId)!;
+      const animal = getAnimal(screen.animalId)!;
       const drawing = state.drawings[screen.animalId];
       content = drawing ? <ResultScreen animal={animal} drawing={drawing} t={t} onContinue={afterResult} /> : null;
       break;
@@ -182,28 +181,22 @@ export function OffDayApp() {
           error={signInError ?? authError}
           onGoogle={async () => {
             setSignInError(null);
-            const res = await signInWithGoogle("/offday?step=collection");
+            const res = await signInWithGoogle("/offday?step=map");
             if (!res.ok) setSignInError(res.error ?? "error");
           }}
           onGuest={() => {
-            update((s) => ({ ...s, guest: true }));
-            setScreen({ name: "collection" });
+            update((s) => ({ ...s, user: s.user ?? GUEST }));
+            setScreen({ name: "map" });
           }}
-          onContinue={() => setScreen({ name: "collection" })}
+          onContinue={() => setScreen({ name: "map" })}
         />
       );
       break;
+    case "map":
+      content = <PersonalMap state={state} t={t} onScan={scanNfc} onCollection={() => setScreen({ name: "collection" })} />;
+      break;
     case "collection":
-      content = (
-        <Collection
-          key={screen.grid ? "grid" : "carousel"}
-          drawings={drawings}
-          t={t}
-          startInGrid={screen.grid}
-          onScanNext={scanNfc}
-          onHome={() => setScreen({ name: "welcome" })}
-        />
-      );
+      content = <Collection state={state} t={t} onBack={() => setScreen({ name: "map" })} />;
       break;
   }
 
@@ -212,7 +205,7 @@ export function OffDayApp() {
 
 type T = (text: LocalizedText) => string;
 
-function Welcome({ t, hasDrawings, onScan, onCollection, onReset }: { t: T; hasDrawings: boolean; onScan: () => void; onCollection: () => void; onReset: () => void }) {
+function Welcome({ t, hasDrawings, onScan, onMap, onReset }: { t: T; hasDrawings: boolean; onScan: () => void; onMap: () => void; onReset: () => void }) {
   return (
     <section className="od-screen">
       <div className="od-topbar">
@@ -230,12 +223,15 @@ function Welcome({ t, hasDrawings, onScan, onCollection, onReset }: { t: T; hasD
         </p>
       </div>
       <div className="od-welcome-art" aria-hidden>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img className="a0" src="/offday/guides/meerkat.svg" alt="" />
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img className="a1" src="/offday/guides/capybara.svg" alt="" />
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img className="a2" src="/offday/guides/cong.svg" alt="" />
+        {(["meerkat", "capybara", "cong"] as const).map((id, i) => (
+          <svg key={id} className={`a${i}`} viewBox="0 0 512 512">
+            <g fill="none" stroke="#111" strokeWidth={18} strokeLinecap="round" strokeLinejoin="round">
+              {getAnimal(id)!.guidePaths.map((d, k) => (
+                <path key={k} d={d} />
+              ))}
+            </g>
+          </svg>
+        ))}
       </div>
       <p className="od-caption">
         {hasDrawings
@@ -248,8 +244,8 @@ function Welcome({ t, hasDrawings, onScan, onCollection, onReset }: { t: T; hasD
           {t({ en: "Scan NFC", vi: "Quét NFC" })}
         </button>
         {hasDrawings ? (
-          <button type="button" className="od-btn block" onClick={onCollection}>
-            {t({ en: "My collection", vi: "Bộ sưu tập của tôi" })}
+          <button type="button" className="od-btn block" onClick={onMap}>
+            {t({ en: "My map", vi: "Bản đồ của tôi" })}
           </button>
         ) : null}
         <div style={{ textAlign: "center" }}>
@@ -262,7 +258,7 @@ function Welcome({ t, hasDrawings, onScan, onCollection, onReset }: { t: T; hasD
   );
 }
 
-function PickEnclosure({ t, state, onPick, onBack }: { t: T; state: OffDayState; onPick: (id: string) => void; onBack: () => void }) {
+function PickEnclosure({ t, state, onPick, onBack }: { t: T; state: OffdayState; onPick: (id: string) => void; onBack: () => void }) {
   return (
     <section className="od-screen scroll">
       <div className="od-topbar">
@@ -273,11 +269,11 @@ function PickEnclosure({ t, state, onPick, onBack }: { t: T; state: OffDayState;
         {t({ en: "NFC is simulated here: pick the enclosure whose tag you just tapped.", vi: "Giả lập NFC: chọn chuồng có thẻ bạn vừa chạm." })}
       </p>
       <div className="od-grid2">
-        {OFFDAY_ANIMALS.map((a) => {
+        {ANIMALS.map((a) => {
           const done = Boolean(state.drawings[a.id]);
           return (
             <button key={a.id} type="button" className={`od-pick${done ? " done" : ""}`} onClick={() => onPick(a.id)}>
-              {t(a.short)}
+              <span><span aria-hidden style={{ marginRight: 6 }}>{a.emoji}</span>{t(a.short)}</span>
               <small>{done ? t({ en: "Drawn", vi: "Đã vẽ" }) : t({ en: "Not drawn", vi: "Chưa vẽ" })}</small>
             </button>
           );

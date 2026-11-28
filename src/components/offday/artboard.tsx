@@ -2,18 +2,18 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Eraser, Pencil, Undo2 } from "lucide-react";
-import type { OffDayAnimal } from "@/features/offday/animals";
-import { OFFDAY_DRAW_SECONDS } from "@/features/offday/animals";
+import { DRAW_SECONDS as OFFDAY_DRAW_SECONDS, type OffdayAnimal } from "@/data/offday/animals";
 import {
-  BRUSH_WIDTH,
+  BRUSH_PX,
   formatClock,
   roundPoint,
   strokeToPath,
   strokesHitAt,
-  type Drawing,
+  strokesToPng,
   type Point,
   type Stroke,
-} from "@/features/offday/drawing";
+} from "@/lib/offday/drawing";
+import type { OffdayDrawing } from "@/lib/offday/state";
 import type { LocalizedText } from "@/types/domain";
 
 type Tool = "pen" | "eraser";
@@ -28,11 +28,11 @@ const COACH_STEPS: { target: CoachTarget; text: LocalizedText; shape: "pill" | "
 ];
 
 interface ArtboardProps {
-  animal: OffDayAnimal;
+  animal: OffdayAnimal;
   showOnboarding: boolean;
   t: (text: LocalizedText) => string;
   onOnboarded: () => void;
-  onSubmit: (drawing: Drawing) => void;
+  onSubmit: (animalId: string, drawing: OffdayDrawing) => void;
 }
 
 export function Artboard({ animal, showOnboarding, t, onOnboarded, onSubmit }: ArtboardProps) {
@@ -44,6 +44,7 @@ export function Artboard({ animal, showOnboarding, t, onOnboarded, onSubmit }: A
   const [coach, setCoach] = useState<number | null>(showOnboarding ? -1 : null);
   const [remaining, setRemaining] = useState(OFFDAY_DRAW_SECONDS);
   const [aspect, setAspect] = useState(1.4);
+  const [canvasWidth, setCanvasWidth] = useState(358);
 
   const canvasRef = useRef<HTMLDivElement>(null);
   const refs = {
@@ -64,11 +65,13 @@ export function Artboard({ animal, showOnboarding, t, onOnboarded, onSubmit }: A
       if (submitted.current) return;
       submitted.current = true;
       const used = startedAt.current ? (Date.now() - startedAt.current) / 1000 : 0;
-      onSubmit({
-        animalId: animal.id,
-        strokes: strokesRef.current,
-        seconds: Math.min(OFFDAY_DRAW_SECONDS, Math.round(used * 10) / 10),
-        autoSubmitted: auto,
+      const box = canvasRef.current?.getBoundingClientRect();
+      const dataUrl = strokesToPng(strokesRef.current, box?.width ?? 358, box?.height ?? 500, Math.min(2, window.devicePixelRatio || 1));
+      onSubmit(animal.id, {
+        dataUrl,
+        // Same rule as demo-v5: at least 1s; a timeout counts as the full 60s.
+        durationSec: auto ? OFFDAY_DRAW_SECONDS : Math.max(1, Math.round(used)),
+        autoSubmit: auto,
         createdAt: new Date().toISOString(),
       });
     },
@@ -95,7 +98,10 @@ export function Artboard({ animal, showOnboarding, t, onOnboarded, onSubmit }: A
     if (!el) return;
     const update = () => {
       const r = el.getBoundingClientRect();
-      if (r.width > 0) setAspect(r.height / r.width);
+      if (r.width > 0) {
+        setAspect(r.height / r.width);
+        setCanvasWidth(r.width);
+      }
     };
     update();
     const ro = new ResizeObserver(update);
@@ -199,12 +205,17 @@ export function Artboard({ animal, showOnboarding, t, onOnboarded, onSubmit }: A
         onPointerCancel={onPointerUp}
         data-testid="od-canvas"
       >
-        {hint && animal.guide ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img className="od-hint" src={animal.guide} alt="" />
+        {hint && animal.guidePaths.length > 0 ? (
+          <svg className="od-hint" viewBox="0 0 512 512" aria-hidden>
+            <g fill="none" stroke="#555" strokeWidth={20} strokeLinecap="round" strokeLinejoin="round">
+              {animal.guidePaths.map((d, i) => (
+                <path key={i} d={d} />
+              ))}
+            </g>
+          </svg>
         ) : null}
         <svg viewBox={`0 0 1 ${aspect}`} preserveAspectRatio="xMidYMid meet" aria-hidden>
-          <g fill="none" stroke="#111" strokeWidth={BRUSH_WIDTH} strokeLinecap="round" strokeLinejoin="round">
+          <g fill="none" stroke="#111" strokeWidth={BRUSH_PX / canvasWidth} strokeLinecap="round" strokeLinejoin="round">
             {strokes.map((s, i) => (
               <path key={i} d={strokeToPath(s)} />
             ))}
@@ -227,8 +238,7 @@ export function Artboard({ animal, showOnboarding, t, onOnboarded, onSubmit }: A
           role="switch"
           className="od-toggle"
           aria-checked={hint}
-          disabled={!animal.guide}
-          title={animal.guide ? undefined : t({ en: "No hint for this animal yet", vi: "Con vật này chưa có gợi ý" })}
+          disabled={animal.guidePaths.length === 0}
           onClick={() => setHint((v) => !v)}
         >
           <span className="sw" />

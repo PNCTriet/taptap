@@ -1,14 +1,13 @@
 "use client";
 
 import { useEffect, useMemo, useRef } from "react";
-import type { OffDayAnimal } from "@/features/offday/animals";
-import type { Drawing } from "@/features/offday/drawing";
+import { MEMORIAL_ANIMAL, type OffdayAnimal } from "@/data/offday/animals";
+import type { OffdayDrawing } from "@/lib/offday/state";
 import type { LocalizedText } from "@/types/domain";
-import { DrawingSvg } from "./drawing-svg";
 
 interface ResultScreenProps {
-  animal: OffDayAnimal;
-  drawing: Drawing;
+  animal: OffdayAnimal;
+  drawing: OffdayDrawing;
   t: (text: LocalizedText) => string;
   onContinue: () => void;
 }
@@ -80,7 +79,7 @@ function Flowers() {
 }
 
 export function ResultScreen({ animal, drawing, t, onContinue }: ResultScreenProps) {
-  const memorial = Boolean(animal.memorial);
+  const memorial = animal.id === MEMORIAL_ANIMAL;
   const btnRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
@@ -94,7 +93,8 @@ export function ResultScreen({ animal, drawing, t, onContinue }: ResultScreenPro
       <div className="od-result-stage" style={{ position: "relative", zIndex: 1 }}>
         {memorial ? null : <Rays />}
         <div className="od-frame">
-          <DrawingSvg strokes={drawing.strokes} color={memorial ? "#ffffff" : "#111111"} label={t(animal.name)} />
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img className="od-frame-img" src={drawing.dataUrl} alt={t(animal.name)} />
         </div>
       </div>
       <div className="od-spacer" />
