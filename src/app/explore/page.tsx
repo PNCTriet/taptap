@@ -111,6 +111,12 @@ export default function DiscoverPage() {
                 <AppIcon icon={Map} size="sm" />
                 <span>{locale === "vi" ? "Bản đồ GPS" : "Live GPS Map"}</span>
               </Link>
+              <Link
+                href="/offday"
+                className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full border border-gouache-line bg-[#fff3a6] px-5 py-3 text-sm font-extrabold text-gouache-ink transition-transform active:scale-[0.97]"
+              >
+                <span>Off Day</span>
+              </Link>
             </div>
           </div>
         </div>
