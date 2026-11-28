@@ -1,0 +1,98 @@
+import { describe, expect, it } from "vitest";
+import { ANIMALS, FIRST_ANIMAL, FREE_GUIDE_IDS, STOCK_GUIDE_IDS, STOCK_GUIDES_ENABLED, TITLES, getAnimal } from "@/data/offday/animals";
+import { BLANK_PNG, formatClock, hasInk, isBlankDrawing, strokeToPath, strokesHitAt } from "@/lib/offday/drawing";
+import { cellPosition, enclosurePadPath, pickMotion } from "@/lib/offday/map";
+import { STORAGE_KEY, emptyState, parseState, withDrawing, type OffdayDrawing } from "@/lib/offday/state";
+
+const d = (createdAt = "2026-11-28T03:00:00.000Z"): OffdayDrawing => ({
+  dataUrl: "data:image/png;base64,AAAA",
+  durationSec: 12,
+  autoSubmit: false,
+  createdAt,
+});
+
+describe("Off Day shared animals contract", () => {
+  it("ports the 15 demo-v5 enclosures with EN/VI copy, guide paths and map cells", () => {
+    expect(ANIMALS).toHaveLength(15);
+    expect(new Set(ANIMALS.map((a) => a.id)).size).toBe(15);
+    for (const a of ANIMALS) {
+      expect(a.name.en && a.name.vi && a.fact.en && a.fact.vi && a.emoji).toBeTruthy();
+      expect(a.cell.x).toBeGreaterThanOrEqual(0);
+      expect(a.cell.x).toBeLessThanOrEqual(100);
+      expect(a.cell.y).toBeGreaterThanOrEqual(0);
+      expect(a.cell.y).toBeLessThanOrEqual(100);
+    }
+    expect(FIRST_ANIMAL).toBe("capybara");
+    expect(getAnimal(" Capybara ")?.id).toBe("capybara");
+    expect(getAnimal("dragon")).toBeUndefined();
+    expect(TITLES.FAST_AVG_SEC).toBe(25);
+    expect(TITLES.SLOW_AVG_SEC).toBe(50);
+    expect([TITLES.FAST.id, TITLES.SLOW.id, TITLES.ALL.id]).toEqual(["fast", "slow", "all"]);
+    expect([...FREE_GUIDE_IDS].sort()).toEqual(["capybara", "cong", "meerkat", "vuon"]);
+  });
+
+  it("ships in-house hint outlines and keeps Colourbox stock paths out by default", () => {
+    expect(STOCK_GUIDES_ENABLED).toBe(false);
+    expect([...STOCK_GUIDE_IDS].sort()).toEqual(
+      ["casau", "dadieu", "gau", "hama", "ho", "honghac", "huou", "ngua", "sutu", "tegiac", "voi"]
+    );
+    for (const id of FREE_GUIDE_IDS) {
+      expect(getAnimal(id)?.guidePaths.length).toBeGreaterThan(0);
+    }
+    for (const id of STOCK_GUIDE_IDS) {
+      expect(getAnimal(id)?.guidePaths).toEqual([]);
+    }
+    // Distinctive lion path from the Colourbox pack must not be in the module graph.
+    expect(JSON.stringify(ANIMALS)).not.toContain("M 52 224 C 40 210 52 186 90 180");
+  });
+});
+
+describe("Off Day state contract", () => {
+  it("uses the shared key and the demo-v5 shape", () => {
+    expect(STORAGE_KEY).toBe("taptap_offday_v1");
+    expect(emptyState()).toEqual({ user: null, drawings: {}, order: [], visited: {}, onboarded: false });
+    expect(parseState(null)).toEqual(emptyState());
+    expect(parseState("{oops")).toEqual(emptyState());
+  });
+
+  it("adds drawings, keeps first order slot on re-draw, marks visited, drops unknown ids", () => {
+    let s = withDrawing(emptyState(), "capybara", d());
+    s = withDrawing(s, "voi", d());
+    s = withDrawing(s, "capybara", d("2026-11-28T04:00:00.000Z"));
+    expect(s.order).toEqual(["capybara", "voi"]);
+    expect(s.visited.capybara).toBe("2026-11-28T04:00:00.000Z");
+    const raw = JSON.stringify({ ...s, user: { name: "A", email: "a@x" }, drawings: { ...s.drawings, dragon: d() }, order: [...s.order, "dragon"] });
+    const parsed = parseState(raw);
+    expect(parsed.order).toEqual(["capybara", "voi"]);
+    expect(parsed.drawings.dragon).toBeUndefined();
+    expect(parsed.user).toEqual({ name: "A", email: "a@x" });
+  });
+});
+
+describe("Off Day drawing + map helpers", () => {
+  it("builds stroke paths and erases by stroke", () => {
+    expect(strokeToPath({ points: [] })).toBe("");
+    expect(strokeToPath({ points: [[0, 0], [0.5, 0.5], [1, 0]] })).toContain("Q");
+    const strokes = [{ points: [[0.1, 0.1], [0.9, 0.1]] as [number, number][] }, { points: [[0.1, 0.8], [0.9, 0.8]] as [number, number][] }];
+    expect(strokesHitAt(strokes, [0.5, 0.12], 0.03)).toEqual([0]);
+    expect(strokesHitAt(strokes, [0.5, 0.5], 0.03)).toEqual([]);
+    expect(hasInk([{ points: [[0, 0]] }])).toBe(false);
+    expect(hasInk(strokes)).toBe(true);
+  });
+
+  it("formats the timer and detects blank drawings", () => {
+    expect(formatClock(60)).toBe("1:00");
+    expect(formatClock(9.2)).toBe("0:10");
+    expect(formatClock(-3)).toBe("0:00");
+    expect(isBlankDrawing(BLANK_PNG)).toBe(true);
+    expect(isBlankDrawing("data:image/png;base64,AAAA")).toBe(false);
+  });
+
+  it("keeps cells off the map edges and is deterministic like demo-v5", () => {
+    const lion = cellPosition(getAnimal("sutu")!);
+    expect(lion.x).toBe(16.5);
+    expect(enclosurePadPath(4)).toBe(enclosurePadPath(4));
+    expect(enclosurePadPath(4)).toMatch(/^M.* Z$/);
+    expect(["bob", "sway", "bounce"]).toContain(pickMotion("capybara"));
+  });
+});
