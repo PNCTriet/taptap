@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Building2, Contact, DoorOpen, ExternalLink, LayoutDashboard, MapPin, Package, Stamp, Tag, Users } from "lucide-react";
+import { Building2, Contact, DoorOpen, ExternalLink, LayoutDashboard, Map as MapIcon, MapPin, Package, Stamp, Tag, Users } from "lucide-react";
 import { useExplorer } from "@/context/explorer-context";
 import { useTx } from "@/components/console/kit";
 import { CrmFrame, type CrmNavItem } from "@/components/crm/frame";
@@ -15,6 +15,7 @@ export function AdminChrome({ children }: { children: React.ReactNode }) {
     { href: "/admin", label: tx("Overview", "Tổng quan"), icon: LayoutDashboard, exact: true, tab: true },
     { href: "/admin/visitors", label: tx("Visitors", "Khách"), icon: Users, tab: true },
     { href: "/admin/stations", label: tx("Stations", "Trạm"), icon: MapPin, tab: true },
+    { href: "/admin/map", label: tx("Off Day map", "Bản đồ Off Day"), icon: MapIcon },
     { href: "/admin/b2b", label: tx("Business", "Doanh nghiệp"), icon: Building2, tab: true },
     { href: "/admin/venues", label: tx("Venues", "Điểm đến"), icon: DoorOpen },
     { href: "/admin/collections", label: tx("Collections", "Bộ sưu tập"), icon: Package },
