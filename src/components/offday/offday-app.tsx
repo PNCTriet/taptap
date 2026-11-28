@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { useExplorer } from "@/context/explorer-context";
 import { ANIMALS, FIRST_ANIMAL, MEMORIAL_ANIMAL, getAnimal } from "@/data/offday/animals";
@@ -12,6 +13,7 @@ import {
   type OffdayDrawing,
   type OffdayState,
 } from "@/lib/offday/state";
+import { WRAPPED_PATH } from "@/lib/offday/map";
 import type { LocalizedText } from "@/types/domain";
 import { Artboard } from "./artboard";
 import { Collection } from "./collection";
@@ -61,6 +63,7 @@ export function OffDayApp() {
   const { t, isAuthenticated, isSupabaseConfigured, signInWithGoogle, user, authError, hydrated } = useExplorer();
   const [state, setState] = useState<OffdayState>(emptyState);
   const [ready, setReady] = useState(false);
+  const router = useRouter();
   const [screen, setScreen] = useState<Screen>({ name: "welcome" });
   const [signInError, setSignInError] = useState<string | null>(null);
 
@@ -201,6 +204,7 @@ export function OffDayApp() {
           onCollection={() => setScreen({ name: "collection" })}
           onDraw={startDraw}
           onVisited={(id) => update((s) => ({ ...s, visited: { ...s.visited, [id]: new Date().toISOString() } }))}
+          onFinish={() => router.push(WRAPPED_PATH)}
         />
       );
       break;

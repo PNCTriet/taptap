@@ -5,6 +5,8 @@
 import type { OffdayAnimal } from "@/data/offday/animals";
 
 export const MAP_IMAGE = "/offday/map-v3.webp";
+/** Where the map's "Finish the walk" button goes. */
+export const WRAPPED_PATH = "/offday/wrapped";
 export const MAP_ASPECT = 864 / 1152;
 
 export type Motion = "bob" | "sway" | "bounce";
