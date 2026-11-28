@@ -17,7 +17,8 @@ export function NavigationShell({ children }: { children: React.ReactNode }) {
   const isBare =
     pathname === "/" ||
     isAdminRoute ||
-    (pathname?.startsWith("/b2b") ?? false);
+    (pathname?.startsWith("/b2b") ?? false) ||
+    (pathname?.startsWith("/offday") ?? false);
 
   const navItems = [
     {
