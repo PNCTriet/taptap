@@ -17,6 +17,7 @@ test.describe("Off Day v5 core flow", () => {
     await expect(page.getByRole("timer")).toContainText("1:00");
     for (let i = 0; i < 6; i++) await page.getByRole("button", { name: "Next", exact: true }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.getByRole("switch", { name: "Hint" })).toBeVisible();
 
     const box = (await page.getByTestId("od-canvas").boundingBox())!;
     await page.mouse.move(box.x + box.width * 0.3, box.y + box.height * 0.5);
@@ -62,6 +63,8 @@ test.describe("Off Day v5 core flow", () => {
     await expect(page).toHaveURL(/\/offday$/);
     await expect(page.getByRole("heading", { name: "Sư tử" })).toBeVisible();
     await expect(page.getByRole("dialog")).toHaveCount(0);
+    // Colourbox hint is off: no Hint toggle on the 11 stock animals.
+    await expect(page.getByRole("switch", { name: "Gợi ý" })).toHaveCount(0);
     await page.getByRole("button", { name: "Hoàn thành", exact: true }).click();
     await expect(page.getByText(/Mimi mất chiều 21\/10\/2026/)).toBeVisible();
   });

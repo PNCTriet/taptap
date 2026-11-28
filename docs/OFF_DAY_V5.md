@@ -44,4 +44,10 @@ Screen details:
 Data stays on the device (localStorage). There's no DB change and no migration.
 
 ## Licence
-The demo's guide paths for 11 animals (sutu, huou, voi, tegiac, gau, ho, honghac, casau, hama, ngua, dadieu) come from paid stock (Colourbox #46749229). That stock is cleared for internal demos only. Buy the licence, or redraw those 11, before any public launch. capybara, cong, meerkat and vuon were drawn in-house (`FREE_GUIDE_IDS`).
+The demo's guide paths for 11 animals (`STOCK_GUIDE_IDS`: sutu, huou, voi, tegiac, gau, ho, honghac, casau, hama, ngua, dadieu) come from paid stock (Colourbox #46749229), cleared for internal demos only. Those paths are **not** in the repo or the client JS. The Hint toggle is hidden for them, and empty cells use a dashed outline only.
+
+To turn the hints back on after the licence is bought (or the 11 are redrawn):
+1. `node scripts/import-offday-stock-guides.mjs` — writes gitignored `src/data/offday/guides-stock.ts`
+2. Set `NEXT_PUBLIC_OFFDAY_STOCK_GUIDES=1` and rebuild
+
+`capybara`, `cong`, `meerkat` and `vuon` were drawn in-house (`FREE_GUIDE_IDS`) and always have a hint.

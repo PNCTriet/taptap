@@ -233,17 +233,18 @@ export function Artboard({ animal, showOnboarding, t, onOnboarded, onSubmit }: A
         <button ref={refs.eraser} type="button" className="od-tool" aria-pressed={tool === "eraser"} aria-label={t({ en: "Eraser", vi: "Tẩy" })} onClick={() => setTool("eraser")}>
           <Eraser size={20} strokeWidth={1.8} />
         </button>
-        <button
-          type="button"
-          role="switch"
-          className="od-toggle"
-          aria-checked={hint}
-          disabled={animal.guidePaths.length === 0}
-          onClick={() => setHint((v) => !v)}
-        >
-          <span className="sw" />
-          {t({ en: "Hint", vi: "Gợi ý" })}
-        </button>
+        {animal.guidePaths.length > 0 ? (
+          <button
+            type="button"
+            role="switch"
+            className="od-toggle"
+            aria-checked={hint}
+            onClick={() => setHint((v) => !v)}
+          >
+            <span className="sw" />
+            {t({ en: "Hint", vi: "Gợi ý" })}
+          </button>
+        ) : null}
         <button ref={refs.done} type="button" className="od-btn accent od-done" onClick={() => submit(false)}>
           {t({ en: "Finish", vi: "Hoàn thành" })}
         </button>

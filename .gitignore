@@ -42,3 +42,6 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Colourbox stock hint outlines (generate locally, do not commit)
+/src/data/offday/guides-stock.ts

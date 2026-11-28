@@ -11,6 +11,7 @@ export default defineConfig({
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src"),
+      "offday-stock-guides": path.resolve(__dirname, "./src/data/offday/guides-stock.stub.ts"),
     },
   },
 });

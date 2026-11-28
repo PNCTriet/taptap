@@ -85,6 +85,7 @@ export function Collection({ state, t, onBack }: CollectionProps) {
               <li key={id} className="od-cell" style={{ animationDelay: `${i * 70}ms` }}>
                 <div className={`od-cell-frame${blank ? " empty" : ""}`}>
                   {blank ? (
+                    animal.guidePaths.length > 0 ? (
                     <svg viewBox="0 0 512 512" aria-hidden>
                       <g fill="none" stroke="#111" strokeWidth={16} strokeLinecap="round" strokeLinejoin="round">
                         {animal.guidePaths.map((p, k) => (
@@ -92,6 +93,7 @@ export function Collection({ state, t, onBack }: CollectionProps) {
                         ))}
                       </g>
                     </svg>
+                    ) : null
                   ) : (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img src={d.dataUrl} alt={t(animal.name)} />

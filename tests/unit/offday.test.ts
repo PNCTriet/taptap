@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ANIMALS, FIRST_ANIMAL, FREE_GUIDE_IDS, TITLES, getAnimal } from "@/data/offday/animals";
+import { ANIMALS, FIRST_ANIMAL, FREE_GUIDE_IDS, STOCK_GUIDE_IDS, STOCK_GUIDES_ENABLED, TITLES, getAnimal } from "@/data/offday/animals";
 import { BLANK_PNG, formatClock, hasInk, isBlankDrawing, strokeToPath, strokesHitAt } from "@/lib/offday/drawing";
 import { cellPosition, enclosurePadPath, pickMotion } from "@/lib/offday/map";
 import { STORAGE_KEY, emptyState, parseState, withDrawing, type OffdayDrawing } from "@/lib/offday/state";
@@ -17,7 +17,6 @@ describe("Off Day shared animals contract", () => {
     expect(new Set(ANIMALS.map((a) => a.id)).size).toBe(15);
     for (const a of ANIMALS) {
       expect(a.name.en && a.name.vi && a.fact.en && a.fact.vi && a.emoji).toBeTruthy();
-      expect(a.guidePaths.length).toBeGreaterThan(0);
       expect(a.cell.x).toBeGreaterThanOrEqual(0);
       expect(a.cell.x).toBeLessThanOrEqual(100);
       expect(a.cell.y).toBeGreaterThanOrEqual(0);
@@ -30,6 +29,21 @@ describe("Off Day shared animals contract", () => {
     expect(TITLES.SLOW_AVG_SEC).toBe(50);
     expect([TITLES.FAST.id, TITLES.SLOW.id, TITLES.ALL.id]).toEqual(["fast", "slow", "all"]);
     expect([...FREE_GUIDE_IDS].sort()).toEqual(["capybara", "cong", "meerkat", "vuon"]);
+  });
+
+  it("ships in-house hint outlines and keeps Colourbox stock paths out by default", () => {
+    expect(STOCK_GUIDES_ENABLED).toBe(false);
+    expect([...STOCK_GUIDE_IDS].sort()).toEqual(
+      ["casau", "dadieu", "gau", "hama", "ho", "honghac", "huou", "ngua", "sutu", "tegiac", "voi"]
+    );
+    for (const id of FREE_GUIDE_IDS) {
+      expect(getAnimal(id)?.guidePaths.length).toBeGreaterThan(0);
+    }
+    for (const id of STOCK_GUIDE_IDS) {
+      expect(getAnimal(id)?.guidePaths).toEqual([]);
+    }
+    // Distinctive lion path from the Colourbox pack must not be in the module graph.
+    expect(JSON.stringify(ANIMALS)).not.toContain("M 52 224 C 40 210 52 186 90 180");
   });
 });
 
