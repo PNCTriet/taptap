@@ -21,11 +21,14 @@ import {
   type RouteResult,
 } from "@/lib/offday/route";
 import type { OffdayState } from "@/lib/offday/state";
+import { DOODLE_SRC } from "@/lib/offday/story";
 import type { MapPoint } from "@/data/offday/path-graph";
 import type { LocalizedText } from "@/types/domain";
 import { useExplorer } from "@/context/explorer-context";
 import { readNfcTag, webNfcSupported } from "./nfc";
 import { useGeolocation, useHeading } from "./use-sensors";
+
+export type MapBoot = { id: string; sheet: "directions" | "arrival" };
 
 interface PersonalMapProps {
   state: OffdayState;
@@ -35,12 +38,17 @@ interface PersonalMapProps {
   onDraw: (animalId: string) => void;
   onVisited?: (animalId: string) => void;
   onFinish?: () => void;
+  /** Open directions or the arrival sheet after a story page. */
+  boot?: MapBoot | null;
+  onBootConsumed?: () => void;
+  /** Full-screen story before directions or the arrival check. */
+  onStory?: (kind: "directions" | "arrival", animalId: string) => void;
 }
 
 type Sheet = "none" | "list" | "directions" | "arrival";
 type View = { scale: number; x: number; y: number };
 
-export function PersonalMap({ state, t, onScan, onCollection, onDraw, onVisited, onFinish }: PersonalMapProps) {
+export function PersonalMap({ state, t, onScan, onCollection, onDraw, onVisited, onFinish, boot, onBootConsumed, onStory }: PersonalMapProps) {
   const { locale } = useExplorer();
   const { fix, status: geoStatus } = useGeolocation();
   const { heading, needsGesture, denied: compassDenied, request } = useHeading();
@@ -143,6 +151,20 @@ export function PersonalMap({ state, t, onScan, onCollection, onDraw, onVisited,
     onVisited?.(id);
     onDraw(id);
   }
+
+  function requestDirections(id: string) {
+    if (onStory) onStory("directions", id);
+    else openDirections(id);
+  }
+
+  const bootKey = boot ? `${boot.sheet}:${boot.id}` : "";
+  useEffect(() => {
+    if (!boot) return;
+    openDirections(boot.id, boot.sheet);
+    onBootConsumed?.();
+    // bootKey is the only trigger; openDirections reads the latest map state.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bootKey]);
 
   useEffect(() => {
     if (sheet !== "directions" || !targetId || !gpsOnMap || navigating) return;
@@ -269,7 +291,7 @@ export function PersonalMap({ state, t, onScan, onCollection, onDraw, onVisited,
         type="button"
         className="od-suggest"
         disabled={!suggestion}
-        onClick={() => suggestion && openDirections(suggestion.animal.id)}
+        onClick={() => suggestion && requestDirections(suggestion.animal.id)}
       >
         <span className="od-pin" aria-hidden />
         <span>
@@ -334,7 +356,7 @@ export function PersonalMap({ state, t, onScan, onCollection, onDraw, onVisited,
                   style={{ left: `${pos.x}%`, top: `${pos.y}%`, ["--rot" as string]: `${(index * 23) % 13 - 6}deg` }}
                   data-cell={animal.id}
                   aria-label={t(animal.name)}
-                  onClick={() => openDirections(animal.id)}
+                  onClick={() => requestDirections(animal.id)}
                 >
                   <svg className="pad" viewBox="0 0 100 70" preserveAspectRatio="none" aria-hidden>
                     <path d={enclosurePadPath(index * 3 + 1)} className={stored ? `pad-drawn${index % 2 ? " mint" : ""}` : "pad-empty"} />
@@ -343,6 +365,11 @@ export function PersonalMap({ state, t, onScan, onCollection, onDraw, onVisited,
                     <div className="inner">
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img src={stored!.dataUrl} alt={t(animal.name)} className={`od-m-${pickMotion(animal.id)}`} />
+                    </div>
+                  ) : DOODLE_SRC[animal.id] ? (
+                    <div className="inner is-ghost">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={DOODLE_SRC[animal.id]} alt="" />
                     </div>
                   ) : null}
                   <span className="tag">{t(animal.short)}</span>
@@ -417,10 +444,13 @@ export function PersonalMap({ state, t, onScan, onCollection, onDraw, onVisited,
                 const here = animal.id === standId;
                 const leg = here ? null : routeBetween(standId, animal.id);
                 return (
-                  <button key={animal.id} type="button" className={`od-row${done ? " done" : ""}`} onClick={() => openDirections(animal.id)}>
+                  <button key={animal.id} type="button" className={`od-row${done ? " done" : ""}`} onClick={() => requestDirections(animal.id)}>
                     <span className="thumb">{done ? (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img src={state.drawings[animal.id]?.dataUrl} alt="" />
+                    ) : DOODLE_SRC[animal.id] ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img className="od-doodle" src={DOODLE_SRC[animal.id]} alt="" />
                     ) : animal.emoji}</span>
                     <span className="meta">
                       <strong>{t(animal.name)}</strong>
@@ -475,7 +505,7 @@ export function PersonalMap({ state, t, onScan, onCollection, onDraw, onVisited,
                 <button type="button" className="od-btn dark" onClick={() => { setStepCursor(0); setNavigating(true); setSheet("none"); }}>
                   {t({ en: "Start", vi: "Bắt đầu" })}
                 </button>
-                <button type="button" className="od-btn" onClick={() => setSheet("arrival")}>{t({ en: "Scan NFC", vi: "Quét NFC" })}</button>
+                <button type="button" className="od-btn" onClick={() => (target && onStory ? onStory("arrival", target.id) : setSheet("arrival"))}>{t({ en: "Scan NFC", vi: "Quét NFC" })}</button>
               </div>
             </>
           )}

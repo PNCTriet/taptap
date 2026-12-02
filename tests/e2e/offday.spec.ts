@@ -8,11 +8,16 @@ test.describe("Off Day v5 core flow", () => {
   });
 
   test("first scan → coach → draw → result → guest → collection", async ({ page }) => {
-    await expect(page.getByRole("heading", { name: "Submit Your Drawing" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Tap the tag" })).toBeVisible();
     await expect(page.getByText(new RegExp(["HOWL", "STUDIO"].join(""), "i"))).toHaveCount(0);
     await page.getByTestId("od-scan").click();
 
-    // First-scan intro + 5 coach marks; timer is paused at 1:00.
+    await page.getByRole("button", { name: "What happened?" }).click();
+    await page.getByRole("button", { name: "Then what?" }).click();
+    await page.getByRole("button", { name: "I'll help!" }).click();
+    await page.getByRole("button", { name: "Start drawing" }).click();
+
+    // Tool coach; timer is paused at 1:00.
     await expect(page.getByText("You have 60s to draw the Capybara")).toBeVisible();
     await expect(page.getByRole("timer")).toContainText("1:00");
     for (let i = 0; i < 6; i++) await page.getByRole("button", { name: "Next", exact: true }).click();
@@ -26,10 +31,14 @@ test.describe("Off Day v5 core flow", () => {
     await page.mouse.up();
     await page.getByRole("button", { name: "Finish", exact: true }).click();
 
+    await expect(page.getByRole("heading", { name: "Your drawing glows. Capybara is home!" })).toBeVisible();
+    await page.getByRole("button", { name: "Fun fact" }).click();
     await expect(page.getByRole("heading", { name: "Capybara" })).toBeVisible();
     await expect(page.getByText(/three newborn capybaras/)).toBeVisible();
     await page.getByRole("button", { name: "Continue", exact: true }).click();
 
+    await expect(page.getByRole("heading", { name: "Save your zoo to keep rescuing?" })).toBeVisible();
+    await page.getByRole("button", { name: "Log in", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Save your drawing" })).toBeVisible();
     await page.getByRole("button", { name: "Continue without signing in" }).click();
 
@@ -66,6 +75,7 @@ test.describe("Off Day v5 core flow", () => {
     // Colourbox hint is off: no Hint toggle on the 11 stock animals.
     await expect(page.getByRole("switch", { name: "Gợi ý" })).toHaveCount(0);
     await page.getByRole("button", { name: "Hoàn thành", exact: true }).click();
+    await page.getByRole("button", { name: "Xem điều thú vị" }).click();
     await expect(page.getByText(/Mimi mất chiều 21\/10\/2026/)).toBeVisible();
   });
 
