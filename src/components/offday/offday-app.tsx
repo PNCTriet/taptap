@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { useExplorer } from "@/context/explorer-context";
 import { ANIMALS, FIRST_ANIMAL, MEMORIAL_ANIMAL, getAnimal } from "@/data/offday/animals";
+import { WRAPPED_PATH } from "@/lib/offday/map";
 import {
   emptyState,
   loadState,
@@ -13,15 +14,31 @@ import {
   type OffdayDrawing,
   type OffdayState,
 } from "@/lib/offday/state";
-import { WRAPPED_PATH } from "@/lib/offday/map";
+import {
+  DOODLE_SRC,
+  RETURN_LINES,
+  STORY_PAGES,
+  STORY_TOTAL,
+  loadStory,
+  nextIntro,
+  saveStory,
+  shouldPlayIntro,
+  storyCopy,
+  storyOnMap,
+  type StoryFlags,
+  type StoryId,
+} from "@/lib/offday/story";
 import type { LocalizedText } from "@/types/domain";
 import { Artboard } from "./artboard";
+import { LocalePill, Wordmark } from "./chrome";
 import { Collection } from "./collection";
-import { PersonalMap } from "./personal-map";
+import { PersonalMap, type MapBoot } from "./personal-map";
 import { ResultScreen } from "./result-screen";
+import { StoryScreen } from "./story-screen";
 
 type Screen =
-  | { name: "welcome" }
+  | { name: "scan" }
+  | { name: "story"; id: StoryId }
   | { name: "pick" }
   | { name: "draw"; animalId: string; runId: number }
   | { name: "result"; animalId: string }
@@ -31,54 +48,39 @@ type Screen =
 
 const GUEST = { name: "Guest", email: "" };
 
-function LocalePill() {
-  const { locale, setLocale } = useExplorer();
-  useEffect(() => {
-    document.documentElement.lang = locale === "vi" ? "vi" : "en";
-  }, [locale]);
-  return (
-    <div className="od-locale" role="group" aria-label={locale === "vi" ? "Ngôn ngữ" : "Language"}>
-      {(["en", "vi"] as const).map((code) => (
-        <button key={code} type="button" aria-pressed={locale === code} onClick={() => setLocale(code)}>
-          {code.toUpperCase()}
-        </button>
-      ))}
-    </div>
-  );
-}
-
-function OffDayMark() {
-  return (
-    <span className="od-badge">
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#111" strokeWidth="2" strokeLinecap="round" aria-hidden>
-        <circle cx="12" cy="12" r="4" />
-        <path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1" />
-      </svg>
-      Off Day
-    </span>
-  );
-}
-
 export function OffDayApp() {
   const { t, isAuthenticated, isSupabaseConfigured, signInWithGoogle, user, authError, hydrated } = useExplorer();
   const [state, setState] = useState<OffdayState>(emptyState);
+  const [flags, setFlags] = useState<StoryFlags>({ intro: false, login: false, m3: false, m6: false, m9: false, finale: false });
   const [ready, setReady] = useState(false);
   const router = useRouter();
-  const [screen, setScreen] = useState<Screen>({ name: "welcome" });
+  const [screen, setScreen] = useState<Screen>({ name: "scan" });
   const [signInError, setSignInError] = useState<string | null>(null);
+  const [drawId, setDrawId] = useState(FIRST_ANIMAL);
+  const [homeId, setHomeId] = useState<string | null>(null);
+  const [boot, setBoot] = useState<MapBoot | null>(null);
 
   // Load local progress; handle NFC tag links (?tag=capybara) and the OAuth return (?step=map).
   useEffect(() => {
-    setState(loadState());
+    const loaded = loadState();
+    const story = loadStory();
+    setState(loaded);
+    setFlags(story);
     const params = new URLSearchParams(window.location.search);
     const tag = getAnimal(params.get("tag"));
     if (tag) {
-      setScreen({ name: "draw", animalId: tag.id, runId: Date.now() });
+      if (shouldPlayIntro(loaded, story)) {
+        setDrawId(tag.id);
+        setScreen({ name: "story", id: "outage" });
+      } else {
+        setScreen({ name: "draw", animalId: tag.id, runId: Date.now() });
+      }
     } else if (params.get("auth_error")) {
       setScreen({ name: "login" });
       setSignInError("callback_failed");
     } else if (params.get("step") === "map") {
-      setScreen({ name: "map" });
+      const beat = storyOnMap(loaded.order.length, story);
+      setScreen(beat ? { name: "story", id: beat } : { name: "map" });
     }
     if (params.has("tag") || params.has("step") || params.has("auth_error")) {
       window.history.replaceState(null, "", window.location.pathname);
@@ -108,7 +110,25 @@ export function OffDayApp() {
 
   const startDraw = (animalId: string) => setScreen({ name: "draw", animalId, runId: Date.now() });
 
+  const remember = (partial: Partial<StoryFlags>) => {
+    const next = { ...flags, ...partial };
+    setFlags(next);
+    saveStory(next);
+    return next;
+  };
+
+  const goMap = (nextFlags: StoryFlags = flags) => {
+    const beat = storyOnMap(state.order.length, nextFlags);
+    setBoot(null);
+    setScreen(beat ? { name: "story", id: beat } : { name: "map" });
+  };
+
   const scanNfc = () => {
+    if (shouldPlayIntro(state, flags)) {
+      setDrawId(FIRST_ANIMAL);
+      setScreen({ name: "story", id: "outage" });
+      return;
+    }
     if (state.order.length === 0) startDraw(FIRST_ANIMAL);
     else setScreen({ name: "pick" });
   };
@@ -116,21 +136,67 @@ export function OffDayApp() {
   const onSubmit = useCallback(
     (animalId: string, drawing: OffdayDrawing) => {
       update((s) => withDrawing(s, animalId, drawing));
-      setScreen({ name: "result", animalId });
+      setHomeId(animalId);
+      setScreen({ name: "story", id: "home" });
     },
     [update]
   );
 
   const afterResult = () => {
-    if (!state.user && !isAuthenticated) setScreen({ name: "login" });
-    else setScreen({ name: "map" });
+    if (!state.user && !isAuthenticated && !flags.login) setScreen({ name: "story", id: "login" });
+    else goMap();
+  };
+
+  const onStoryNext = (id: StoryId) => {
+    const introNext = nextIntro(id);
+    if (introNext) {
+      setScreen({ name: "story", id: introNext });
+      return;
+    }
+    if (id === "guide") {
+      remember({ intro: true });
+      startDraw(drawId);
+      return;
+    }
+    if (id === "home" && homeId) {
+      setScreen({ name: "result", animalId: homeId });
+      return;
+    }
+    if (id === "login") {
+      remember({ login: true });
+      setScreen({ name: "login" });
+      return;
+    }
+    if (id === "directions" || id === "arrived") {
+      setScreen({ name: "map" });
+      return;
+    }
+    if (id === "m3" || id === "m6" || id === "m9") {
+      goMap(remember({ [id]: true }));
+      return;
+    }
+    if (id === "lights") {
+      setScreen({ name: "story", id: "thanks" });
+      return;
+    }
+    if (id === "thanks") {
+      setScreen({ name: "story", id: "badge" });
+      return;
+    }
+    if (id === "badge") {
+      remember({ finale: true });
+      router.push(WRAPPED_PATH);
+    }
   };
 
   const resetDemo = () => {
     const ok = window.confirm(t({ en: "Reset the demo? Your drawings on this device will be deleted.", vi: "Reset demo? Các bức vẽ trên máy này sẽ bị xóa." }));
     if (!ok) return;
     setState(resetState());
-    setScreen({ name: "welcome" });
+    const cleared = { intro: false, login: false, m3: false, m6: false, m9: false, finale: false };
+    setFlags(cleared);
+    saveStory(cleared);
+    setScreen({ name: "scan" });
   };
 
   const dark = screen.name === "result" && screen.animalId === MEMORIAL_ANIMAL;
@@ -146,14 +212,32 @@ export function OffDayApp() {
 
   const hasDrawings = state.order.length > 0;
   let content: React.ReactNode = null;
+  const drawnCount = state.order.length;
+  const cagesLeft = Math.max(0, ANIMALS.length - drawnCount);
   switch (screen.name) {
-    case "welcome":
+    case "scan":
       content = (
-        <Welcome t={t} hasDrawings={hasDrawings} onScan={scanNfc} onMap={() => setScreen({ name: "map" })} onReset={resetDemo} />
+        <Scan t={t} hasDrawings={hasDrawings} onScan={scanNfc} onMap={() => goMap()} onReset={resetDemo} />
       );
       break;
+    case "story": {
+      const page = STORY_PAGES[screen.id];
+      const home = screen.id === "home" ? getAnimal(homeId) : undefined;
+      const copy = storyCopy(screen.id, cagesLeft, home?.short);
+      const detail = home ? RETURN_LINES[home.id] : undefined;
+      content = (
+        <StoryScreen
+          id={screen.id}
+          copy={t(copy)}
+          detail={detail ? t(detail) : null}
+          button={t(page.button)}
+          onNext={() => onStoryNext(screen.id)}
+        />
+      );
+      break;
+    }
     case "pick":
-      content = <PickEnclosure t={t} state={state} onPick={startDraw} onBack={() => setScreen(hasDrawings ? { name: "map" } : { name: "welcome" })} />;
+      content = <PickEnclosure t={t} state={state} onPick={startDraw} onBack={() => setScreen(hasDrawings ? { name: "map" } : { name: "scan" })} />;
       break;
     case "draw": {
       const animal = getAnimal(screen.animalId)!;
@@ -189,9 +273,9 @@ export function OffDayApp() {
           }}
           onGuest={() => {
             update((s) => ({ ...s, user: s.user ?? GUEST }));
-            setScreen({ name: "map" });
+            goMap();
           }}
-          onContinue={() => setScreen({ name: "map" })}
+          onContinue={() => goMap()}
         />
       );
       break;
@@ -200,11 +284,20 @@ export function OffDayApp() {
         <PersonalMap
           state={state}
           t={t}
+          boot={boot}
+          onBootConsumed={() => setBoot(null)}
+          onStory={(kind, id) => {
+            setBoot({ id, sheet: kind === "arrival" ? "arrival" : "directions" });
+            setScreen({ name: "story", id: kind === "arrival" ? "arrived" : "directions" });
+          }}
           onScan={scanNfc}
           onCollection={() => setScreen({ name: "collection" })}
           onDraw={startDraw}
           onVisited={(id) => update((s) => ({ ...s, visited: { ...s.visited, [id]: new Date().toISOString() } }))}
-          onFinish={() => router.push(WRAPPED_PATH)}
+          onFinish={() => {
+            if (state.order.length >= STORY_TOTAL && !flags.finale) setScreen({ name: "story", id: "lights" });
+            else router.push(WRAPPED_PATH);
+          }}
         />
       );
       break;
@@ -218,32 +311,26 @@ export function OffDayApp() {
 
 type T = (text: LocalizedText) => string;
 
-function Welcome({ t, hasDrawings, onScan, onMap, onReset }: { t: T; hasDrawings: boolean; onScan: () => void; onMap: () => void; onReset: () => void }) {
+function Scan({ t, hasDrawings, onScan, onMap, onReset }: { t: T; hasDrawings: boolean; onScan: () => void; onMap: () => void; onReset: () => void }) {
   return (
     <section className="od-screen">
       <div className="od-topbar">
-        <OffDayMark />
+        <Wordmark />
         <LocalePill />
       </div>
       <div className="od-welcome-hero">
-        <span className="od-badge">{t({ en: "Saigon Zoo", vi: "Thảo Cầm Viên" })}</span>
-        <h1 className="od-h1">Submit Your Drawing</h1>
+        <h1 className="od-h1">{t({ en: "Tap the tag", vi: "Quét thẻ" })}</h1>
         <p className="od-sub">
           {t({
-            en: "Tap the NFC tag at each enclosure, draw the animal in 60 seconds, and fill your map.",
-            vi: "Chạm thẻ NFC ở mỗi chuồng, vẽ con vật trong 60 giây và lấp đầy bản đồ của bạn.",
+            en: "Last night the zoo lost power and 12 animals vanished. Only your drawings can bring them back.",
+            vi: "Đêm qua sở thú mất điện, 12 con thú biến khỏi chuồng. Chỉ nét vẽ của bạn mới đưa chúng về được.",
           })}
         </p>
       </div>
       <div className="od-welcome-art" aria-hidden>
-        {(["meerkat", "capybara", "cong"] as const).map((id, i) => (
-          <svg key={id} className={`a${i}`} viewBox="0 0 512 512">
-            <g fill="none" stroke="#111" strokeWidth={18} strokeLinecap="round" strokeLinejoin="round">
-              {getAnimal(id)!.guidePaths.map((d, k) => (
-                <path key={k} d={d} />
-              ))}
-            </g>
-          </svg>
+        {(["huou", "voi", "tegiac"] as const).map((id) => (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img key={id} src={DOODLE_SRC[id]} alt="" />
         ))}
       </div>
       <p className="od-caption">
@@ -286,7 +373,15 @@ function PickEnclosure({ t, state, onPick, onBack }: { t: T; state: OffdayState;
           const done = Boolean(state.drawings[a.id]);
           return (
             <button key={a.id} type="button" className={`od-pick${done ? " done" : ""}`} onClick={() => onPick(a.id)}>
-              <span><span aria-hidden style={{ marginRight: 6 }}>{a.emoji}</span>{t(a.short)}</span>
+              <span className="od-pick-label">
+                {DOODLE_SRC[a.id] ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img className="od-pick-art" src={DOODLE_SRC[a.id]} alt="" />
+                ) : (
+                  <span aria-hidden>{a.emoji}</span>
+                )}
+                {t(a.short)}
+              </span>
               <small>{done ? t({ en: "Drawn", vi: "Đã vẽ" }) : t({ en: "Not drawn", vi: "Chưa vẽ" })}</small>
             </button>
           );
@@ -329,7 +424,7 @@ function Login({
   return (
     <section className="od-screen">
       <div className="od-topbar">
-        <OffDayMark />
+        <Wordmark />
         <LocalePill />
       </div>
       <h1 className="od-h1" style={{ marginTop: 18 }}>{t({ en: "Save your drawing", vi: "Lưu bức vẽ" })}</h1>

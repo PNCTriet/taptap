@@ -5,6 +5,8 @@ import { ANIMALS, getAnimal } from "@/data/offday/animals";
 import { isBlankDrawing } from "@/lib/offday/drawing";
 import { pickMotion } from "@/lib/offday/map";
 import type { OffdayState } from "@/lib/offday/state";
+import { DOODLE_SRC } from "@/lib/offday/story";
+import { Wordmark } from "./chrome";
 import type { LocalizedText } from "@/types/domain";
 
 interface CollectionProps {
@@ -36,8 +38,11 @@ export function Collection({ state, t, onBack }: CollectionProps) {
 
   const header = (
     <header className="od-col-head">
+      <Wordmark />
       <h1 className="od-h2" style={{ fontSize: 26 }}>{t({ en: "Collection", vi: "Bộ sưu tập" })}</h1>
-      <p className="od-sub" style={{ marginTop: 4 }}>{t({ en: "Every stroke is yours", vi: "Từng nét vẽ của bạn" })}</p>
+      <p className="od-sub" style={{ marginTop: 4 }}>
+        {t({ en: "The enclosures you drew", vi: "Bộ sưu tập các chuồng bạn đã vẽ" })}
+      </p>
     </header>
   );
 
@@ -77,26 +82,19 @@ export function Collection({ state, t, onBack }: CollectionProps) {
         </p>
       ) : (
         <ul className="od-grid3" style={{ listStyle: "none", padding: 0 }}>
-          {ids.map((id, i) => {
-            const animal = getAnimal(id)!;
-            const d = state.drawings[id]!;
-            const blank = isBlankDrawing(d.dataUrl);
+          {ANIMALS.map((animal, i) => {
+            const drawn = state.drawings[animal.id];
+            const ink = Boolean(drawn && !isBlankDrawing(drawn.dataUrl));
+            const doodle = DOODLE_SRC[animal.id];
+            const src = ink ? drawn!.dataUrl : doodle;
             return (
-              <li key={id} className="od-cell" style={{ animationDelay: `${i * 70}ms` }}>
-                <div className={`od-cell-frame${blank ? " empty" : ""}`}>
-                  {blank ? (
-                    animal.guidePaths.length > 0 ? (
-                    <svg viewBox="0 0 512 512" aria-hidden>
-                      <g fill="none" stroke="#111" strokeWidth={16} strokeLinecap="round" strokeLinejoin="round">
-                        {animal.guidePaths.map((p, k) => (
-                          <path key={k} d={p} />
-                        ))}
-                      </g>
-                    </svg>
-                    ) : null
-                  ) : (
+              <li key={animal.id} className={`od-cell${ink ? "" : " is-wait"}`} style={{ animationDelay: `${i * 40}ms` }}>
+                <div className={`od-cell-frame${src ? "" : " empty"}`}>
+                  {src ? (
                     // eslint-disable-next-line @next/next/no-img-element
-                    <img src={d.dataUrl} alt={t(animal.name)} />
+                    <img src={src} alt={ink ? t(animal.name) : ""} />
+                  ) : (
+                    <span aria-hidden>{animal.emoji}</span>
                   )}
                 </div>
                 <span>{t(animal.short)}</span>

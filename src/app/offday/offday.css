@@ -1,11 +1,10 @@
-/* Off Day v5 — black & white line-art UI (Thư's demo-v5).
-   White ground, 1.5px black strokes, rounded outlined buttons, pale-yellow accent. */
+/* Off Day dev — OPENAI doodle set. White ground, thick black marker strokes. */
 .od {
   --od-ink: #111111;
-  --od-muted: #5c5c5c;
-  --od-accent: #fff3a6;
-  --od-accent-soft: #fffbe0;
-  --od-stroke: 1.5px solid #111111;
+  --od-muted: #3d3d3d;
+  --od-accent: #ffffff;
+  --od-accent-soft: #f6f6f6;
+  --od-stroke: 3px solid #111111;
   --od-display: "Quicksand", "Be Vietnam Pro", system-ui, sans-serif;
   --od-body: "Be Vietnam Pro", system-ui, sans-serif;
   --od-safe-top: env(safe-area-inset-top, 0px);
@@ -57,7 +56,7 @@
 /* Locale pill */
 .od-locale { display: inline-flex; border: var(--od-stroke); border-radius: 999px; padding: 2px; background: #fff; }
 .od-locale button {
-  min-width: 44px; min-height: 36px; border: 0; border-radius: 999px; background: transparent;
+  min-width: 44px; min-height: 44px; border: 0; border-radius: 999px; background: transparent;
   font: 700 13px/1 var(--od-body); color: #6b6b6b; cursor: pointer;
 }
 .od-locale button[aria-pressed="true"] { background: #111; color: #fff; }
@@ -67,12 +66,13 @@
 .od-welcome-hero { text-align: center; padding-top: 40px; }
 .od-welcome-hero .od-h1 { font-size: 34px; margin: 12px 0 10px; }
 .od-welcome-hero .od-sub { max-width: 310px; margin: 0 auto; }
-.od-welcome-art { position: relative; height: 200px; margin-top: 26px; display: flex; align-items: flex-end; justify-content: center; gap: 2px; }
-.od-welcome-art::after { content: ""; position: absolute; left: 8%; right: 8%; bottom: 0; border-bottom: var(--od-stroke); }
-.od-welcome-art svg { display: block; }
-.od-welcome-art .a0 { width: 96px; height: 120px; transform: translateY(2px) rotate(-4deg); }
-.od-welcome-art .a1 { width: 150px; height: 150px; }
-.od-welcome-art .a2 { width: 116px; height: 116px; transform: translateY(4px) rotate(4deg); }
+.od-welcome-art { position: relative; height: 168px; margin-top: 18px; display: flex; align-items: flex-end; justify-content: center; gap: 8px; }
+.od-welcome-art img { width: 108px; height: 148px; object-fit: contain; }
+.od-wordmark { margin: 0; font-family: var(--od-display); font-weight: 700; font-size: 32px; letter-spacing: -0.04em; line-height: 0.9; }
+.od-wordmark svg { display: block; width: 84px; height: 12px; margin: 1px auto 0; }
+.od-wordmark path { fill: none; stroke: #111; stroke-width: 3.5; stroke-linecap: round; }
+.od-pick-label { display: flex; align-items: center; gap: 8px; }
+.od-pick-art { width: 36px; height: 36px; object-fit: contain; flex: none; }
 .od-caption { text-align: center; color: #777; font-size: 13px; margin: 14px 0 0; }
 
 /* Pick enclosure (simulated NFC) */
@@ -180,13 +180,13 @@
 .od-car-dots span.on { background: #111; transform: scale(1.35); }
 .od-car-skip { position: absolute; right: 0; bottom: 8px; min-height: 44px; padding: 8px 18px; font-size: 15px; font-weight: 600; }
 @keyframes od-car-in { from { opacity: 0; transform: translateX(60px) rotate(3deg); } to { opacity: 1; transform: none; } }
-.od-grid3 { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px 10px; margin-top: 18px; }
-.od-cell { width: calc((100% - 20px) / 3); text-align: center; animation: od-fly .55s cubic-bezier(.3,.8,.25,1) both; }
-.od-cell-frame { aspect-ratio: 1.1; border: var(--od-stroke); border-radius: 14px; background: #fff; display: grid; place-items: center; overflow: hidden; }
-.od-cell-frame img { width: 84%; height: 84%; object-fit: contain; }
-.od-cell-frame svg { width: 70%; height: 70%; opacity: .3; }
-.od-cell-frame.empty { border-style: dashed; }
-.od-cell span { display: block; margin-top: 6px; font-size: 13px; font-weight: 600; }
+.od-grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 8px; width: 100%; margin: 18px 0 0; }
+.od-cell { min-width: 0; text-align: center; animation: od-fly .55s cubic-bezier(.3,.8,.25,1) both; }
+.od-cell-frame { aspect-ratio: 1; border: 0; background: transparent; display: grid; place-items: center; overflow: hidden; }
+.od-cell-frame img { width: 88%; height: 88%; max-width: 100%; object-fit: contain; }
+.od-cell-frame.empty { font-size: 28px; opacity: .45; }
+.od-cell.is-wait .od-cell-frame { opacity: .38; }
+.od-cell span { display: block; margin-top: 4px; font-family: var(--od-display); font-size: 13px; font-weight: 700; }
 @keyframes od-fly { from { opacity: 0; transform: translateY(-40px) scale(1.6); } to { opacity: 1; transform: none; } }
 .od-empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 10px; }
 .od-empty .ring { width: 120px; height: 120px; border: 1.5px dashed #111; border-radius: 26px; display: grid; place-items: center; }
@@ -201,6 +201,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .od *, .od *::before, .od *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; }
+  .od-cell, .od-car-card, .od-frame { animation: none !important; opacity: 1 !important; transform: none !important; }
   .od-flower { display: none; }
 }
 
@@ -218,6 +219,9 @@
 .od-cellbox .pad-drawn.mint { fill: rgba(190, 230, 170, .18); stroke: #7a9a5c; }
 .od-cellbox .inner { position: absolute; inset: -55% -32% 2% -32%; display: grid; place-items: center; z-index: 1; }
 .od-cellbox .inner img { width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 0 1px #fff) drop-shadow(0 0 1.5px #fff); }
+.od-cellbox .inner.is-ghost { opacity: .42; }
+.od-cellbox .inner.is-ghost img { filter: none; }
+.od-row .thumb img.od-doodle { width: 86%; height: 86%; object-fit: contain; filter: none; }
 .od-cellbox .tag {
   position: absolute; left: 50%; top: calc(100% + 1px); transform: translateX(-50%) rotate(calc(var(--rot, 0deg) * -1));
   font-size: 10px; font-weight: 700; white-space: nowrap; background: rgba(255,255,255,.94); border: 1px solid #e5e0d6;
@@ -280,3 +284,83 @@ button.od-cellbox { background: none; border: 0; padding: 0; color: inherit; cur
 .od-tag-form { display: flex; gap: 8px; }
 .od-tag-form input { min-height: 44px; flex: 1; border: var(--od-stroke); border-radius: 999px; padding: 0 14px; font: 700 16px/1 var(--od-body); }
 .od-error { margin: 0; color: #8a1f1f; font-size: 13px; font-weight: 700; }
+
+/* Story posters. The image keeps its ratio; live copy sits on the lettering. */
+.od-screen.od-story {
+  align-items: center;
+  justify-content: center;
+  padding: var(--od-safe-top) 0 var(--od-safe-bottom);
+  background: #fff;
+}
+.od-story-stage {
+  position: relative;
+  width: min(100%, calc((100dvh - var(--od-safe-top) - var(--od-safe-bottom)) * 780 / 1386));
+}
+.od-story-stage img {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+.od-story-locale {
+  position: absolute;
+  top: 1.6%;
+  right: 3.5%;
+  z-index: 4;
+  background: #fff;
+  border-radius: 999px;
+}
+.od-story-card {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 15%;
+  z-index: 2;
+  min-height: 20%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: #fff;
+  padding: 8px 22px 12px;
+  text-align: center;
+}
+.od-story-copy {
+  margin: 0;
+  font-family: var(--od-display);
+  font-weight: 700;
+  font-size: 22px;
+  line-height: 1.3;
+}
+.od-story-detail {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.4;
+  font-weight: 600;
+}
+.od-story-stage::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 20%;
+  background: #fff;
+  z-index: 2;
+}
+.od-story-go {
+  position: absolute;
+  left: 8%;
+  right: 8%;
+  bottom: 7%;
+  z-index: 3;
+  min-height: 52px;
+  padding: 12px 18px;
+  border: 3px solid #111;
+  border-radius: 999px;
+  background: #fff;
+  color: #111;
+  font: 700 18px/1.2 var(--od-display);
+  cursor: pointer;
+}
+.od-story-go:focus-visible { outline: 3px solid #111; outline-offset: 3px; }

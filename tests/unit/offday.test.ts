@@ -3,6 +3,7 @@ import { ANIMALS, FIRST_ANIMAL, FREE_GUIDE_IDS, STOCK_GUIDE_IDS, STOCK_GUIDES_EN
 import { BLANK_PNG, formatClock, hasInk, isBlankDrawing, strokeToPath, strokesHitAt } from "@/lib/offday/drawing";
 import { cellPosition, enclosurePadPath, pickMotion } from "@/lib/offday/map";
 import { STORAGE_KEY, emptyState, parseState, withDrawing, type OffdayDrawing } from "@/lib/offday/state";
+import { DOODLE_SRC, STORY_PAGES, parseStory, storyCopy, storyOnMap } from "@/lib/offday/story";
 
 const d = (createdAt = "2026-11-28T03:00:00.000Z"): OffdayDrawing => ({
   dataUrl: "data:image/png;base64,AAAA",
@@ -66,6 +67,19 @@ describe("Off Day state contract", () => {
     expect(parsed.order).toEqual(["capybara", "voi"]);
     expect(parsed.drawings.dragon).toBeUndefined();
     expect(parsed.user).toEqual({ name: "A", email: "a@x" });
+  });
+});
+
+describe("Midnight Zoo story beats", () => {
+  it("keeps the scripted labels and only doodles real enclosures", () => {
+    for (const id of Object.keys(DOODLE_SRC)) expect(getAnimal(id)?.id).toBe(id);
+    expect(STORY_PAGES.guide.button).toEqual({ en: "Start drawing", vi: "Bắt đầu vẽ" });
+    expect(STORY_PAGES.badge.copy.en).toBe("You are the Zoo Lightbringer!");
+    expect(storyCopy("directions", 4).vi).toBe("Còn 4 chuồng đang tối. Đi tiếp nào!");
+    expect(storyCopy("home", 0, { en: "Elephant", vi: "Voi" }).en).toBe("Your drawing glows. Elephant is home!");
+    expect(storyOnMap(3, parseStory(null))).toBe("m3");
+    expect(storyOnMap(2, parseStory(null))).toBeNull();
+    expect(storyOnMap(12, parseStory(JSON.stringify({ m3: true, m6: true, m9: true })))).toBe("lights");
   });
 });
 
