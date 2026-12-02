@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { ANIMALS, FIRST_ANIMAL, FREE_GUIDE_IDS, STOCK_GUIDE_IDS, STOCK_GUIDES_ENABLED, TITLES, getAnimal } from "@/data/offday/animals";
-import { BLANK_PNG, formatClock, hasInk, isBlankDrawing, strokeToPath, strokesHitAt } from "@/lib/offday/drawing";
+import { BLANK_PNG, containBox, formatClock, hasInk, isBlankDrawing, strokeToPath, strokesHitAt } from "@/lib/offday/drawing";
 import { cellPosition, enclosurePadPath, pickMotion } from "@/lib/offday/map";
-import { STORAGE_KEY, emptyState, parseState, withDrawing, type OffdayDrawing } from "@/lib/offday/state";
+import { STORAGE_KEY, emptyState, parseState, saveState, withDrawing, type OffdayDrawing } from "@/lib/offday/state";
 import { DOODLE_SRC, STORY_PAGES, parseStory, storyCopy, storyOnMap } from "@/lib/offday/story";
 
 const d = (createdAt = "2026-11-28T03:00:00.000Z"): OffdayDrawing => ({
@@ -77,6 +77,21 @@ describe("Off Day state contract", () => {
     expect(parsed.drawings.gau).toBeUndefined();
     expect(parsed.user).toEqual({ name: "A", email: "a@x" });
   });
+
+  it("keeps going when localStorage refuses the save", () => {
+    const previous = globalThis.window;
+    Object.assign(globalThis, {
+      window: {
+        localStorage: {
+          setItem() {
+            throw new DOMException("quota", "QuotaExceededError");
+          },
+        },
+      },
+    });
+    expect(saveState(emptyState())).toBe(false);
+    globalThis.window = previous;
+  });
 });
 
 describe("Midnight Zoo story beats", () => {
@@ -109,6 +124,17 @@ describe("Off Day drawing + map helpers", () => {
     expect(formatClock(-3)).toBe("0:00");
     expect(isBlankDrawing(BLANK_PNG)).toBe(true);
     expect(isBlankDrawing("data:image/png;base64,AAAA")).toBe(false);
+  });
+
+  it("fits a photo inside the frame without stretching it", () => {
+    const wide = containBox(100, 200, 1000, 500);
+    expect(wide.w / wide.h).toBeCloseTo(2);
+    expect(wide.w).toBeCloseTo(100);
+    expect(wide.y).toBeCloseTo(75);
+    const tall = containBox(200, 100, 100, 400);
+    expect(tall.h / tall.w).toBeCloseTo(4);
+    expect(tall.h).toBeCloseTo(100);
+    expect(tall.x).toBeCloseTo(87.5);
   });
 
   it("keeps cells off the map edges and is deterministic like demo-v5", () => {

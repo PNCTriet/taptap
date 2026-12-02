@@ -134,3 +134,93 @@ export function strokesToPng(strokes: Stroke[], widthPx: number, heightPx: numbe
 export function isBlankDrawing(dataUrl: string | undefined | null): boolean {
   return !dataUrl || dataUrl === BLANK_PNG;
 }
+
+/** Object-fit: contain. The photo keeps its aspect ratio inside the frame. */
+export function containBox(
+  frameW: number,
+  frameH: number,
+  imageW: number,
+  imageH: number
+): { x: number; y: number; w: number; h: number } {
+  const fw = Math.max(1, frameW);
+  const fh = Math.max(1, frameH);
+  const iw = Math.max(1, imageW);
+  const ih = Math.max(1, imageH);
+  const scale = Math.min(fw / iw, fh / ih);
+  const w = iw * scale;
+  const h = ih * scale;
+  return { x: (fw - w) / 2, y: (fh - h) / 2, w, h };
+}
+
+const PHOTO_MAX_EDGE = 960;
+const PHOTO_JPEG = 0.72;
+
+/** Shrink a camera photo to a JPEG that can live in localStorage. Rejects a bad file. */
+export function compressPhoto(file: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      const edge = Math.max(img.naturalWidth, img.naturalHeight) || 1;
+      const scale = Math.min(1, PHOTO_MAX_EDGE / edge);
+      const w = Math.max(1, Math.round(img.naturalWidth * scale));
+      const h = Math.max(1, Math.round(img.naturalHeight * scale));
+      const canvas = document.createElement("canvas");
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) {
+        reject(new Error("canvas"));
+        return;
+      }
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, w, h);
+      ctx.drawImage(img, 0, 0, w, h);
+      resolve(canvas.toDataURL("image/jpeg", PHOTO_JPEG));
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error("image"));
+    };
+    img.src = url;
+  });
+}
+
+/** Photo fitted in the frame, with the ink drawn on top. JPEG, capped for storage. */
+export function compositePhotoDrawing(
+  image: CanvasImageSource,
+  imageW: number,
+  imageH: number,
+  strokes: Stroke[],
+  frameW: number,
+  frameH: number
+): string {
+  const scale = Math.min(1, PHOTO_MAX_EDGE / Math.max(frameW, frameH, 1));
+  const w = Math.max(1, Math.round(frameW * scale));
+  const h = Math.max(1, Math.round(frameH * scale));
+  const canvas = document.createElement("canvas");
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return strokesToPng(strokes, frameW, frameH, 1);
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, w, h);
+  const box = containBox(w, h, imageW, imageH);
+  ctx.drawImage(image, box.x, box.y, box.w, box.h);
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  ctx.strokeStyle = BRUSH_COLOR;
+  ctx.lineWidth = Math.max(1, BRUSH_PX * scale);
+  const sx = w / Math.max(1, frameW);
+  for (const stroke of strokes) {
+    const pts = stroke.points;
+    if (pts.length === 0) continue;
+    ctx.beginPath();
+    ctx.moveTo(pts[0]![0] * frameW * sx, pts[0]![1] * frameW * sx);
+    if (pts.length === 1) ctx.lineTo(pts[0]![0] * frameW * sx + 0.1, pts[0]![1] * frameW * sx);
+    for (let k = 1; k < pts.length; k++) ctx.lineTo(pts[k]![0] * frameW * sx, pts[k]![1] * frameW * sx);
+    ctx.stroke();
+  }
+  return canvas.toDataURL("image/jpeg", PHOTO_JPEG);
+}

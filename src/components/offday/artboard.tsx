@@ -1,11 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ChangeEvent } from "react";
 import { Eraser, Pencil, Undo2 } from "lucide-react";
 import { DRAW_SECONDS as OFFDAY_DRAW_SECONDS, type OffdayAnimal } from "@/data/offday/animals";
 import {
   BRUSH_PX,
+  compressPhoto,
+  compositePhotoDrawing,
   formatClock,
+  hasInk,
   roundPoint,
   strokeToPath,
   strokesHitAt,
@@ -45,6 +48,7 @@ export function Artboard({ animal, showOnboarding, t, onOnboarded, onSubmit }: A
   const [remaining, setRemaining] = useState(OFFDAY_DRAW_SECONDS);
   const [aspect, setAspect] = useState(1.4);
   const [canvasWidth, setCanvasWidth] = useState(358);
+  const [photoUrl, setPhotoUrl] = useState<string | null>(null);
 
   const canvasRef = useRef<HTMLDivElement>(null);
   const refs = {
@@ -59,6 +63,8 @@ export function Artboard({ animal, showOnboarding, t, onOnboarded, onSubmit }: A
   strokesRef.current = strokes;
   const startedAt = useRef<number | null>(null);
   const submitted = useRef(false);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const photoRef = useRef<HTMLImageElement | null>(null);
 
   const submit = useCallback(
     (auto: boolean) => {
@@ -66,7 +72,17 @@ export function Artboard({ animal, showOnboarding, t, onOnboarded, onSubmit }: A
       submitted.current = true;
       const used = startedAt.current ? (Date.now() - startedAt.current) / 1000 : 0;
       const box = canvasRef.current?.getBoundingClientRect();
-      const dataUrl = strokesToPng(strokesRef.current, box?.width ?? 358, box?.height ?? 500, Math.min(2, window.devicePixelRatio || 1));
+      const width = box?.width ?? 358;
+      const height = box?.height ?? 500;
+      const photo = photoRef.current;
+      let dataUrl = strokesToPng(strokesRef.current, width, height, Math.min(2, window.devicePixelRatio || 1));
+      if (photo && photo.naturalWidth > 0) {
+        try {
+          dataUrl = compositePhotoDrawing(photo, photo.naturalWidth, photo.naturalHeight, strokesRef.current, width, height);
+        } catch {
+          /* keep the ink-only image if the photo cannot be merged */
+        }
+      }
       onSubmit(animal.id, {
         dataUrl,
         // Same rule as demo-v5: at least 1s; a timeout counts as the full 60s.
@@ -181,6 +197,37 @@ export function Artboard({ animal, showOnboarding, t, onOnboarded, onSubmit }: A
     onOnboarded();
   };
 
+  const openCamera = () => fileRef.current?.click();
+
+  const clearPhoto = () => {
+    photoRef.current = null;
+    setPhotoUrl(null);
+  };
+
+  const onPhoto = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    try {
+      const url = await compressPhoto(file);
+      const img = new Image();
+      img.onload = () => {
+        photoRef.current = img;
+        setPhotoUrl(url);
+        if (coach === null && !hasInk(strokesRef.current)) {
+          startedAt.current = Date.now();
+          setRemaining(OFFDAY_DRAW_SECONDS);
+        }
+      };
+      img.onerror = () => {
+        photoRef.current = null;
+      };
+      img.src = url;
+    } catch {
+      /* denied, cancelled, or unreadable: stay on the blank canvas */
+    }
+  };
+
   const progress = (remaining / OFFDAY_DRAW_SECONDS) * 100;
   const warn = coach === null && remaining <= 10;
 
@@ -196,6 +243,25 @@ export function Artboard({ animal, showOnboarding, t, onOnboarded, onSubmit }: A
         </span>
       </div>
 
+      <div className="od-modes" role="group" aria-label={t({ en: "Canvas", vi: "Bảng vẽ" })}>
+        <button type="button" aria-pressed={!photoUrl} onClick={clearPhoto}>
+          {t({ en: "Draw", vi: "Vẽ" })}
+        </button>
+        <button type="button" aria-pressed={Boolean(photoUrl)} onClick={openCamera}>
+          {t({ en: photoUrl ? "Retake" : "Photo", vi: photoUrl ? "Chụp lại" : "Ảnh" })}
+        </button>
+      </div>
+      <input
+        ref={fileRef}
+        className="od-photo-input"
+        type="file"
+        accept="image/*"
+        capture="environment"
+        aria-hidden
+        tabIndex={-1}
+        onChange={(event) => void onPhoto(event)}
+      />
+
       <div
         ref={canvasRef}
         className={`od-canvas${tool === "eraser" ? " erasing" : ""}`}
@@ -205,6 +271,10 @@ export function Artboard({ animal, showOnboarding, t, onOnboarded, onSubmit }: A
         onPointerCancel={onPointerUp}
         data-testid="od-canvas"
       >
+        {photoUrl ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img className="od-canvas-photo" src={photoUrl} alt="" />
+        ) : null}
         {hint && animal.guidePaths.length > 0 ? (
           <svg className="od-hint" viewBox="0 0 512 512" aria-hidden>
             <g fill="none" stroke="#555" strokeWidth={20} strokeLinecap="round" strokeLinejoin="round">
