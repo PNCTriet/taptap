@@ -47,6 +47,12 @@ export const DOODLE_SRC: Record<string, string> = {
   ngua: "/offday/doodles/ngua-van.webp",
   dadieu: "/offday/doodles/da-dieu.webp",
   hama: "/offday/doodles/ha-ma.webp",
+  vuontrang: "/offday/doodles/vuon-ma-trang.webp",
+  gaumeo: "/offday/doodles/gau-meo.webp",
+  nai: "/offday/doodles/huou.webp",
+  linhduong: "/offday/doodles/linh-duong.webp",
+  kyda: "/offday/doodles/ky-da.webp",
+  nhim: "/offday/doodles/nhim.webp",
 };
 
 /** One line when that animal's drawing brings it home. Keyed by enclosure id. */
@@ -74,6 +80,30 @@ export const RETURN_LINES: Record<string, LocalizedText> = {
   hama: {
     en: "Splash! Hippo grins and slides back in.",
     vi: "Bùm! Hà mã nhoẻn miệng cười, về lại hồ.",
+  },
+  vuontrang: {
+    en: "Gibbon swings home, hooting through the trees.",
+    vi: "Vượn đu dây về, hú vang cả khu rừng.",
+  },
+  gaumeo: {
+    en: "Red panda feels its way through the night, home at last.",
+    vi: "Gấu mèo mò mẫm trong đêm, cuối cùng cũng tìm ra nhà.",
+  },
+  nai: {
+    en: "Ears perked, Deer tiptoes home.",
+    vi: "Đôi tai vểnh lên, Hươu nhẹ nhàng trở về.",
+  },
+  linhduong: {
+    en: "Antelope zips through the dark, and it's home!",
+    vi: "Linh dương phóng vèo qua bóng tối, về tới!",
+  },
+  kyda: {
+    en: "Monitor lizard crawls slow and steady home.",
+    vi: "Kỳ đà bò chậm rãi nhưng chắc chắn về chuồng.",
+  },
+  nhim: {
+    en: "Porcupine fluffs up and waddles home.",
+    vi: "Nhím xù lông, lạch bạch về nhà.",
   },
 };
 

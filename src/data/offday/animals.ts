@@ -1,14 +1,14 @@
 /**
- * Off Day shared contract: the 15 Saigon Zoo enclosures, ported from Thư's
- * demo-v5 config.js (ANIMALS, FACTS, TITLES) plus path-graph.js animalSnap
- * for the final cell positions. Keep this file identical across the Off Day PRs
- * (except guidePaths, which are filled in below from the licence-safe set).
+ * Off Day shared contract: the 12 doodle enclosures. The six original ids
+ * (huou, voi, tegiac, ngua, dadieu, hama) stay so printed NFC tags still open
+ * the same animal. The other six use demo-v6 slot positions, except Gấu mèo,
+ * whose pin is a placeholder. Guide paths stay licence-safe.
  *
  * - cell.x / cell.y: centre of the enclosure cell, in % of public/offday/map-v3.webp (864×1152).
  * - cell.w / cell.h: cell size in % (from config.js cellW / cellH).
- * - guidePaths: hint outline paths in a 512×512 viewBox. By default only the
- *   4 in-house animals (see FREE_GUIDE_IDS) have outlines. The other 11 come
- *   from paid stock (Colourbox #46749229) and are omitted from the client
+ * - placeholder: the pin is not a surveyed enclosure. Admin calibration can move it.
+ * - guidePaths: hint outline paths in a 512×512 viewBox. In-house outlines
+ *   (FREE_GUIDE_IDS) ship. Paid stock (Colourbox #46749229) stays out of the client
  *   bundle until NEXT_PUBLIC_OFFDAY_STOCK_GUIDES=1 and the local gitignored
  *   file src/data/offday/guides-stock.ts is present (see
  *   scripts/import-offday-stock-guides.mjs).
@@ -28,6 +28,8 @@ export interface OffdayAnimal {
   guidePaths: string[];
   cell: { x: number; y: number; w: number; h: number };
   fact: LocalizedText;
+  /** Pin is not a real surveyed enclosure. Admin calibration can move it. */
+  placeholder?: boolean;
 }
 
 export interface OffdayTitle {
@@ -36,12 +38,12 @@ export interface OffdayTitle {
   desc: LocalizedText;
 }
 
-export const FIRST_ANIMAL = "capybara";
+export const FIRST_ANIMAL = "huou";
 export const DRAW_SECONDS = 60;
-/** Lion result is a memorial for Mimi (black ground, white strokes, falling flowers). */
+/** Lion result is a memorial for Mimi. The lion is no longer on the 12-animal list, so this screen does not appear. */
 export const MEMORIAL_ANIMAL = "sutu";
-/** Licence-clear hint outlines (in-house drawings). */
-export const FREE_GUIDE_IDS = ["capybara", "cong", "meerkat", "vuon"] as const;
+/** Licence-clear hint outlines still in the zoo list. The old in-house set left with the removed enclosures. */
+export const FREE_GUIDE_IDS = [] as const;
 export type FreeGuideId = (typeof FREE_GUIDE_IDS)[number];
 
 /**
@@ -52,20 +54,8 @@ export type FreeGuideId = (typeof FREE_GUIDE_IDS)[number];
  */
 export const STOCK_GUIDES_ENABLED = process.env.NEXT_PUBLIC_OFFDAY_STOCK_GUIDES === "1";
 
-/** The 11 animals whose demo-v5 hints come from the paid stock pack. */
-export const STOCK_GUIDE_IDS = [
-  "sutu",
-  "tegiac",
-  "huou",
-  "ho",
-  "voi",
-  "gau",
-  "ngua",
-  "honghac",
-  "dadieu",
-  "casau",
-  "hama",
-] as const;
+/** Kept enclosures whose demo-v5 hints come from the paid stock pack. */
+export const STOCK_GUIDE_IDS = ["tegiac", "huou", "voi", "ngua", "dadieu", "hama"] as const;
 
 function guidePathsFor(id: string): string[] {
   if (FREE_GUIDE_PATHS[id]) return FREE_GUIDE_PATHS[id];
@@ -78,334 +68,101 @@ function guidePathsFor(id: string): string[] {
 
 const ANIMALS_BASE: Omit<OffdayAnimal, "guidePaths">[] = [
   {
-    "id": "sutu",
-    "name": {
-      "en": "Lion",
-      "vi": "Sư tử"
-    },
-    "short": {
-      "en": "Lion",
-      "vi": "Sư tử"
-    },
-    "emoji": "🦁",
-    "cell": {
-      "x": 12,
-      "y": 9.9,
-      "w": 28,
-      "h": 10
-    },
-    "fact": {
-      "en": "Mimi passed away on the afternoon of 21/10/2026, aged 18, of multiple organ failure from old age. She was the last lion at Saigon Zoo",
-      "vi": "Mimi mất chiều 21/10/2026, thọ 18 tuổi, suy đa cơ quan vì tuổi già, là sư tử cuối cùng ở TCV"
-    }
-  },
-  {
-    "id": "tegiac",
-    "name": {
-      "en": "Rhinoceros",
-      "vi": "Tê giác"
-    },
-    "short": {
-      "en": "Rhino",
-      "vi": "Tê giác"
-    },
-    "emoji": "🦏",
-    "cell": {
-      "x": 50,
-      "y": 9,
-      "w": 28,
-      "h": 10
-    },
-    "fact": {
-      "en": "Eats about 90 kg of grass a day and loves corn on the cob",
-      "vi": "Mỗi ngày ăn khoảng 90 kg cỏ, mê bắp trái"
-    }
-  },
-  {
     "id": "huou",
-    "name": {
-      "en": "Giraffe",
-      "vi": "Hươu cao cổ"
-    },
-    "short": {
-      "en": "Giraffe",
-      "vi": "Hươu cao cổ"
-    },
+    "name": { "en": "Giraffe", "vi": "Hươu cao cổ" },
+    "short": { "en": "Giraffe", "vi": "Hươu cao cổ" },
     "emoji": "🦒",
-    "cell": {
-      "x": 90,
-      "y": 10,
-      "w": 28,
-      "h": 10
-    },
-    "fact": {
-      "en": "Its spots are like fingerprints: no two giraffes match",
-      "vi": "Hoa văn đốm như vân tay, không con nào giống con nào"
-    }
-  },
-  {
-    "id": "ho",
-    "name": {
-      "en": "Tiger",
-      "vi": "Hổ"
-    },
-    "short": {
-      "en": "Tiger",
-      "vi": "Hổ"
-    },
-    "emoji": "🐯",
-    "cell": {
-      "x": 10.6,
-      "y": 29.6,
-      "w": 28,
-      "h": 10
-    },
-    "fact": {
-      "en": "Bengal tiger Nhất looks tough but is a prankster: on night tours he pulls up the potted plants",
-      "vi": "Hổ Bengal Nhất trông ngầu nhưng nghịch, đêm có tour hay bứt cây kiểng"
-    }
+    "cell": { "x": 90, "y": 10, "w": 28, "h": 10 },
+    "fact": { "en": "Its spots are like fingerprints: no two giraffes match", "vi": "Hoa văn đốm như vân tay, không con nào giống con nào" },
   },
   {
     "id": "voi",
-    "name": {
-      "en": "Asian elephant",
-      "vi": "Voi châu Á"
-    },
-    "short": {
-      "en": "Elephant",
-      "vi": "Voi"
-    },
+    "name": { "en": "Asian elephant", "vi": "Voi châu Á" },
+    "short": { "en": "Elephant", "vi": "Voi" },
     "emoji": "🐘",
-    "cell": {
-      "x": 50,
-      "y": 27,
-      "w": 28,
-      "h": 10
-    },
-    "fact": {
-      "en": "Old Chuông is over 67 and came from Cambodia when he was little",
-      "vi": "Cụ voi Chuông đã hơn 67 tuổi, về từ Campuchia khi còn nhỏ"
-    }
+    "cell": { "x": 50, "y": 27, "w": 28, "h": 10 },
+    "fact": { "en": "Old Chuông is over 67 and came from Cambodia when he was little", "vi": "Cụ voi Chuông đã hơn 67 tuổi, về từ Campuchia khi còn nhỏ" },
   },
   {
-    "id": "gau",
-    "name": {
-      "en": "Asian black bear",
-      "vi": "Gấu ngựa"
-    },
-    "short": {
-      "en": "Bear",
-      "vi": "Gấu"
-    },
-    "emoji": "🐻",
-    "cell": {
-      "x": 90,
-      "y": 30,
-      "w": 28,
-      "h": 10
-    },
-    "fact": {
-      "en": "On Valentine's Day 2025 the zoo celebrated 30 years of Misa and Misi sharing an enclosure (since 1995). Both are over 30 and have no cubs",
-      "vi": "Valentine 14/2/2025, TCV kỷ niệm 30 năm Misa và Misi về chung chuồng (từ 1995); hơn 30 tuổi, chưa có con"
-    }
+    "id": "tegiac",
+    "name": { "en": "Rhinoceros", "vi": "Tê giác" },
+    "short": { "en": "Rhino", "vi": "Tê giác" },
+    "emoji": "🦏",
+    "cell": { "x": 50, "y": 9, "w": 28, "h": 10 },
+    "fact": { "en": "Eats about 90 kg of grass a day and loves corn on the cob", "vi": "Mỗi ngày ăn khoảng 90 kg cỏ, mê bắp trái" },
   },
   {
     "id": "ngua",
-    "name": {
-      "en": "Zebra",
-      "vi": "Ngựa vằn"
-    },
-    "short": {
-      "en": "Zebra",
-      "vi": "Ngựa vằn"
-    },
+    "name": { "en": "Zebra", "vi": "Ngựa vằn" },
+    "short": { "en": "Zebra", "vi": "Ngựa vằn" },
     "emoji": "🦓",
-    "cell": {
-      "x": 10,
-      "y": 48,
-      "w": 28,
-      "h": 10
-    },
-    "fact": {
-      "en": "Every zebra's stripes are unique, and the skin under the coat is black",
-      "vi": "Sọc mỗi con là duy nhất, dưới lớp lông là da màu đen"
-    }
-  },
-  {
-    "id": "honghac",
-    "name": {
-      "en": "Flamingo",
-      "vi": "Hồng hạc"
-    },
-    "short": {
-      "en": "Flamingo",
-      "vi": "Hồng hạc"
-    },
-    "emoji": "🦩",
-    "cell": {
-      "x": 48,
-      "y": 46,
-      "w": 28,
-      "h": 10
-    },
-    "fact": {
-      "en": "Parents feed chicks bright red \"crop milk\" that is easy to mistake for blood",
-      "vi": "Bố mẹ nuôi con bằng \"sữa diều\" màu đỏ tươi, dễ tưởng là máu"
-    }
-  },
-  {
-    "id": "vuon",
-    "name": {
-      "en": "Yellow-cheeked gibbon",
-      "vi": "Vượn má vàng"
-    },
-    "short": {
-      "en": "Gibbon",
-      "vi": "Vượn"
-    },
-    "emoji": "🙉",
-    "cell": {
-      "x": 90,
-      "y": 48,
-      "w": 28,
-      "h": 10
-    },
-    "fact": {
-      "en": "Scared of water and can't swim, so they have never left their island",
-      "vi": "Sợ nước, không biết bơi, chưa bao giờ rời đảo"
-    }
+    "cell": { "x": 10, "y": 48, "w": 28, "h": 10 },
+    "fact": { "en": "Every zebra's stripes are unique, and the skin under the coat is black", "vi": "Sọc mỗi con là duy nhất, dưới lớp lông là da màu đen" },
   },
   {
     "id": "dadieu",
-    "name": {
-      "en": "Ostrich",
-      "vi": "Đà điểu"
-    },
-    "short": {
-      "en": "Ostrich",
-      "vi": "Đà điểu"
-    },
+    "name": { "en": "Ostrich", "vi": "Đà điểu" },
+    "short": { "en": "Ostrich", "vi": "Đà điểu" },
     "emoji": "🐦",
-    "cell": {
-      "x": 10.5,
-      "y": 64.5,
-      "w": 28,
-      "h": 10
-    },
-    "fact": {
-      "en": "The only bird with just two toes",
-      "vi": "Loài chim duy nhất có 2 ngón chân"
-    }
-  },
-  {
-    "id": "capybara",
-    "name": {
-      "en": "Capybara",
-      "vi": "Capybara"
-    },
-    "short": {
-      "en": "Capybara",
-      "vi": "Capybara"
-    },
-    "emoji": "🦫",
-    "cell": {
-      "x": 50,
-      "y": 64,
-      "w": 28,
-      "h": 10
-    },
-    "fact": {
-      "en": "A one-month party for Anh, Yêu and Em, three newborn capybaras, on the morning of 15/11/2026",
-      "vi": "Tiệc đầy tháng Anh, Yêu, Em, 3 bé capy mới sinh, sáng 15/11/2026"
-    }
-  },
-  {
-    "id": "casau",
-    "name": {
-      "en": "Crocodile",
-      "vi": "Cá sấu"
-    },
-    "short": {
-      "en": "Crocodile",
-      "vi": "Cá sấu"
-    },
-    "emoji": "🐊",
-    "cell": {
-      "x": 88,
-      "y": 66,
-      "w": 28,
-      "h": 10
-    },
-    "fact": {
-      "en": "Swallows stones to help digest food and stay balanced underwater",
-      "vi": "Nuốt sỏi để tiêu hóa và giữ thăng bằng khi lặn"
-    }
-  },
-  {
-    "id": "cong",
-    "name": {
-      "en": "Peafowl",
-      "vi": "Công"
-    },
-    "short": {
-      "en": "Peafowl",
-      "vi": "Công"
-    },
-    "emoji": "🦚",
-    "cell": {
-      "x": 18.5,
-      "y": 86,
-      "w": 28,
-      "h": 10
-    },
-    "fact": {
-      "en": "Has 11 different calls. Here they roam half-free, so you'll spot them easily",
-      "vi": "Có 11 kiểu tiếng kêu; ở TCV được thả bán tự nhiên nên dễ bắt gặp"
-    }
+    "cell": { "x": 10.5, "y": 64.5, "w": 28, "h": 10 },
+    "fact": { "en": "The only bird with just two toes", "vi": "Loài chim duy nhất có 2 ngón chân" },
   },
   {
     "id": "hama",
-    "name": {
-      "en": "Hippopotamus",
-      "vi": "Hà mã"
-    },
-    "short": {
-      "en": "Hippo",
-      "vi": "Hà mã"
-    },
+    "name": { "en": "Hippopotamus", "vi": "Hà mã" },
+    "short": { "en": "Hippo", "vi": "Hà mã" },
     "emoji": "🦛",
-    "cell": {
-      "x": 51,
-      "y": 81.3,
-      "w": 28,
-      "h": 10
-    },
-    "fact": {
-      "en": "Eats only grass, yet bites with about 800 kg/cm²",
-      "vi": "Ăn cỏ nhưng lực cắn khoảng 800 kg/cm²"
-    }
+    "cell": { "x": 51, "y": 81.3, "w": 28, "h": 10 },
+    "fact": { "en": "Eats only grass, yet bites with about 800 kg/cm²", "vi": "Ăn cỏ nhưng lực cắn khoảng 800 kg/cm²" },
   },
   {
-    "id": "meerkat",
-    "name": {
-      "en": "Meerkat",
-      "vi": "Meerkat"
-    },
-    "short": {
-      "en": "Meerkat",
-      "vi": "Meerkat"
-    },
-    "emoji": "🐿️",
-    "cell": {
-      "x": 85.4,
-      "y": 85,
-      "w": 28,
-      "h": 10
-    },
-    "fact": {
-      "en": "They take turns on guard and call an alarm at any strange movement",
-      "vi": "Thay phiên nhau đứng gác, thấy chuyển động lạ là kêu báo động"
-    }
+    "id": "vuontrang",
+    "name": { "en": "White-cheeked gibbon", "vi": "Vượn má trắng" },
+    "short": { "en": "Gibbon", "vi": "Vượn má trắng" },
+    "emoji": "🐒",
+    "cell": { "x": 90, "y": 48, "w": 28, "h": 10 },
+    "fact": { "en": "This note is a placeholder until the enclosure is confirmed.", "vi": "Dòng ghi chú này là chỗ tạm, chờ xác nhận chuồng." },
+  },
+  {
+    "id": "gaumeo",
+    "name": { "en": "Gấu mèo", "vi": "Gấu mèo" },
+    "short": { "en": "Gấu mèo", "vi": "Gấu mèo" },
+    "emoji": "🐾",
+    "cell": { "x": 62.92, "y": 36.49, "w": 28, "h": 10 },
+    "fact": { "en": "This note is a placeholder until the enclosure is confirmed.", "vi": "Dòng ghi chú này là chỗ tạm, chờ xác nhận chuồng." },
+    "placeholder": true,
+  },
+  {
+    "id": "nai",
+    "name": { "en": "Deer", "vi": "Hươu" },
+    "short": { "en": "Deer", "vi": "Hươu" },
+    "emoji": "🦌",
+    "cell": { "x": 10.6, "y": 29.6, "w": 28, "h": 10 },
+    "fact": { "en": "This note is a placeholder until the enclosure is confirmed.", "vi": "Dòng ghi chú này là chỗ tạm, chờ xác nhận chuồng." },
+  },
+  {
+    "id": "linhduong",
+    "name": { "en": "Antelope", "vi": "Linh dương" },
+    "short": { "en": "Antelope", "vi": "Linh dương" },
+    "emoji": "🦌",
+    "cell": { "x": 12, "y": 9.9, "w": 28, "h": 10 },
+    "fact": { "en": "This note is a placeholder until the enclosure is confirmed.", "vi": "Dòng ghi chú này là chỗ tạm, chờ xác nhận chuồng." },
+  },
+  {
+    "id": "kyda",
+    "name": { "en": "Monitor lizard", "vi": "Kỳ đà" },
+    "short": { "en": "Monitor", "vi": "Kỳ đà" },
+    "emoji": "🦎",
+    "cell": { "x": 88, "y": 66, "w": 28, "h": 10 },
+    "fact": { "en": "This note is a placeholder until the enclosure is confirmed.", "vi": "Dòng ghi chú này là chỗ tạm, chờ xác nhận chuồng." },
+  },
+  {
+    "id": "nhim",
+    "name": { "en": "Porcupine", "vi": "Nhím" },
+    "short": { "en": "Porcupine", "vi": "Nhím" },
+    "emoji": "🦔",
+    "cell": { "x": 85.4, "y": 85, "w": 28, "h": 10 },
+    "fact": { "en": "This note is a placeholder until the enclosure is confirmed.", "vi": "Dòng ghi chú này là chỗ tạm, chờ xác nhận chuồng." },
   }
 ];
 
@@ -452,8 +209,8 @@ export const TITLES: {
       "vi": "Vị thần chăm chỉ"
     },
     "desc": {
-      "en": "Checked in and drew every NFC enclosure (15)",
-      "vi": "Check-in và vẽ đủ mọi chuồng có NFC (15)"
+      "en": "Checked in and drew every NFC enclosure (12)",
+      "vi": "Check-in và vẽ đủ mọi chuồng có NFC (12)"
     }
   }
 };

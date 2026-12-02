@@ -10,6 +10,7 @@ interface ResultScreenProps {
   drawing: OffdayDrawing;
   t: (text: LocalizedText) => string;
   onContinue: () => void;
+  notice?: string | null;
 }
 
 /** Hand-drawn "ta-da": short black strokes radiating from the frame, plus signs and dots. */
@@ -78,7 +79,7 @@ function Flowers() {
   );
 }
 
-export function ResultScreen({ animal, drawing, t, onContinue }: ResultScreenProps) {
+export function ResultScreen({ animal, drawing, t, onContinue, notice }: ResultScreenProps) {
   const memorial = animal.id === MEMORIAL_ANIMAL;
   const btnRef = useRef<HTMLButtonElement>(null);
 
@@ -103,6 +104,9 @@ export function ResultScreen({ animal, drawing, t, onContinue }: ResultScreenPro
         <p className="od-fact">{t(animal.fact)}</p>
       </div>
       <div className="od-spacer" />
+      {notice ? (
+        <p className="od-note" role="status" style={{ position: "relative", zIndex: 1 }}>{notice}</p>
+      ) : null}
       <button ref={btnRef} type="button" className={`od-btn block ${memorial ? "on-dark" : "accent"}`} style={{ position: "relative", zIndex: 1 }} onClick={onContinue}>
         {t({ en: "Continue", vi: "Tiếp tục" })}
       </button>

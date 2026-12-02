@@ -62,11 +62,14 @@ export function loadState(): OffdayState {
   }
 }
 
-export function saveState(s: OffdayState): void {
+/** Returns false when the browser refuses to store (quota or private mode). Progress stays in memory. */
+export function saveState(s: OffdayState): boolean {
+  if (typeof window === "undefined") return false;
   try {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(s));
+    return true;
   } catch {
-    /* storage full or blocked: progress stays in memory */
+    return false;
   }
 }
 

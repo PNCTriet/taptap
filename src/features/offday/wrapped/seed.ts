@@ -30,9 +30,9 @@ const SAMPLE_DOODLES: Record<string, string[]> = {
  * is never overwritten.
  */
 const DEMO_STOPS: Array<{ id: string; durationSec: number; at: string }> = [
-  { id: "capybara", durationSec: 18, at: "2026-11-15T02:08:00.000Z" },
+  { id: "huou", durationSec: 18, at: "2026-11-15T02:08:00.000Z" },
   { id: "voi", durationSec: 20, at: "2026-11-15T02:24:00.000Z" },
-  { id: "sutu", durationSec: 16, at: "2026-11-15T02:40:00.000Z" },
+  { id: "tegiac", durationSec: 16, at: "2026-11-15T02:40:00.000Z" },
 ];
 
 function hash(id: string): number {

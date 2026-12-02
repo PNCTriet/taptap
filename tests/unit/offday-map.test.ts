@@ -23,9 +23,10 @@ describe("Off Day path graph", () => {
 
   it("reads an animal id from a tag, including /offday?tag=", () => {
     expect(animalForTag("VOI")?.id).toBe("voi");
-    expect(animalForTag("https://taptap.example/offday?tag=sutu")?.id).toBe("sutu");
+    expect(animalForTag("https://taptap.example/offday?tag=sutu")).toBeUndefined();
+    expect(animalForTag("https://taptap.example/offday?tag=huou")?.id).toBe("huou");
     expect(animalForTag("nope")).toBeUndefined();
-    expect(animalForTag("gate-lion", { sutu: "gate-lion" })?.id).toBe("sutu");
+    expect(animalForTag("gate-deer", { nai: "gate-deer" })?.id).toBe("nai");
   });
 
   it("reads GPS calibration and NFC codes from the admin map document", () => {
@@ -56,7 +57,8 @@ describe("Off Day path graph", () => {
     expect(mid.x).toBeCloseTo(50, 3);
     expect(mid.y).toBeCloseTo(50, 3);
     expect(data.pins.voi?.nfc).toBe("elephant-01");
-    expect(data.pins.sutu?.nfc).toBeUndefined();
+    expect(data.pins.sutu).toBeUndefined();
+    expect(data.pins.gaumeo?.nfc).toBeUndefined();
     expect(animalForTag("elephant-01", { voi: data.pins.voi!.nfc! })?.id).toBe("voi");
   });
 

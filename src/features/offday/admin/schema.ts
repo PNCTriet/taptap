@@ -53,7 +53,7 @@ export const calibrationAnchorSchema = z.object({
 });
 
 export const adminEnclosureSchema = z.object({
-  animalId: z.string().refine((id) => animalIds.has(id), { message: "Unknown enclosure" }),
+  animalId: z.string().trim().min(1).max(80),
   mapX: percent,
   mapY: percent,
   nfcTagCode,
@@ -77,12 +77,13 @@ export const offdayAdminMapSchema = z
       anchors: z.array(calibrationAnchorSchema).max(12),
       transform: affineTransformSchema.nullable(),
     }),
-    enclosures: z.array(adminEnclosureSchema).length(ANIMALS.length),
+    enclosures: z.array(adminEnclosureSchema),
     updatedAt: z.string().datetime(),
   })
   .superRefine((doc, ctx) => {
     const seenAnimals = new Set<string>();
     doc.enclosures.forEach((enclosure, index) => {
+      if (!animalIds.has(enclosure.animalId)) return;
       if (seenAnimals.has(enclosure.animalId)) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
@@ -92,17 +93,9 @@ export const offdayAdminMapSchema = z
       }
       seenAnimals.add(enclosure.animalId);
     });
-    for (const animal of ANIMALS) {
-      if (!seenAnimals.has(animal.id)) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ["enclosures"],
-          message: `Missing enclosure ${animal.id}`,
-        });
-      }
-    }
     const seenTags = new Set<string>();
     doc.enclosures.forEach((enclosure, index) => {
+      if (!animalIds.has(enclosure.animalId)) return;
       const tag = enclosure.nfcTagCode.toLowerCase();
       if (!tag) return;
       if (seenTags.has(tag)) {

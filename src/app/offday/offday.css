@@ -99,7 +99,16 @@
   position: relative; flex: 1; min-height: 200px; margin: 12px 0; border: var(--od-stroke); border-radius: 22px;
   background: #fff; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none;
 }
-.od-canvas svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.od-canvas svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; z-index: 1; }
+.od-canvas-photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none; z-index: 0; }
+.od-modes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+.od-modes button {
+  min-height: 44px; border: var(--od-stroke); border-radius: 999px; background: #fff;
+  font: 700 16px/1 var(--od-display); color: #111; cursor: pointer;
+}
+.od-modes button[aria-pressed="true"] { background: #111; color: #fff; }
+.od-modes button:focus-visible { outline: 3px solid #111; outline-offset: 3px; }
+.od-photo-input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 .od-canvas.erasing { cursor: cell; }
 .od-canvas svg.od-hint { position: absolute; inset: 10%; width: 80%; height: 80%; opacity: .26; pointer-events: none; z-index: 2; }
 .od-tools { display: flex; align-items: center; gap: 10px; }
@@ -219,6 +228,7 @@
 .od-cellbox .pad-drawn.mint { fill: rgba(190, 230, 170, .18); stroke: #7a9a5c; }
 .od-cellbox .inner { position: absolute; inset: -55% -32% 2% -32%; display: grid; place-items: center; z-index: 1; }
 .od-cellbox .inner img { width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 0 1px #fff) drop-shadow(0 0 1.5px #fff); }
+.od-cellbox.is-placeholder .tag { border-style: dashed; border-width: 1.5px; }
 .od-cellbox .inner.is-ghost { opacity: .42; }
 .od-cellbox .inner.is-ghost img { filter: none; }
 .od-row .thumb img.od-doodle { width: 86%; height: 86%; object-fit: contain; filter: none; }

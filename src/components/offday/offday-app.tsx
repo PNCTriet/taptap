@@ -59,8 +59,9 @@ export function OffDayApp() {
   const [drawId, setDrawId] = useState(FIRST_ANIMAL);
   const [homeId, setHomeId] = useState<string | null>(null);
   const [boot, setBoot] = useState<MapBoot | null>(null);
+  const [saveNote, setSaveNote] = useState(false);
 
-  // Load local progress; handle NFC tag links (?tag=capybara) and the OAuth return (?step=map).
+  // Load local progress; handle NFC tag links (?tag=huou) and the OAuth return (?step=map).
   useEffect(() => {
     const loaded = loadState();
     const story = loadStory();
@@ -91,7 +92,8 @@ export function OffDayApp() {
   const update = useCallback((fn: (s: OffdayState) => OffdayState) => {
     setState((prev) => {
       const next = fn(prev);
-      saveState(next);
+      const saved = saveState(next);
+      queueMicrotask(() => setSaveNote(!saved));
       return next;
     });
   }, []);
@@ -256,7 +258,22 @@ export function OffDayApp() {
     case "result": {
       const animal = getAnimal(screen.animalId)!;
       const drawing = state.drawings[screen.animalId];
-      content = drawing ? <ResultScreen animal={animal} drawing={drawing} t={t} onContinue={afterResult} /> : null;
+      content = drawing ? (
+        <ResultScreen
+          animal={animal}
+          drawing={drawing}
+          t={t}
+          onContinue={afterResult}
+          notice={
+            saveNote
+              ? t({
+                  en: "Couldn't save on this device. The drawing stays on screen for now.",
+                  vi: "Không lưu được trên máy này. Bức vẽ vẫn ở trên màn hình.",
+                })
+              : null
+          }
+        />
+      ) : null;
       break;
     }
     case "login":
@@ -336,7 +353,7 @@ function Scan({ t, hasDrawings, onScan, onMap, onReset }: { t: T; hasDrawings: b
       <p className="od-caption">
         {hasDrawings
           ? t({ en: "Demo: NFC is simulated · pick the enclosure you are at", vi: "Demo giả lập NFC · chọn chuồng bạn đang đứng" })
-          : t({ en: "Demo: NFC is simulated · first scan opens Capybara", vi: "Demo giả lập NFC · lần đầu mở chuồng Capybara" })}
+          : t({ en: "Demo: NFC is simulated · first scan opens the giraffe", vi: "Demo giả lập NFC · lần đầu mở chuồng hươu cao cổ" })}
       </p>
       <div className="od-spacer" />
       <div style={{ display: "grid", gap: 10 }}>
