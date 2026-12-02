@@ -24,24 +24,22 @@ function withDrawings(entries: Array<[string, OffdayDrawing]>): OffdayState {
 }
 
 describe("Off Day Wrapped", () => {
-  it("uses the shared fifteen enclosures and the free hint set", () => {
-    expect(ANIMALS).toHaveLength(15);
-    expect(FIRST_ANIMAL).toBe("capybara");
+  it("uses the shared twelve enclosures", () => {
+    expect(ANIMALS).toHaveLength(12);
+    expect(FIRST_ANIMAL).toBe("huou");
     expect(TITLES.FAST_AVG_SEC).toBe(25);
     expect(TITLES.FAST.name.vi).toBe("Vị thần tốc độ");
-    expect([...FREE_GUIDE_IDS]).toEqual(["capybara", "cong", "meerkat", "vuon"]);
+    expect([...FREE_GUIDE_IDS]).toEqual([]);
   });
 
   it("hides stock hint art and draws nothing when guide paths are missing", () => {
-    const lion = getAnimal("sutu");
-    const capybara = getAnimal("capybara");
-    expect(lion && hintPaths(lion)).toEqual([]);
-    expect(capybara && hintPaths(capybara).length).toBeGreaterThan(0);
-    expect(hintPaths({ ...capybara!, guidePaths: [] })).toEqual([]);
+    const elephant = getAnimal("voi");
+    expect(elephant && hintPaths(elephant)).toEqual([]);
+    expect(hintPaths({ ...elephant!, guidePaths: [] })).toEqual([]);
   });
 
-  it("routes from the gate to the capybara enclosure", () => {
-    const leg = routeBetween("cong-a", "capybara");
+  it("routes from the gate to the giraffe enclosure", () => {
+    const leg = routeBetween("cong-a", "huou");
     expect(leg).not.toBeNull();
     expect(leg!.dist).toBeGreaterThan(0);
     expect(leg!.path.length).toBeGreaterThan(2);
@@ -49,24 +47,24 @@ describe("Off Day Wrapped", () => {
 
   it("names a fast hand when every drawing is under 25 seconds", () => {
     const state = withDrawings([
-      ["capybara", drawing(18)],
+      ["huou", drawing(18)],
       ["voi", drawing(20)],
-      ["sutu", drawing(16)],
+      ["tegiac", drawing(16)],
     ]);
     const tour = computeTour(state);
     expect(tour.titles.map((title) => title.id)).toEqual(["fast"]);
-    expect(tour.order).toEqual(["capybara", "voi", "sutu"]);
+    expect(tour.order).toEqual(["huou", "voi", "tegiac"]);
     expect(tour.distanceMeters).toBeGreaterThan(100);
     expect(tour.steps).toBe(Math.round(tour.distanceMeters / 0.75));
     expect(tour.route.length).toBeGreaterThan(4);
   });
 
   it("names a careful hand when a drawing is auto-submitted", () => {
-    const titled = titlesFor(withDrawings([["capybara", drawing(10, true)]]));
+    const titled = titlesFor(withDrawings([["huou", drawing(10, true)]]));
     expect(titled.titles.map((title) => title.id)).toEqual(["slow"]);
   });
 
-  it("stacks the full-zoo title when all fifteen are drawn quickly", () => {
+  it("stacks the full-zoo title when all twelve are drawn quickly", () => {
     const state = withDrawings(ANIMALS.map((animal) => [animal.id, drawing(12)]));
     expect(titlesFor(state).titles.map((title) => title.id)).toEqual(["fast", "all"]);
   });

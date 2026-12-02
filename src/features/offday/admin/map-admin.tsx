@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { FIRST_ANIMAL, getAnimal } from "@/data/offday/animals";
+import { ANIMALS, FIRST_ANIMAL, getAnimal } from "@/data/offday/animals";
 import { useTx } from "@/components/console/kit";
 import { latLngToMapPercent } from "@/features/offday/admin/affine";
 import { averageGeoReadings, collectGeoReadings, type AveragedFix, type GeoErrorCode } from "@/features/offday/admin/gps";
@@ -329,7 +329,7 @@ export function OffdayMapAdmin() {
   const status =
     mode === "calibrate"
       ? calibrationLabel(tx, fixes, doc.calibration.transform?.rmsPercent ?? null)
-      : tx(`${readyEnclosures} of 15 enclosures ready`, `${readyEnclosures}/15 chuồng đã đủ`);
+      : tx(`${readyEnclosures} of ${ANIMALS.length} enclosures ready`, `${readyEnclosures}/${ANIMALS.length} chuồng đã đủ`);
   const accuracyLabel = lastFix
     ? `±${Math.round(lastFix.accuracyMeters)} m · ${lastFix.samples}`
     : null;

@@ -13,9 +13,11 @@ const d = (createdAt = "2026-11-28T03:00:00.000Z"): OffdayDrawing => ({
 });
 
 describe("Off Day shared animals contract", () => {
-  it("ports the 15 demo-v5 enclosures with EN/VI copy, guide paths and map cells", () => {
-    expect(ANIMALS).toHaveLength(15);
-    expect(new Set(ANIMALS.map((a) => a.id)).size).toBe(15);
+  it("lists the 12 doodle enclosures and drops animals that left the zoo", () => {
+    expect(ANIMALS).toHaveLength(12);
+    expect(ANIMALS.map((a) => a.id)).toEqual([
+      "huou", "voi", "tegiac", "ngua", "dadieu", "hama", "vuontrang", "gaumeo", "nai", "linhduong", "kyda", "nhim",
+    ]);
     for (const a of ANIMALS) {
       expect(a.name.en && a.name.vi && a.fact.en && a.fact.vi && a.emoji).toBeTruthy();
       expect(a.cell.x).toBeGreaterThanOrEqual(0);
@@ -23,23 +25,22 @@ describe("Off Day shared animals contract", () => {
       expect(a.cell.y).toBeGreaterThanOrEqual(0);
       expect(a.cell.y).toBeLessThanOrEqual(100);
     }
-    expect(FIRST_ANIMAL).toBe("capybara");
-    expect(getAnimal(" Capybara ")?.id).toBe("capybara");
-    expect(getAnimal("dragon")).toBeUndefined();
+    expect(FIRST_ANIMAL).toBe("huou");
+    expect(getAnimal(" Huou ")?.id).toBe("huou");
+    expect(getAnimal("capybara")).toBeUndefined();
+    expect(getAnimal("sutu")).toBeUndefined();
+    expect(getAnimal("gau")).toBeUndefined();
+    expect(getAnimal("gaumeo")?.placeholder).toBe(true);
+    expect(getAnimal("vuontrang")?.cell).toMatchObject({ x: 90, y: 48 });
     expect(TITLES.FAST_AVG_SEC).toBe(25);
     expect(TITLES.SLOW_AVG_SEC).toBe(50);
     expect([TITLES.FAST.id, TITLES.SLOW.id, TITLES.ALL.id]).toEqual(["fast", "slow", "all"]);
-    expect([...FREE_GUIDE_IDS].sort()).toEqual(["capybara", "cong", "meerkat", "vuon"]);
+    expect([...FREE_GUIDE_IDS]).toEqual([]);
   });
 
   it("ships in-house hint outlines and keeps Colourbox stock paths out by default", () => {
     expect(STOCK_GUIDES_ENABLED).toBe(false);
-    expect([...STOCK_GUIDE_IDS].sort()).toEqual(
-      ["casau", "dadieu", "gau", "hama", "ho", "honghac", "huou", "ngua", "sutu", "tegiac", "voi"]
-    );
-    for (const id of FREE_GUIDE_IDS) {
-      expect(getAnimal(id)?.guidePaths.length).toBeGreaterThan(0);
-    }
+    expect([...STOCK_GUIDE_IDS].sort()).toEqual(["dadieu", "hama", "huou", "ngua", "tegiac", "voi"]);
     for (const id of STOCK_GUIDE_IDS) {
       expect(getAnimal(id)?.guidePaths).toEqual([]);
     }
@@ -57,15 +58,23 @@ describe("Off Day state contract", () => {
   });
 
   it("adds drawings, keeps first order slot on re-draw, marks visited, drops unknown ids", () => {
-    let s = withDrawing(emptyState(), "capybara", d());
+    let s = withDrawing(emptyState(), "huou", d());
     s = withDrawing(s, "voi", d());
-    s = withDrawing(s, "capybara", d("2026-11-28T04:00:00.000Z"));
-    expect(s.order).toEqual(["capybara", "voi"]);
-    expect(s.visited.capybara).toBe("2026-11-28T04:00:00.000Z");
-    const raw = JSON.stringify({ ...s, user: { name: "A", email: "a@x" }, drawings: { ...s.drawings, dragon: d() }, order: [...s.order, "dragon"] });
+    s = withDrawing(s, "huou", d("2026-11-28T04:00:00.000Z"));
+    expect(s.order).toEqual(["huou", "voi"]);
+    expect(s.visited.huou).toBe("2026-11-28T04:00:00.000Z");
+    const raw = JSON.stringify({
+      ...s,
+      user: { name: "A", email: "a@x" },
+      drawings: { ...s.drawings, dragon: d(), capybara: d(), sutu: d(), gau: d() },
+      order: [...s.order, "dragon", "capybara", "sutu", "gau"],
+    });
     const parsed = parseState(raw);
-    expect(parsed.order).toEqual(["capybara", "voi"]);
+    expect(parsed.order).toEqual(["huou", "voi"]);
     expect(parsed.drawings.dragon).toBeUndefined();
+    expect(parsed.drawings.capybara).toBeUndefined();
+    expect(parsed.drawings.sutu).toBeUndefined();
+    expect(parsed.drawings.gau).toBeUndefined();
     expect(parsed.user).toEqual({ name: "A", email: "a@x" });
   });
 });
@@ -103,10 +112,10 @@ describe("Off Day drawing + map helpers", () => {
   });
 
   it("keeps cells off the map edges and is deterministic like demo-v5", () => {
-    const lion = cellPosition(getAnimal("sutu")!);
-    expect(lion.x).toBe(16.5);
+    const antelope = cellPosition(getAnimal("linhduong")!);
+    expect(antelope.x).toBe(16.5);
     expect(enclosurePadPath(4)).toBe(enclosurePadPath(4));
     expect(enclosurePadPath(4)).toMatch(/^M.* Z$/);
-    expect(["bob", "sway", "bounce"]).toContain(pickMotion("capybara"));
+    expect(["bob", "sway", "bounce"]).toContain(pickMotion("huou"));
   });
 });

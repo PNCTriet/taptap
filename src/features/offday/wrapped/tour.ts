@@ -33,7 +33,7 @@ export function drawingOrder(state: OffdayState): string[] {
   return state.order.filter((id) => Boolean(state.drawings[id]));
 }
 
-/** Fast and careful are exclusive. Drawing all 15 can stack on either. */
+/** Fast and careful are exclusive. Drawing all 12 can stack on either. */
 export function titlesFor(state: OffdayState): { titles: WrappedTitle[]; averageSeconds: number } {
   const drawings = Object.values(state.drawings);
   if (!drawings.length) {

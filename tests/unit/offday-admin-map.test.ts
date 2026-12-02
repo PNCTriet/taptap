@@ -68,11 +68,11 @@ describe("affine calibration", () => {
 });
 
 describe("admin map document", () => {
-  it("starts with the 15 drawn cells and no calibration", () => {
+  it("starts with the 12 doodle cells and no calibration", () => {
     const doc = createEmptyAdminMap("2026-03-01T00:00:00.000Z");
     expect(doc.schema).toBe("taptap.offday.admin-map");
     expect(doc.mapImage).toBe("map-v3.webp");
-    expect(doc.enclosures).toHaveLength(15);
+    expect(doc.enclosures).toHaveLength(12);
     expect(doc.enclosures.map((item) => item.animalId)).toEqual(ANIMALS.map((animal) => animal.id));
     expect(doc.enclosures.find((item) => item.animalId === "voi")?.mapX).toBe(
       ANIMALS.find((animal) => animal.id === "voi")?.cell.x
@@ -102,9 +102,30 @@ describe("admin map document", () => {
     expect(broken.ok).toBe(false);
     const duplicate = parseAdminMapJson({
       ...fitted,
-      enclosures: fitted.enclosures.map((item) => ({ ...item, nfcTagCode: item.animalId === "sutu" ? "tcv-voi-01" : item.nfcTagCode })),
+      enclosures: fitted.enclosures.map((item) => ({ ...item, nfcTagCode: item.animalId === "huou" ? "tcv-voi-01" : item.nfcTagCode })),
     });
     expect(duplicate.ok).toBe(false);
+  });
+
+  it("drops removed enclosures from an older map and keeps calibrated pins", () => {
+    const doc = createEmptyAdminMap("2026-03-01T00:00:00.000Z");
+    const legacy = {
+      ...doc,
+      enclosures: [
+        ...doc.enclosures
+          .filter((item) => item.animalId !== "gaumeo")
+          .map((item) => (item.animalId === "voi" ? { ...item, mapX: 44 } : item)),
+        { animalId: "sutu", mapX: 12, mapY: 9.9, nfcTagCode: "tcv-lion", lat: null, lng: null, accuracyMeters: null, samples: 0 },
+        { animalId: "capybara", mapX: 50, mapY: 64, nfcTagCode: "", lat: null, lng: null, accuracyMeters: null, samples: 0 },
+      ],
+    };
+    const parsed = parseAdminMapJson(legacy);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.document.enclosures).toHaveLength(12);
+    expect(parsed.document.enclosures.find((item) => item.animalId === "voi")?.mapX).toBe(44);
+    expect(parsed.document.enclosures.some((item) => item.animalId === "sutu" || item.animalId === "capybara")).toBe(false);
+    expect(parsed.document.enclosures.find((item) => item.animalId === "gaumeo")?.mapY).toBeCloseTo(36.49);
   });
 
   it("saves to its own localStorage key and recovers from corrupt JSON", () => {

@@ -219,6 +219,7 @@
 .od-cellbox .pad-drawn.mint { fill: rgba(190, 230, 170, .18); stroke: #7a9a5c; }
 .od-cellbox .inner { position: absolute; inset: -55% -32% 2% -32%; display: grid; place-items: center; z-index: 1; }
 .od-cellbox .inner img { width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 0 1px #fff) drop-shadow(0 0 1.5px #fff); }
+.od-cellbox.is-placeholder .tag { border-style: dashed; border-width: 1.5px; }
 .od-cellbox .inner.is-ghost { opacity: .42; }
 .od-cellbox .inner.is-ghost img { filter: none; }
 .od-row .thumb img.od-doodle { width: 86%; height: 86%; object-fit: contain; filter: none; }

@@ -275,7 +275,7 @@ export function PersonalMap({ state, t, onScan, onCollection, onDraw, onVisited,
     <section className="od-screen od-map-screen" aria-labelledby="od-map-title">
       <div className="od-map-head">
         <h1 id="od-map-title" className="od-h1">{t({ en: "Your map", vi: "Bản đồ của bạn" })}</h1>
-        <span className="od-pill" aria-label={t({ en: `${count} of 15 drawn`, vi: `Đã vẽ ${count} / 15` })}>
+        <span className="od-pill" aria-label={t({ en: `${count} of ${ANIMALS.length} drawn`, vi: `Đã vẽ ${count} / ${ANIMALS.length}` })}>
           {count} / {ANIMALS.length}
         </span>
       </div>
@@ -300,7 +300,7 @@ export function PersonalMap({ state, t, onScan, onCollection, onDraw, onVisited,
             {suggestion
               ? `${suggestion.animal.emoji} ${t(suggestion.animal.short)} · ${Math.round(suggestion.route.dist)} m`
               : count >= ANIMALS.length
-                ? t({ en: "You drew all 15 enclosures", vi: "Bạn đã vẽ đủ 15 chuồng" })
+                ? t({ en: `You drew all ${ANIMALS.length} enclosures`, vi: `Bạn đã vẽ đủ ${ANIMALS.length} chuồng` })
                 : t({ en: "Tap an enclosure for directions", vi: "Chạm ô chuồng để chỉ đường" })}
           </span>
         </span>
@@ -352,7 +352,7 @@ export function PersonalMap({ state, t, onScan, onCollection, onDraw, onVisited,
                 <button
                   key={animal.id}
                   type="button"
-                  className={`od-cellbox${stored ? " drawn" : ""}${dim ? " is-dim" : ""}`}
+                  className={`od-cellbox${stored ? " drawn" : ""}${dim ? " is-dim" : ""}${animal.placeholder ? " is-placeholder" : ""}`}
                   style={{ left: `${pos.x}%`, top: `${pos.y}%`, ["--rot" as string]: `${(index * 23) % 13 - 6}deg` }}
                   data-cell={animal.id}
                   aria-label={t(animal.name)}
@@ -372,7 +372,7 @@ export function PersonalMap({ state, t, onScan, onCollection, onDraw, onVisited,
                       <img src={DOODLE_SRC[animal.id]} alt="" />
                     </div>
                   ) : null}
-                  <span className="tag">{t(animal.short)}</span>
+                  <span className="tag">{t(animal.short)}{animal.placeholder ? ` · ${t({ en: "Placeholder", vi: "Chỗ tạm" })}` : ""}</span>
                 </button>
               );
             })}
@@ -454,7 +454,7 @@ export function PersonalMap({ state, t, onScan, onCollection, onDraw, onVisited,
                     ) : animal.emoji}</span>
                     <span className="meta">
                       <strong>{t(animal.name)}</strong>
-                      <em>{done ? t({ en: "Drawn", vi: "Đã vẽ" }) : state.visited[animal.id] ? t({ en: "Visited", vi: "Đã ghé" }) : t({ en: "Not yet", vi: "Chưa vẽ" })}</em>
+                      <em>{done ? t({ en: "Drawn", vi: "Đã vẽ" }) : animal.placeholder ? t({ en: "Placeholder pin", vi: "Chỗ tạm" }) : state.visited[animal.id] ? t({ en: "Visited", vi: "Đã ghé" }) : t({ en: "Not yet", vi: "Chưa vẽ" })}</em>
                     </span>
                     <span className="dist">{here ? t({ en: "You are here", vi: "Đang ở đây" }) : leg ? `~${Math.round(leg.dist)} m` : "—"}</span>
                   </button>
