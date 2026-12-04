@@ -1,55 +1,71 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import { ANIMALS, getAnimal } from "@/data/offday/animals";
-import { isBlankDrawing } from "@/lib/offday/drawing";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { ANIMALS, getAnimal, type OffdayAnimal } from "@/data/offday/animals";
+import { DOODLE_SRC } from "@/data/offday/doodles";
+import { MAP_BOT_PROFILE, MAP_TOP_PROFILE } from "@/data/offday/map-profile";
+import { PATH_GRAPH, type MapPoint } from "@/data/offday/path-graph";
 import { ADMIN_MAP_STORAGE_KEY } from "@/features/offday/admin/schema";
 import { latLngToPercent, loadAdminMap, type AdminMapData } from "@/lib/offday/calibration";
-import { cellPosition, enclosurePadPath, MAP_IMAGE, pickMotion } from "@/lib/offday/map";
-import {
-  animalForTag,
-  buildTurnSteps,
-  defaultTag,
-  drawRoute,
-  nearestNodeId,
-  nearestUndrawn,
-  nodePos,
-  ROUTE_GREEN,
-  routeBetween,
-  STEP_METERS,
-  walkMinutes,
-  type RouteResult,
-} from "@/lib/offday/route";
+import { isBlankDrawing } from "@/lib/offday/drawing";
+import { MAP_H, MAP_IMAGE, MAP_W, cellPosition } from "@/lib/offday/map";
+import { animalForTag, defaultTag, drawRoute, nearestNodeId, nearestUndrawn, nodePos, routeBetween, walkMinutes, type RouteResult } from "@/lib/offday/route";
 import type { OffdayState } from "@/lib/offday/state";
-import { DOODLE_SRC } from "@/lib/offday/story";
-import type { MapPoint } from "@/data/offday/path-graph";
-import type { LocalizedText } from "@/types/domain";
-import { useExplorer } from "@/context/explorer-context";
 import { readNfcTag, webNfcSupported } from "./nfc";
 import { useGeolocation, useHeading } from "./use-sensors";
-
-export type MapBoot = { id: string; sheet: "directions" | "arrival" };
+import { V2Bg, V2Dim, V2Icon, V2Logo, V2Pill, V2Stage, box, stageBox, useFit, type T } from "./v2";
 
 interface PersonalMapProps {
   state: OffdayState;
-  t: (text: LocalizedText) => string;
-  onScan: () => void;
-  onCollection: () => void;
+  t: T;
   onDraw: (animalId: string) => void;
   onVisited?: (animalId: string) => void;
   onFinish?: () => void;
-  /** Open directions or the arrival sheet after a story page. */
-  boot?: MapBoot | null;
-  onBootConsumed?: () => void;
-  /** Full-screen story before directions or the arrival check. */
-  onStory?: (kind: "directions" | "arrival", animalId: string) => void;
 }
 
-type Sheet = "none" | "list" | "directions" | "arrival";
-type View = { scale: number; x: number; y: number };
+type Sheet = "none" | "list" | "directions" | "arrival" | "confirm";
+type View = { s: number; x: number; y: number };
 
-export function PersonalMap({ state, t, onScan, onCollection, onDraw, onVisited, onFinish, boot, onBootConsumed, onStory }: PersonalMapProps) {
-  const { locale } = useExplorer();
+/** Map viewport starts right under the logo (Figma v2 "Map"). */
+const MAP_TOP = 104;
+/** Top of the "Gần bạn nhất" pill: the map's bottom edge can be dragged above it (round 2). */
+const NEAR_TOP = 685;
+
+/** Drawn art between x0 and x1 (map px): [top, bottom], from Thư's map profile. */
+function artYLimits(x0: number, x1: number): [number, number] {
+  const n = MAP_TOP_PROFILE.length;
+  const i0 = Math.max(0, Math.floor((x0 / MAP_W) * n));
+  const i1 = Math.min(n - 1, Math.floor((x1 / MAP_W) * n));
+  let top = MAP_H;
+  let bottom = 0;
+  for (let i = i0; i <= i1; i++) {
+    top = Math.min(top, MAP_TOP_PROFILE[i] ?? 0);
+    bottom = Math.max(bottom, MAP_BOT_PROFILE[i] ?? MAP_H);
+  }
+  return [Math.max(0, top - 6), Math.min(MAP_H, bottom + 6)];
+}
+
+/** Picture slot of an enclosure in map px (demo-v7 animalSnap box). */
+function slotOf(animal: OffdayAnimal) {
+  const b = PATH_GRAPH.animalSnap[animal.id]?.box;
+  if (b) return { x: (b[0] / 100) * MAP_W, y: (b[1] / 100) * MAP_H, w: (b[2] / 100) * MAP_W, h: (b[3] / 100) * MAP_H };
+  const c = cellPosition(animal);
+  const w = (animal.cell.w / 100) * MAP_W;
+  const h = (animal.cell.h / 100) * MAP_H;
+  return { x: (c.x / 100) * MAP_W - w / 2, y: (c.y / 100) * MAP_H - h / 2, w, h };
+}
+
+const px = (p: MapPoint) => ({ x: (p.x / 100) * MAP_W, y: (p.y / 100) * MAP_H });
+
+export function PersonalMap(props: PersonalMapProps) {
+  return (
+    <V2Stage label="Bản đồ của bạn">
+      <MapScreen {...props} />
+    </V2Stage>
+  );
+}
+
+function MapScreen({ state, t, onDraw, onVisited, onFinish }: PersonalMapProps) {
   const { fix, status: geoStatus } = useGeolocation();
   const { heading, needsGesture, denied: compassDenied, request } = useHeading();
   const [admin, setAdmin] = useState<AdminMapData>({ affine: null, pins: {} });
@@ -57,20 +73,31 @@ export function PersonalMap({ state, t, onScan, onCollection, onDraw, onVisited,
   const [targetId, setTargetId] = useState<string | null>(null);
   const [originId, setOriginId] = useState("cong-a");
   const [route, setRoute] = useState<RouteResult | null>(null);
-  const [stepsOpen, setStepsOpen] = useState(false);
   const [navigating, setNavigating] = useState(false);
-  const [sim, setSim] = useState<(MapPoint & { heading: number }) | null>(null);
-  const [stepCursor, setStepCursor] = useState(0);
+  const [sim, setSim] = useState<(MapPoint & { heading: number; u: number }) | null>(null);
   const [tagInput, setTagInput] = useState("");
   const [tagError, setTagError] = useState("");
   const [nfcBusy, setNfcBusy] = useState(false);
-  const [view, setView] = useState<View>({ scale: 1, x: 0, y: 0 });
-
-  const frameRef = useRef<HTMLDivElement | null>(null);
+  const [toast, setToast] = useState<{ text: string; ms: number } | null>(null);
+  const [touch, setTouch] = useState(true);
+  const fit = useFit();
+  const edges = stageBox(fit);
+  const VW = edges.w;
+  const VH = Math.max(120, edges.bottom - MAP_TOP);
+  // Cover the viewport at the widest zoom, like the demo (MINS = max(VW/WW, VH/WH)).
+  const minScale = Math.max(VW / MAP_W, VH / MAP_H);
+  const maxScale = Math.max(minScale * 5, 2.2);
+  const [view, setView] = useState<View>({ s: minScale * 1.15, x: 0, y: 0 });
   const viewRef = useRef(view);
-  const dragRef = useRef<{ id: number; x: number; y: number; ox: number; oy: number } | null>(null);
-  const gpsNode = useRef<string | null>(null);
   viewRef.current = view;
+  const pointers = useRef(new Map<number, { x: number; y: number }>());
+  const moved = useRef(false);
+  const follow = useRef(false);
+  const gpsNode = useRef<string | null>(null);
+
+  useEffect(() => {
+    setTouch(window.matchMedia("(pointer: coarse)").matches);
+  }, []);
 
   const nfcById = useMemo(() => {
     const map: Record<string, string> = {};
@@ -94,35 +121,67 @@ export function PersonalMap({ state, t, onScan, onCollection, onDraw, onVisited,
     return () => window.removeEventListener("storage", onStorage);
   }, []);
 
-  function clamp(next: View): View {
-    const frame = frameRef.current;
-    if (!frame) return next;
-    const width = frame.clientWidth;
-    const height = frame.clientHeight;
-    const scale = Math.max(1, Math.min(2.8, next.scale));
-    const scaledW = width * scale;
-    const scaledH = height * scale;
-    const x = scaledW <= width + 0.5 ? (width - scaledW) / 2 : Math.max(width - scaledW, Math.min(0, next.x));
-    const y = scaledH <= height + 0.5 ? (height - scaledH) / 2 : Math.max(height - scaledH, Math.min(0, next.y));
-    return { scale, x, y };
-  }
+  /**
+   * Demo-v7 applyMv: keep the map over the viewport; the vertical limits follow the drawn art in the
+   * visible columns, and white room at the bottom lets the map clear the pill and the finish button.
+   */
+  const clampView = useCallback(
+    (next: View): View => {
+      let s = Math.min(maxScale, Math.max(minScale, next.s));
+      let mw = MAP_W * s;
+      let x = mw <= VW ? (VW - mw) / 2 : Math.min(0, Math.max(VW - mw, next.x));
+      let lim = artYLimits(-x / s, (VW - x) / s);
+      for (let i = 0; i < 4 && (lim[1] - lim[0]) * s < VH && s < maxScale; i++) {
+        const cx = (VW / 2 - x) / s;
+        s = Math.min(maxScale, (VH / (lim[1] - lim[0])) * 1.01);
+        mw = MAP_W * s;
+        x = Math.min(0, Math.max(VW - mw, VW / 2 - cx * s));
+        lim = artYLimits(-x / s, (VW - x) / s);
+      }
+      const padBottom = Math.max(0, VH - (NEAR_TOP - MAP_TOP) + 18);
+      const yMax = -lim[0] * s;
+      const yMin = VH - lim[1] * s - padBottom;
+      const y = yMin > yMax ? yMax : Math.min(yMax, Math.max(yMin, next.y));
+      return { s, x, y };
+    },
+    [VW, VH, minScale, maxScale]
+  );
 
-  function commitView(next: View) {
-    const clamped = clamp(next);
-    viewRef.current = clamped;
-    setView(clamped);
-  }
+  const commitView = useCallback(
+    (next: View) => {
+      const clamped = clampView(next);
+      viewRef.current = clamped;
+      setView(clamped);
+    },
+    [clampView]
+  );
 
-  function zoomBy(factor: number) {
-    const frame = frameRef.current;
-    if (!frame) return;
-    const prev = viewRef.current;
-    const cx = frame.clientWidth / 2;
-    const cy = frame.clientHeight / 2;
-    const scale = Math.max(1, Math.min(2.8, prev.scale * factor));
-    const k = scale / prev.scale;
-    commitView({ scale, x: cx - (cx - prev.x) * k, y: cy - (cy - prev.y) * k });
-  }
+  const zoomAt = useCallback(
+    (factor: number, cx: number, cy: number) => {
+      const prev = viewRef.current;
+      const s = Math.min(maxScale, Math.max(minScale, prev.s * factor));
+      const k = s / prev.s;
+      commitView({ s, x: cx - (cx - prev.x) * k, y: cy - (cy - prev.y) * k });
+    },
+    [commitView, minScale, maxScale]
+  );
+
+  /** Put a map point (in %) at the middle of the width and at `sy` down the viewport. */
+  const centerOn = useCallback(
+    (pct: MapPoint, scale: number, sy: number) => {
+      const p = px(pct);
+      commitView({ s: scale, x: VW / 2 - p.x * scale, y: sy - p.y * scale });
+    },
+    [VW, commitView]
+  );
+
+  const flash = useCallback((text: string, ms = 2600) => setToast({ text, ms }), []);
+
+  useEffect(() => {
+    if (!toast) return;
+    const id = window.setTimeout(() => setToast(null), toast.ms);
+    return () => window.clearTimeout(id);
+  }, [toast]);
 
   const count = state.order.filter((id) => state.drawings[id]).length;
   const standId = state.order.at(-1) ?? "cong-a";
@@ -131,20 +190,22 @@ export function PersonalMap({ state, t, onScan, onCollection, onDraw, onVisited,
     return nearestUndrawn(from, state.drawings);
   }, [gpsOnMap, standId, state.drawings]);
 
-  function openDirections(id: string, mode: Sheet = "directions") {
+  const target = targetId ? getAnimal(targetId) : undefined;
+  const drawing = route && target ? drawRoute(route.path, originId, target.id) : null;
+  const routePts = useMemo(() => (drawing ? drawing.points : []), [drawing]);
+
+  function openDirections(id: string) {
     const animal = getAnimal(id);
     if (!animal) return;
     const origin = state.order.filter((item) => item !== id).at(-1) ?? "cong-a";
     const from = gpsOnMap ? nearestNodeId(gpsOnMap) ?? origin : origin;
-    const next = routeBetween(from, id);
     setOriginId(origin);
     setTargetId(id);
-    setRoute(next);
-    setStepsOpen(false);
+    setRoute(routeBetween(from, id));
     setNavigating(false);
     setSim(null);
     setTagError("");
-    setSheet(mode);
+    setSheet("directions");
   }
 
   function goDraw(id: string) {
@@ -152,19 +213,16 @@ export function PersonalMap({ state, t, onScan, onCollection, onDraw, onVisited,
     onDraw(id);
   }
 
-  function requestDirections(id: string) {
-    if (onStory) onStory("directions", id);
-    else openDirections(id);
-  }
-
-  const bootKey = boot ? `${boot.sheet}:${boot.id}` : "";
-  useEffect(() => {
-    if (!boot) return;
-    openDirections(boot.id, boot.sheet);
-    onBootConsumed?.();
-    // bootKey is the only trigger; openDirections reads the latest map state.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [bootKey]);
+  const arrive = useCallback(
+    (id: string) => {
+      setNavigating(false);
+      setSim(null);
+      setTargetId(id);
+      setSheet("arrival");
+      flash(touch ? "Chạm vào ô bên dưới để quét NFC" : "Nhấn Enter (hoặc chạm vào ô bên dưới) để quét NFC", 4200);
+    },
+    [flash, touch]
+  );
 
   useEffect(() => {
     if (sheet !== "directions" || !targetId || !gpsOnMap || navigating) return;
@@ -174,72 +232,69 @@ export function PersonalMap({ state, t, onScan, onCollection, onDraw, onVisited,
     setRoute(routeBetween(node, targetId));
   }, [gpsOnMap, sheet, targetId, navigating]);
 
+  // Without GPS the blue dot walks the route (demo: 5–11 s), and the camera follows it.
   useEffect(() => {
-    if (!navigating || gpsOnMap || !route || !targetId) return;
-    const drawn = drawRoute(route.path, originId, targetId);
-    const points = drawn?.points ?? [];
-    if (points.length < 2) return;
-    let index = 0;
-    let along = 0;
-    const steps = buildTurnSteps(route.path, route.dist, locale);
-    const timer = window.setInterval(() => {
-      along += 0.045;
-      if (along >= 1) {
-        along = 0;
-        index += 1;
-        setStepCursor(Math.min(index, Math.max(0, steps.length - 1)));
-        if (index >= points.length - 1) {
-          window.clearInterval(timer);
-          setNavigating(false);
-          setSim(null);
-          setSheet("arrival");
-          return;
-        }
+    if (!navigating || gpsOnMap || !targetId) return;
+    const pts = routePts.length > 1 ? routePts : [nodePos(standId) ?? { x: 50, y: 93 }, cellPosition(getAnimal(targetId)!)];
+    const pix = pts.map(px);
+    const cum = [0];
+    for (let i = 1; i < pix.length; i++) cum.push(cum[i - 1]! + Math.hypot(pix[i]!.x - pix[i - 1]!.x, pix[i]!.y - pix[i - 1]!.y));
+    const total = cum[cum.length - 1] || 1;
+    const duration = Math.min(11000, Math.max(5000, total * 22 * (MAP_W / 1715)));
+    const started = performance.now();
+    follow.current = true;
+    let frame = 0;
+    const tick = (now: number) => {
+      const u = Math.min(1, (now - started) / duration);
+      const d = u * total;
+      let i = 1;
+      while (i < cum.length - 1 && cum[i]! < d) i++;
+      const f = (d - cum[i - 1]!) / Math.max(1e-6, cum[i]! - cum[i - 1]!);
+      const a = pts[i - 1]!;
+      const b = pts[i]!;
+      const pos = { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f };
+      const pa = px(a);
+      const pb = px(b);
+      setSim({ ...pos, u, heading: (Math.atan2(pb.y - pa.y, pb.x - pa.x) * 180) / Math.PI + 90 });
+      if (follow.current) {
+        const v = viewRef.current;
+        const p = px(pos);
+        commitView({ s: v.s, x: v.x + (VW / 2 - p.x * v.s - v.x) * 0.12, y: v.y + (VH * 0.45 - p.y * v.s - v.y) * 0.12 });
       }
-      const a = points[index];
-      const b = points[index + 1];
-      if (!a || !b) return;
-      setSim({
-        x: a.x + (b.x - a.x) * along,
-        y: a.y + (b.y - a.y) * along,
-        heading: (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI + 90,
-      });
-    }, 50);
-    return () => window.clearInterval(timer);
-  }, [navigating, gpsOnMap, route, originId, targetId, locale]);
+      if (u >= 1) {
+        arrive(targetId);
+        return;
+      }
+      frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+    // routePts belongs to this route; the walk restarts only when navigation starts.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [navigating, gpsOnMap, targetId]);
 
   useEffect(() => {
     if (!navigating || !gpsOnMap || !targetId) return;
     const animal = getAnimal(targetId);
     if (!animal) return;
     const cell = cellPosition(animal);
-    if (Math.hypot(gpsOnMap.x - cell.x, gpsOnMap.y - cell.y) < 2.5) {
-      setNavigating(false);
-      setSheet("arrival");
-    }
-  }, [navigating, gpsOnMap, targetId]);
+    if (Math.hypot(gpsOnMap.x - cell.x, gpsOnMap.y - cell.y) < 2.5) arrive(targetId);
+  }, [navigating, gpsOnMap, targetId, arrive]);
 
-  const target = targetId ? getAnimal(targetId) : undefined;
-  const drawing = route && target ? drawRoute(route.path, originId, target.id) : null;
-  const steps = route ? buildTurnSteps(route.path, route.dist, locale) : [];
-  const you = sim ?? gpsOnMap ?? nodePos(standId);
+  const you = sim ?? gpsOnMap ?? (sheet === "arrival" && target ? nodePos(target.id) : nodePos(standId));
   const arrow = heading ?? sim?.heading ?? null;
-  const showRoute = Boolean(drawing && (sheet === "directions" || sheet === "arrival" || navigating));
+  const showRoute = routePts.length > 1 && (sheet === "directions" || navigating);
 
   const locationNote =
     geoStatus === "denied" || geoStatus === "unavailable"
-      ? t({ en: "Location is off. The blue dot follows the path.", vi: "Đã tắt vị trí. Chấm xanh đi theo lối." })
+      ? "Đã tắt vị trí. Chấm xanh đi theo lối."
       : geoStatus === "live" && !admin.affine
-        ? t({
-            en: "Location is on, but the map is not calibrated, so the dot follows the path.",
-            vi: "Đã có vị trí, nhưng bản đồ chưa hiệu chỉnh, nên chấm đi theo lối.",
-          })
+        ? "Đã có vị trí, nhưng bản đồ chưa hiệu chỉnh, nên chấm đi theo lối."
         : "";
 
-  async function onArrive() {
-    if (!target) return;
+  async function scanAt(id: string) {
     if (!webNfcSupported()) {
-      goDraw(target.id);
+      goDraw(id);
       return;
     }
     setNfcBusy(true);
@@ -250,286 +305,416 @@ export function PersonalMap({ state, t, onScan, onCollection, onDraw, onVisited,
       const text = await readNfcTag(ctrl.signal);
       const found = animalForTag(text, nfcById);
       if (!found) {
-        setTagError(t({ en: "That code is not a stop here.", vi: "Mã này không thuộc chuồng nào." }));
+        setTagError("Mã này không thuộc chuồng nào.");
         return;
       }
       goDraw(found.id);
     } catch {
-      setTagError(t({ en: "Could not read the tag. Type the code.", vi: "Không đọc được thẻ. Nhập mã giúp." }));
+      setTagError("Không đọc được thẻ. Nhập mã giúp.");
     } finally {
       window.clearTimeout(timer);
       setNfcBusy(false);
     }
   }
 
+  /** Demo "Enter = quét NFC": the enclosure you are heading to, or the nearest one not drawn yet. */
+  function nfcScan() {
+    const id = targetId ?? suggestion?.animal.id ?? null;
+    if (!id) {
+      flash("Bạn đã vẽ hết các chuồng có sẵn rồi");
+      return;
+    }
+    void scanAt(id);
+  }
+
   function submitTag() {
     const found = animalForTag(tagInput, nfcById);
     if (!found) {
-      setTagError(t({ en: "That code is not a stop here.", vi: "Mã này không thuộc chuồng nào." }));
+      setTagError("Mã này không thuộc chuồng nào.");
       return;
     }
     goDraw(found.id);
   }
 
+  // Open on the visitor's spot (demo: S0 = MINS × 1.15, at 45% of the height); re-fit on resize.
+  useLayoutEffect(() => {
+    const at = nodePos(standId);
+    if (at) centerOn(at, Math.max(viewRef.current.s, minScale * 1.15), VH * 0.45);
+    else commitView(viewRef.current);
+    // Only the viewport size re-centres; later moves are the visitor's.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [VW, VH]);
+
+  // Map 2: fit the route and the visitor between the logo and the directions card (demo fitPts 90 / 210).
+  const routeKey = route && targetId && sheet === "directions" ? `${targetId}:${route.path.join(",")}` : "";
+  useEffect(() => {
+    if (!routeKey) return;
+    const all = [...routePts, ...(nodePos(standId) ? [nodePos(standId)!] : [])].map(px);
+    if (!all.length) return;
+    const x0 = Math.min(...all.map((p) => p.x));
+    const x1 = Math.max(...all.map((p) => p.x));
+    const y0 = Math.min(...all.map((p) => p.y));
+    const y1 = Math.max(...all.map((p) => p.y));
+    const w = Math.max(x1 - x0, 60);
+    const h = Math.max(y1 - y0, 60);
+    const top = 90 - MAP_TOP + 20;
+    const avail = VH - top - 210;
+    const s = Math.min(maxScale * 0.6, Math.max(minScale, Math.min((VW - 90) / w, (avail - 70) / h)));
+    commitView({ s, x: VW / 2 - (x0 + w / 2) * s, y: top + avail / 2 - (y0 + h / 2) * s });
+    // routeKey captures the route; the rest are stable for it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [routeKey]);
+
+  const toFrame = (event: { clientX: number; clientY: number }, el: HTMLElement) => {
+    const r = el.getBoundingClientRect();
+    return { x: (event.clientX - r.left) / fit.s, y: (event.clientY - r.top) / fit.s };
+  };
+
+  const closeRoute = () => {
+    setSheet("none");
+    setNavigating(false);
+    setSim(null);
+    setRoute(null);
+    setTargetId(null);
+  };
+
+  const keyRef = useRef<() => void>(() => undefined);
+  keyRef.current = () => {
+    if (sheet === "arrival" && target) void scanAt(target.id);
+    else if (navigating && target) arrive(target.id);
+    else if (sheet === "none" || sheet === "directions") nfcScan();
+  };
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Enter") return;
+      const el = document.activeElement;
+      if (el && (el.tagName === "INPUT" || el.tagName === "BUTTON")) return;
+      event.preventDefault();
+      keyRef.current();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  const near = (() => {
+    if (sheet === "arrival" && target) {
+      return {
+        l1: "Đã đến nơi!",
+        l2: `${touch ? "Chạm để quét NFC" : "Nhấn Enter để quét NFC"} · ${t(target.short)}`,
+        go: () => void scanAt(target.id),
+      };
+    }
+    if (navigating && target) {
+      const left = route ? Math.max(0, Math.round(route.dist * (1 - (sim?.u ?? 0)))) : 0;
+      return { l1: "Trên đường đến", l2: `Chuồng ${t(target.short)} - Còn ${left}m`, go: () => arrive(target.id) };
+    }
+    if (suggestion) {
+      return {
+        l1: "Gần bạn nhất",
+        l2: `Chuồng ${t(suggestion.animal.short)} - ${Math.round(suggestion.route.dist)}m`,
+        go: () => openDirections(suggestion.animal.id),
+      };
+    }
+    return { l1: "Gần bạn nhất", l2: `Đã vẽ hết ${ANIMALS.length} chuồng`, go: undefined };
+  })();
+
+  const inv = 1 / view.s;
+
   return (
-    <section className="od-screen od-map-screen" aria-labelledby="od-map-title">
-      <div className="od-map-head">
-        <h1 id="od-map-title" className="od-h1">{t({ en: "Your map", vi: "Bản đồ của bạn" })}</h1>
-        <span className="od-pill" aria-label={t({ en: `${count} of ${ANIMALS.length} drawn`, vi: `Đã vẽ ${count} / ${ANIMALS.length}` })}>
-          {count} / {ANIMALS.length}
-        </span>
-      </div>
-
-      {navigating && (
-        <div className="od-nav-banner" role="status">
-          <strong>{steps[stepCursor] ?? t({ en: "Follow the green path", vi: "Đi theo lối màu xanh" })}</strong>
-          <span>{t({ en: "Walking to", vi: "Đang dẫn tới" })} {target ? t(target.short) : ""}</span>
-        </div>
-      )}
-
-      <button
-        type="button"
-        className="od-suggest"
-        disabled={!suggestion}
-        onClick={() => suggestion && requestDirections(suggestion.animal.id)}
+    <>
+      <div
+        className="od-v2-abs od-v2-mapvp"
+        style={box(edges.x, MAP_TOP, VW, VH)}
+        data-testid="od-map"
+        onPointerDown={(event) => {
+          pointers.current.set(event.pointerId, toFrame(event, event.currentTarget));
+          moved.current = false;
+        }}
+        onPointerMove={(event) => {
+          const map = pointers.current;
+          const prev = map.get(event.pointerId);
+          if (!prev) return;
+          const p = toFrame(event, event.currentTarget);
+          if (map.size >= 2) {
+            const other = [...map.entries()].find(([id]) => id !== event.pointerId)?.[1];
+            if (other) {
+              const d0 = Math.hypot(prev.x - other.x, prev.y - other.y);
+              const d1 = Math.hypot(p.x - other.x, p.y - other.y);
+              if (d0 > 5) zoomAt(d1 / d0, (p.x + other.x) / 2, (p.y + other.y) / 2);
+            }
+            moved.current = true;
+          } else {
+            const dx = p.x - prev.x;
+            const dy = p.y - prev.y;
+            if (!moved.current && Math.abs(dx) + Math.abs(dy) <= 3) return;
+            if (!moved.current) event.currentTarget.setPointerCapture(event.pointerId);
+            moved.current = true;
+            follow.current = false;
+            const v = viewRef.current;
+            commitView({ ...v, x: v.x + dx, y: v.y + dy });
+          }
+          map.set(event.pointerId, p);
+        }}
+        onPointerUp={(event) => {
+          pointers.current.delete(event.pointerId);
+        }}
+        onPointerCancel={(event) => {
+          pointers.current.delete(event.pointerId);
+        }}
+        onWheel={(event) => {
+          const p = toFrame(event, event.currentTarget);
+          zoomAt(Math.exp(-event.deltaY * 0.0016), p.x, p.y);
+        }}
       >
-        <span className="od-pin" aria-hidden />
-        <span>
-          <span className="od-suggest-label">{t({ en: "Nearest stop", vi: "Gợi ý gần nhất" })}</span>
-          <span className="od-suggest-text">
-            {suggestion
-              ? `${suggestion.animal.emoji} ${t(suggestion.animal.short)} · ${Math.round(suggestion.route.dist)} m`
-              : count >= ANIMALS.length
-                ? t({ en: `You drew all ${ANIMALS.length} enclosures`, vi: `Bạn đã vẽ đủ ${ANIMALS.length} chuồng` })
-                : t({ en: "Tap an enclosure for directions", vi: "Chạm ô chuồng để chỉ đường" })}
-          </span>
-        </span>
-      </button>
-
-      <div className="od-map-wrap">
-        <div
-          ref={frameRef}
-          className="od-map-frame"
-          onPointerDown={(event) => {
-            if ((event.target as HTMLElement).closest("button")) return;
-            dragRef.current = { id: event.pointerId, x: event.clientX, y: event.clientY, ox: viewRef.current.x, oy: viewRef.current.y };
-            event.currentTarget.setPointerCapture(event.pointerId);
-          }}
-          onPointerMove={(event) => {
-            const drag = dragRef.current;
-            if (!drag || drag.id !== event.pointerId) return;
-            commitView({ ...viewRef.current, x: drag.ox + (event.clientX - drag.x), y: drag.oy + (event.clientY - drag.y) });
-          }}
-          onPointerUp={() => {
-            dragRef.current = null;
-          }}
-          onWheel={(event) => {
-            event.preventDefault();
-            zoomBy(event.deltaY < 0 ? 1.12 : 0.9);
-          }}
-        >
-          <div className="od-map-world" data-testid="od-map" style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})` }}>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img className="od-map-bg" src={MAP_IMAGE} alt={t({ en: "Illustrated map of Saigon Zoo", vi: "Bản đồ minh họa Thảo Cầm Viên" })} draggable={false} />
-            {showRoute && drawing && (
-              <svg className="od-route" viewBox="0 0 100 100" preserveAspectRatio="none">
-                {drawing.stubs.map((stub) => (
-                  <path key={`${stub.x1}-${stub.y1}`} d={`M${stub.x1.toFixed(2)} ${stub.y1.toFixed(2)} L${stub.x2.toFixed(2)} ${stub.y2.toFixed(2)}`} fill="none" stroke={ROUTE_GREEN} strokeWidth="0.42" strokeDasharray="0.55 0.85" strokeLinecap="round" />
-                ))}
-                <path d={drawing.d} fill="none" stroke="#ffffff" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" />
-                <path d={drawing.d} fill="none" stroke={ROUTE_GREEN} strokeWidth="0.72" strokeLinecap="round" strokeLinejoin="round" />
-                {drawing.chevrons.map((chevron) => (
-                  <polygon key={`${chevron.x.toFixed(2)}-${chevron.y.toFixed(2)}`} points="-0.55,-0.45 0.7,0 -0.55,0.45" fill="#fff" transform={`translate(${chevron.x} ${chevron.y}) rotate(${chevron.ang})`} />
-                ))}
-              </svg>
-            )}
-            {ANIMALS.map((animal, index) => {
-              const stored = state.drawings[animal.id];
-              const ink = Boolean(stored && !isBlankDrawing(stored.dataUrl));
-              const pos = cellPosition(animal);
-              const dim = showRoute && animal.id !== targetId && animal.id !== originId;
-              return (
-                <button
-                  key={animal.id}
-                  type="button"
-                  className={`od-cellbox${stored ? " drawn" : ""}${dim ? " is-dim" : ""}${animal.placeholder ? " is-placeholder" : ""}`}
-                  style={{ left: `${pos.x}%`, top: `${pos.y}%`, ["--rot" as string]: `${(index * 23) % 13 - 6}deg` }}
-                  data-cell={animal.id}
-                  aria-label={t(animal.name)}
-                  onClick={() => requestDirections(animal.id)}
-                >
-                  <svg className="pad" viewBox="0 0 100 70" preserveAspectRatio="none" aria-hidden>
-                    <path d={enclosurePadPath(index * 3 + 1)} className={stored ? `pad-drawn${index % 2 ? " mint" : ""}` : "pad-empty"} />
-                  </svg>
-                  {ink ? (
-                    <div className="inner">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={stored!.dataUrl} alt={t(animal.name)} className={`od-m-${pickMotion(animal.id)}`} />
-                    </div>
-                  ) : DOODLE_SRC[animal.id] ? (
-                    <div className="inner is-ghost">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={DOODLE_SRC[animal.id]} alt="" />
-                    </div>
-                  ) : null}
-                  <span className="tag">{t(animal.short)}{animal.placeholder ? ` · ${t({ en: "Placeholder", vi: "Chỗ tạm" })}` : ""}</span>
-                </button>
-              );
-            })}
-            {target && showRoute && <span className="od-dest" style={{ left: `${target.cell.x}%`, top: `${target.cell.y}%` }} aria-hidden />}
-            {you && (
-              <span className="od-you" style={{ left: `${you.x}%`, top: `${you.y}%` }} aria-hidden>
-                {arrow != null && <span className="od-cone" style={{ ["--heading" as string]: `${arrow}deg` }} />}
-              </span>
-            )}
-          </div>
+        <div className="world" style={{ width: MAP_W, height: MAP_H, transform: `translate(${view.x}px, ${view.y}px) scale(${view.s})` }}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img className="bg" src={MAP_IMAGE} alt="Bản đồ Thảo Cầm Viên" draggable={false} />
+          {showRoute && (
+            <svg className="od-route" viewBox={`0 0 ${MAP_W} ${MAP_H}`} aria-hidden>
+              {(
+                [
+                  ["#ffffff", 13],
+                  ["#111111", 6],
+                ] as const
+              ).map(([color, width]) => (
+                <path
+                  key={color}
+                  d={routePts.map((p, i) => `${i ? "L" : "M"}${px(p).x.toFixed(1)} ${px(p).y.toFixed(1)}`).join("")}
+                  fill="none"
+                  stroke={color}
+                  strokeWidth={width}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              ))}
+            </svg>
+          )}
+          {ANIMALS.map((animal) => {
+            const stored = state.drawings[animal.id];
+            const ink = Boolean(stored && !isBlankDrawing(stored.dataUrl));
+            const slot = slotOf(animal);
+            const src = ink ? stored!.dataUrl : DOODLE_SRC[animal.id];
+            const isTarget = animal.id === targetId && (sheet === "directions" || navigating || sheet === "arrival");
+            const dim = Boolean(targetId) && !isTarget && (sheet === "directions" || navigating);
+            return (
+              <button
+                key={animal.id}
+                type="button"
+                className={`od-v2-mk${ink ? " drawn" : " undrawn"}${dim ? " dim" : ""}${isTarget ? " target" : ""}`}
+                style={{ left: slot.x, top: slot.y, width: slot.w, height: slot.h, ["--inv" as string]: inv.toFixed(4) }}
+                data-cell={animal.id}
+                aria-label={t(animal.name)}
+                onClick={() => {
+                  if (moved.current || navigating) return;
+                  openDirections(animal.id);
+                }}
+              >
+                <span className="fig">
+                  {src ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={src} alt="" />
+                  ) : (
+                    <span aria-hidden>{animal.emoji}</span>
+                  )}
+                </span>
+              </button>
+            );
+          })}
+          {you && (
+            <span className="od-v2-you" style={{ left: px(you).x, top: px(you).y, transform: `scale(${inv})` }} aria-hidden>
+              <i />
+              {arrow != null && <b style={{ transform: `rotate(${arrow}deg)` }} />}
+            </span>
+          )}
         </div>
       </div>
 
-      <div className="od-zoom">
-        <button type="button" aria-label={t({ en: "Zoom out", vi: "Thu nhỏ" })} onClick={() => zoomBy(1 / 1.25)}>−</button>
-        <button type="button" aria-label={t({ en: "Zoom in", vi: "Phóng to" })} onClick={() => zoomBy(1.25)}>+</button>
-        <button type="button" aria-label={t({ en: "Whole map", vi: "Toàn cảnh" })} onClick={() => commitView({ scale: 1, x: 0, y: 0 })}>⌂</button>
-      </div>
-      <p className="od-map-credit">{t({ en: "Paths referenced from OSM · © OpenStreetMap contributors", vi: "Lối đi tham khảo OSM · © OpenStreetMap contributors" })}</p>
-      {locationNote && <p className="od-note">{locationNote}</p>}
-      {compassDenied && <p className="od-note">{t({ en: "Compass is off.", vi: "La bàn đang tắt." })}</p>}
-      {needsGesture && (
-        <button type="button" className="od-btn block" onClick={() => void request()}>
-          {t({ en: "Allow compass", vi: "Cho phép la bàn" })}
-        </button>
+      <div className="od-v2-head" aria-hidden />
+      <V2Logo />
+      <h1 className="sr-only">Bản đồ của bạn</h1>
+
+      {sheet !== "directions" && (
+        <>
+          <button type="button" className="od-v2-fab" style={box(308, 513, 73, 75)} aria-label={`Thư viện của bạn, đã vẽ ${count}/${ANIMALS.length}`} onClick={() => setSheet("list")}>
+            <V2Bg name="fab_lib.svg" />
+            <V2Icon name="ic_lib.svg" size={32} style={{ position: "absolute", left: 20, top: 11 }} />
+            <b className="count">
+              {count}/{ANIMALS.length}
+            </b>
+          </button>
+          <button
+            type="button"
+            className="od-v2-fab"
+            style={box(308, 599, 73, 75)}
+            aria-label="Vị trí của tôi"
+            onClick={() => {
+              if (needsGesture) void request();
+              follow.current = false;
+              if (you) centerOn(you, Math.max(viewRef.current.s, 1.3), VH * 0.45);
+              if (locationNote) flash(locationNote);
+              else if (compassDenied) flash("La bàn đang tắt.");
+            }}
+          >
+            <V2Bg name="fab_loc.svg" />
+            <V2Icon name="ic_loc.svg" size={32} style={{ position: "absolute", left: 20, top: 21 }} />
+          </button>
+          <button type="button" className="od-v2-near" style={box(21, 685, 363, 83)} onClick={near.go} disabled={!near.go} data-testid="od-near">
+            <V2Bg name="near.svg" />
+            <span style={{ top: 21 }}>{near.l1}</span>
+            <span style={{ top: 41 }}>{near.l2}</span>
+          </button>
+          <V2Pill
+            x={20}
+            y={780}
+            w={361}
+            onClick={() => {
+              if (count === 0) flash("Hãy vẽ ít nhất một chuồng trước nhé");
+              else setSheet("confirm");
+            }}
+          >
+            Hoàn thành hành trình
+          </V2Pill>
+        </>
       )}
 
-      {sheet === "none" && !navigating && (
-        <div className="od-map-actions">
-          <button type="button" className="od-round accent" onClick={() => setSheet("list")}>
-            <span className="disc" aria-hidden>
-              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#111" strokeWidth="1.8" strokeLinecap="round"><circle cx="7" cy="9" r="1.6" /><circle cx="12" cy="6.5" r="1.6" /><circle cx="17" cy="9" r="1.6" /><path d="M8 17c0-2.8 1.8-5 4-5s4 2.2 4 5c0 1.6-1.6 2-4 2s-4-.4-4-2z" /></svg>
-            </span>
-            {t({ en: "Animal list", vi: "Danh sách con vật" })}
-          </button>
-          <button type="button" className="od-round" onClick={onScan}>
-            <span className="disc" aria-hidden>
-              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#111" strokeWidth="1.8" strokeLinecap="round"><path d="M6 8.5a8 8 0 0 1 0 7M9.5 6.5a12 12 0 0 1 0 11M13 4.5a16 16 0 0 1 0 15" /></svg>
-            </span>
-            {t({ en: "Scan NFC", vi: "Quét NFC" })}
-          </button>
-          <button type="button" className="od-round" onClick={onCollection} disabled={count === 0}>
-            <span className="disc" aria-hidden>
-              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#111" strokeWidth="1.8" strokeLinejoin="round"><rect x="4" y="4" width="7" height="7" rx="1.5" /><rect x="13" y="4" width="7" height="7" rx="1.5" /><rect x="4" y="13" width="7" height="7" rx="1.5" /><rect x="13" y="13" width="7" height="7" rx="1.5" /></svg>
-            </span>
-            {t({ en: "Collection", vi: "Bộ sưu tập" })}
-          </button>
-          <button type="button" className="od-round" disabled={count === 0} onClick={() => onFinish?.()}>
-            <span className="disc" aria-hidden>
-              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#111" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M6 21V4" /><path d="M6 4h11l-2.5 4L17 12H6" /></svg>
-            </span>
-            {t({ en: "Finish the walk", vi: "Hoàn thành hành trình" })}
-          </button>
-        </div>
-      )}
+      {toast ? (
+        <p className="od-v2-abs od-v2-toast" role="status">
+          {toast.text}
+        </p>
+      ) : null}
+
+      {sheet === "arrival" && tagError ? (
+        <>
+          <p className="od-v2-abs od-v2-toast" role="alert">
+            {tagError}
+          </p>
+          <form
+            className="od-v2-abs od-v2-tagform"
+            onSubmit={(event) => {
+              event.preventDefault();
+              submitTag();
+            }}
+          >
+            <input value={tagInput} onChange={(event) => setTagInput(event.target.value)} aria-label="Mã trên thẻ" placeholder={target ? defaultTag(target.id) : ""} autoCapitalize="none" autoCorrect="off" />
+            <button type="submit" className="od-v2-pill sm">
+              Mở
+            </button>
+          </form>
+        </>
+      ) : null}
+      {sheet === "arrival" && nfcBusy ? (
+        <p className="od-v2-abs od-v2-toast" role="status">
+          Đưa thẻ lại gần máy.
+        </p>
+      ) : null}
 
       {sheet === "list" && (
         <>
-          <button type="button" className="od-scrim" aria-label={t({ en: "Close", vi: "Đóng" })} onClick={() => setSheet("none")} />
-          <div className="od-sheet" role="dialog" aria-label={t({ en: "Animal list", vi: "Danh sách con vật" })}>
-            <div className="od-sheet-head">
-              <h2 className="od-h2">{t({ en: "Animal list", vi: "Danh sách con vật" })}</h2>
-              <button type="button" className="od-x" aria-label={t({ en: "Close", vi: "Đóng" })} onClick={() => setSheet("none")}>✕</button>
-            </div>
-            <p className="od-sub">{t({ en: "Pick an animal for directions. Draw once you arrive and scan the tag.", vi: "Chọn con vật để xem chỉ đường. Vẽ khi đã tới nơi và quét NFC." })}</p>
-            <div className="od-rows">
+          <V2Dim onClick={() => setSheet("none")} label="Đóng" />
+          <div className="od-v2-abs od-v2-lib" role="dialog" aria-modal="true" aria-labelledby="od-lib-title">
+            <V2Bg name="lib_card.svg" />
+            <span className="hc">
+              {count}/{ANIMALS.length}
+            </span>
+            <h2 id="od-lib-title">Thư viện của bạn</h2>
+            <button type="button" className="od-v2-x" style={box(298, 28)} aria-label="Đóng" onClick={() => setSheet("none")}>
+              <V2Bg name="lib_close_bg.svg" />
+              <V2Icon name="ic_close.svg" size={24} />
+            </button>
+            <ul className="grid">
               {ANIMALS.map((animal) => {
-                const done = Boolean(state.drawings[animal.id] && !isBlankDrawing(state.drawings[animal.id]?.dataUrl ?? ""));
+                const stored = state.drawings[animal.id];
+                const done = Boolean(stored && !isBlankDrawing(stored.dataUrl));
                 const here = animal.id === standId;
                 const leg = here ? null : routeBetween(standId, animal.id);
+                const src = done ? stored!.dataUrl : DOODLE_SRC[animal.id];
                 return (
-                  <button key={animal.id} type="button" className={`od-row${done ? " done" : ""}`} onClick={() => requestDirections(animal.id)}>
-                    <span className="thumb">{done ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img src={state.drawings[animal.id]?.dataUrl} alt="" />
-                    ) : DOODLE_SRC[animal.id] ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img className="od-doodle" src={DOODLE_SRC[animal.id]} alt="" />
-                    ) : animal.emoji}</span>
-                    <span className="meta">
-                      <strong>{t(animal.name)}</strong>
-                      <em>{done ? t({ en: "Drawn", vi: "Đã vẽ" }) : animal.placeholder ? t({ en: "Placeholder pin", vi: "Chỗ tạm" }) : state.visited[animal.id] ? t({ en: "Visited", vi: "Đã ghé" }) : t({ en: "Not yet", vi: "Chưa vẽ" })}</em>
-                    </span>
-                    <span className="dist">{here ? t({ en: "You are here", vi: "Đang ở đây" }) : leg ? `~${Math.round(leg.dist)} m` : "—"}</span>
-                  </button>
+                  <li key={animal.id}>
+                    <button
+                      type="button"
+                      className={`item${done ? " drawn" : " undrawn"}`}
+                      onClick={() => {
+                        setSheet("none");
+                        openDirections(animal.id);
+                      }}
+                    >
+                      <span className="th">
+                        {src ? (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img src={src} alt="" />
+                        ) : (
+                          <span aria-hidden>{animal.emoji}</span>
+                        )}
+                      </span>
+                      <b>{t(animal.short)}</b>
+                      <small>{here ? "Đang ở đây" : leg ? `${Math.round(leg.dist)} m` : "—"}</small>
+                    </button>
+                  </li>
                 );
               })}
-            </div>
+            </ul>
           </div>
         </>
       )}
 
-      {(sheet === "directions" || sheet === "arrival") && target && (
-        <div className="od-sheet" role="dialog" aria-label={t(target.name)}>
-          <div className="od-sheet-head">
-            <h2 className="od-h2">{t(target.short)}</h2>
-            <button
-              type="button"
-              className="od-x"
-              aria-label={t({ en: "Close", vi: "Đóng" })}
-              onClick={() => {
-                setSheet("none");
-                setNavigating(false);
-                setSim(null);
-                setRoute(null);
-              }}
-            >
-              ✕
-            </button>
+      {sheet === "directions" && target && (
+        <div className="od-v2-abs od-v2-sheet" role="dialog" aria-labelledby="od-dir-title">
+          <V2Bg name="sheet.svg" />
+          <button type="button" className="od-v2-x" style={box(308, 30)} aria-label="Đóng" onClick={closeRoute}>
+            <V2Bg name="sheet_close_bg.svg" />
+            <V2Icon name="ic_close2.svg" size={24} />
+          </button>
+          <h2 id="od-dir-title">Chuồng {t(target.short)}</h2>
+          <div className="info">
+            <div>Khoảng cách: {route ? `${Math.round(route.dist)}m` : "—"}</div>
+            <div>Thời gian: {route ? `${walkMinutes(route.dist)} phút` : "—"}</div>
           </div>
-          {sheet === "arrival" ? (
-            <p className="od-eta">{t({ en: "You're here", vi: "Đã tới nơi" })} · <span>{t({ en: "Scan the tag to draw", vi: "Quét NFC để vẽ" })}</span></p>
-          ) : (
-            <p className="od-eta">{route ? t({ en: `${walkMinutes(route.dist)} min`, vi: `${walkMinutes(route.dist)} phút` }) : "—"} · <span>{route ? `${Math.round(route.dist)} m` : t({ en: "No path to this stop", vi: "Không tìm được đường" })}</span></p>
-          )}
-          {sheet === "directions" && route && (
-            <>
-              <button type="button" className="od-steps-toggle" aria-expanded={stepsOpen} onClick={() => setStepsOpen((open) => !open)}>
-                {t({ en: "Step by step", vi: "Chi tiết chỉ đường" })} {stepsOpen ? "▴" : "▾"}
-              </button>
-              {stepsOpen && (
-                <ol className="od-steps">
-                  {steps.map((step, index) => (
-                    <li key={step}><span>{["↑", "↰", "↱", "↵"][index] ?? "↑"}</span>{step}</li>
-                  ))}
-                  <li><span>↑</span>{t({ en: `${Math.round(route.dist / STEP_METERS)} steps`, vi: `${Math.round(route.dist / STEP_METERS)} bước` })}</li>
-                </ol>
-              )}
-              <div className="od-pair">
-                <button type="button" className="od-btn dark" onClick={() => { setStepCursor(0); setNavigating(true); setSheet("none"); }}>
-                  {t({ en: "Start", vi: "Bắt đầu" })}
-                </button>
-                <button type="button" className="od-btn" onClick={() => (target && onStory ? onStory("arrival", target.id) : setSheet("arrival"))}>{t({ en: "Scan NFC", vi: "Quét NFC" })}</button>
-              </div>
-            </>
-          )}
-          {sheet === "arrival" && (
-            <div className="od-stack">
-              <p className="od-sub">
-                {t({
-                  en: `Without Web NFC, type the animal id, or open /offday?tag=${defaultTag(target.id)}.`,
-                  vi: `Máy không có Web NFC thì nhập mã, hoặc mở /offday?tag=${defaultTag(target.id)}.`,
-                })}
-              </p>
-              <form className="od-tag-form" onSubmit={(event) => { event.preventDefault(); submitTag(); }}>
-                <input value={tagInput} onChange={(event) => setTagInput(event.target.value)} aria-label={t({ en: "Code on the tag", vi: "Mã trên thẻ" })} placeholder={defaultTag(target.id)} autoCapitalize="none" autoCorrect="off" />
-                <button type="submit" className="od-btn">{t({ en: "Scan NFC", vi: "Quét NFC" })}</button>
-              </form>
-              {tagError && <p className="od-error">{tagError}</p>}
-              {nfcBusy && <p className="od-note">{t({ en: "Hold the tag near the phone.", vi: "Đưa thẻ lại gần máy." })}</p>}
-              <button type="button" className="od-btn accent block" onClick={() => void onArrive()}>
-                {t({ en: "I'm here — scan NFC", vi: "Đã tới nơi – quét NFC" })}
-              </button>
-            </div>
-          )}
+          <V2Pill
+            x={200}
+            y={78}
+            w={142}
+            h={40}
+            small
+            onClick={() => {
+              follow.current = true;
+              setNavigating(true);
+              setSheet("none");
+              commitView({ ...viewRef.current, s: Math.max(viewRef.current.s, 1.5) });
+            }}
+          >
+            Dẫn đường
+            <V2Icon name="ic_nearme.svg" size={20} />
+          </V2Pill>
         </div>
       )}
-    </section>
+
+      {sheet === "confirm" && (
+        <>
+          <V2Dim onClick={() => setSheet("none")} label="Quay lại" />
+          <div className="od-v2-card" style={box(46, 350)} role="dialog" aria-modal="true" aria-labelledby="od-cf-text">
+            <V2Bg name="confirm_card.svg" />
+            <p id="od-cf-text" style={{ top: 30 }}>
+              {"Bạn muốn\nhoàn thành hành trình"}
+            </p>
+            <button type="button" className="od-v2-link" style={box(40, 84, 90, 40)} onClick={() => setSheet("none")}>
+              Quay lại
+            </button>
+            <V2Pill
+              x={154}
+              y={84}
+              w={118}
+              h={40}
+              small
+              onClick={() => {
+                setSheet("none");
+                onFinish?.();
+              }}
+            >
+              Xác nhận
+            </V2Pill>
+          </div>
+        </>
+      )}
+    </>
   );
 }

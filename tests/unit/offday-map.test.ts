@@ -79,6 +79,6 @@ describe("Off Day path graph", () => {
     expect(existsSync(join(process.cwd(), "src/features/offday/wrapped/walk-graph.ts"))).toBe(false);
     const route = readFileSync(join(process.cwd(), "src/features/offday/wrapped/route.ts"), "utf8");
     expect(route).toContain('@/data/offday/path-graph');
-    expect(shortestPath("cong-a", "voi")?.dist).toBeGreaterThan(50);
+    expect(shortestPath("cong-a", PATH_GRAPH.animalSnap.voi!.attach)?.dist).toBeGreaterThan(50);
   });
 });

@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { ANIMALS, FIRST_ANIMAL, FREE_GUIDE_IDS, STOCK_GUIDE_IDS, STOCK_GUIDES_ENABLED, TITLES, getAnimal } from "@/data/offday/animals";
-import { BLANK_PNG, containBox, formatClock, hasInk, isBlankDrawing, strokeToPath, strokesHitAt } from "@/lib/offday/drawing";
-import { cellPosition, enclosurePadPath, pickMotion } from "@/lib/offday/map";
+import { BLANK_PNG, formatClock, hasInk, isBlankDrawing, strokeToPath, strokesHitAt } from "@/lib/offday/drawing";
+import { cellPosition, pickMotion } from "@/lib/offday/map";
 import { STORAGE_KEY, emptyState, parseState, saveState, withDrawing, type OffdayDrawing } from "@/lib/offday/state";
-import { DOODLE_SRC, STORY_PAGES, parseStory, storyCopy, storyOnMap } from "@/lib/offday/story";
+import { DOODLE_SRC } from "@/data/offday/doodles";
 
 const d = (createdAt = "2026-11-28T03:00:00.000Z"): OffdayDrawing => ({
   dataUrl: "data:image/png;base64,AAAA",
@@ -31,7 +31,7 @@ describe("Off Day shared animals contract", () => {
     expect(getAnimal("sutu")).toBeUndefined();
     expect(getAnimal("gau")).toBeUndefined();
     expect(getAnimal("gaumeo")?.placeholder).toBe(true);
-    expect(getAnimal("vuontrang")?.cell).toMatchObject({ x: 90, y: 48 });
+    expect(getAnimal("vuontrang")?.cell).toMatchObject({ x: 49.577, y: 48.226 });
     expect(TITLES.FAST_AVG_SEC).toBe(25);
     expect(TITLES.SLOW_AVG_SEC).toBe(50);
     expect([TITLES.FAST.id, TITLES.SLOW.id, TITLES.ALL.id]).toEqual(["fast", "slow", "all"]);
@@ -94,16 +94,10 @@ describe("Off Day state contract", () => {
   });
 });
 
-describe("Midnight Zoo story beats", () => {
-  it("keeps the scripted labels and only doodles real enclosures", () => {
+describe("Off Day doodles", () => {
+  it("only doodles real enclosures, one per animal", () => {
     for (const id of Object.keys(DOODLE_SRC)) expect(getAnimal(id)?.id).toBe(id);
-    expect(STORY_PAGES.guide.button).toEqual({ en: "Start drawing", vi: "Bắt đầu vẽ" });
-    expect(STORY_PAGES.badge.copy.en).toBe("You are the Zoo Lightbringer!");
-    expect(storyCopy("directions", 4).vi).toBe("Còn 4 chuồng đang tối. Đi tiếp nào!");
-    expect(storyCopy("home", 0, { en: "Elephant", vi: "Voi" }).en).toBe("Your drawing glows. Elephant is home!");
-    expect(storyOnMap(3, parseStory(null))).toBe("m3");
-    expect(storyOnMap(2, parseStory(null))).toBeNull();
-    expect(storyOnMap(12, parseStory(JSON.stringify({ m3: true, m6: true, m9: true })))).toBe("lights");
+    expect(Object.keys(DOODLE_SRC)).toHaveLength(12);
   });
 });
 
@@ -126,22 +120,10 @@ describe("Off Day drawing + map helpers", () => {
     expect(isBlankDrawing("data:image/png;base64,AAAA")).toBe(false);
   });
 
-  it("fits a photo inside the frame without stretching it", () => {
-    const wide = containBox(100, 200, 1000, 500);
-    expect(wide.w / wide.h).toBeCloseTo(2);
-    expect(wide.w).toBeCloseTo(100);
-    expect(wide.y).toBeCloseTo(75);
-    const tall = containBox(200, 100, 100, 400);
-    expect(tall.h / tall.w).toBeCloseTo(4);
-    expect(tall.h).toBeCloseTo(100);
-    expect(tall.x).toBeCloseTo(87.5);
-  });
-
-  it("keeps cells off the map edges and is deterministic like demo-v5", () => {
+  it("places cells at Thư's v7 map slots and picks a stable motion", () => {
     const antelope = cellPosition(getAnimal("linhduong")!);
-    expect(antelope.x).toBe(16.5);
-    expect(enclosurePadPath(4)).toBe(enclosurePadPath(4));
-    expect(enclosurePadPath(4)).toMatch(/^M.* Z$/);
+    expect(antelope).toEqual({ x: 12.172, y: 49.24 });
     expect(["bob", "sway", "bounce"]).toContain(pickMotion("huou"));
+    expect(pickMotion("huou")).toBe(pickMotion("huou"));
   });
 });

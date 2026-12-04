@@ -4,7 +4,6 @@ import { PATH_GRAPH, type MapPoint } from "@/data/offday/path-graph";
 /** Casual walk used by demo-v5 (~80 m/min). */
 export const WALK_METERS_PER_MINUTE = 80;
 export const STEP_METERS = 0.75;
-export const ROUTE_GREEN = "#1E8E3E";
 
 export type RouteResult = { path: string[]; dist: number };
 
@@ -12,9 +11,6 @@ type Edge = { to: string; w: number };
 
 const LANDMARK_NAMES: Record<string, { en: string; vi: string }> = {
   "cong-a": { en: "Gate A", vi: "Cổng A" },
-  "tuong-ech": { en: "the statue", vi: "Tượng" },
-  "ho-sen": { en: "the lotus lake", vi: "Hồ sen" },
-  "bao-tang": { en: "the museum", vi: "Bảo tàng" },
 };
 
 let graphCache: Record<string, Edge[]> | null = null;
@@ -53,10 +49,7 @@ export function enclosurePercent(animal: OffdayAnimal): MapPoint {
     x = attached.x + (x - attached.x) * 0.92;
     y = attached.y + (y - attached.y) * 0.92;
   }
-  return {
-    x: Math.max(16.5, Math.min(83.5, x)),
-    y: Math.max(9, Math.min(88, y)),
-  };
+  return { x, y };
 }
 
 export function shortestPath(from: string, to: string): RouteResult | null {

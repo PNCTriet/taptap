@@ -71,7 +71,7 @@ describe("admin map document", () => {
   it("starts with the 12 doodle cells and no calibration", () => {
     const doc = createEmptyAdminMap("2026-03-01T00:00:00.000Z");
     expect(doc.schema).toBe("taptap.offday.admin-map");
-    expect(doc.mapImage).toBe("map-v3.webp");
+    expect(doc.mapImage).toBe("map-v7.png");
     expect(doc.enclosures).toHaveLength(12);
     expect(doc.enclosures.map((item) => item.animalId)).toEqual(ANIMALS.map((animal) => animal.id));
     expect(doc.enclosures.find((item) => item.animalId === "voi")?.mapX).toBe(
@@ -125,7 +125,7 @@ describe("admin map document", () => {
     expect(parsed.document.enclosures).toHaveLength(12);
     expect(parsed.document.enclosures.find((item) => item.animalId === "voi")?.mapX).toBe(44);
     expect(parsed.document.enclosures.some((item) => item.animalId === "sutu" || item.animalId === "capybara")).toBe(false);
-    expect(parsed.document.enclosures.find((item) => item.animalId === "gaumeo")?.mapY).toBeCloseTo(36.49);
+    expect(parsed.document.enclosures.find((item) => item.animalId === "gaumeo")?.mapY).toBeCloseTo(27.512);
   });
 
   it("saves to its own localStorage key and recovers from corrupt JSON", () => {

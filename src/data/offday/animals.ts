@@ -4,8 +4,8 @@
  * the same animal. The other six use demo-v6 slot positions, except Gấu mèo,
  * whose pin is a placeholder. Guide paths stay licence-safe.
  *
- * - cell.x / cell.y: centre of the enclosure cell, in % of public/offday/map-v3.webp (864×1152).
- * - cell.w / cell.h: cell size in % (from config.js cellW / cellH).
+ * - cell.x / cell.y: centre of the enclosure picture, in % of public/offday/map-v7.png (1715×1085, Thư's v7 map).
+ * - cell.w / cell.h: size of the picture slot in % (demo-v7 animalSnap box).
  * - placeholder: the pin is not a surveyed enclosure. Admin calibration can move it.
  * - guidePaths: hint outline paths in a 512×512 viewBox. In-house outlines
  *   (FREE_GUIDE_IDS) ship. Paid stock (Colourbox #46749229) stays out of the client
@@ -72,7 +72,7 @@ const ANIMALS_BASE: Omit<OffdayAnimal, "guidePaths">[] = [
     "name": { "en": "Giraffe", "vi": "Hươu cao cổ" },
     "short": { "en": "Giraffe", "vi": "Hươu cao cổ" },
     "emoji": "🦒",
-    "cell": { "x": 90, "y": 10, "w": 28, "h": 10 },
+    "cell": { "x": 64.213, "y": 26.843, "w": 7.784, "h": 12.304 },
     "fact": { "en": "Its spots are like fingerprints: no two giraffes match", "vi": "Hoa văn đốm như vân tay, không con nào giống con nào" },
   },
   {
@@ -80,7 +80,7 @@ const ANIMALS_BASE: Omit<OffdayAnimal, "guidePaths">[] = [
     "name": { "en": "Asian elephant", "vi": "Voi châu Á" },
     "short": { "en": "Elephant", "vi": "Voi" },
     "emoji": "🐘",
-    "cell": { "x": 50, "y": 27, "w": 28, "h": 10 },
+    "cell": { "x": 47.187, "y": 29.654, "w": 7.434, "h": 11.751 },
     "fact": { "en": "Old Chuông is over 67 and came from Cambodia when he was little", "vi": "Cụ voi Chuông đã hơn 67 tuổi, về từ Campuchia khi còn nhỏ" },
   },
   {
@@ -88,7 +88,7 @@ const ANIMALS_BASE: Omit<OffdayAnimal, "guidePaths">[] = [
     "name": { "en": "Rhinoceros", "vi": "Tê giác" },
     "short": { "en": "Rhino", "vi": "Tê giác" },
     "emoji": "🦏",
-    "cell": { "x": 50, "y": 9, "w": 28, "h": 10 },
+    "cell": { "x": 11.152, "y": 62.742, "w": 7.434, "h": 11.751 },
     "fact": { "en": "Eats about 90 kg of grass a day and loves corn on the cob", "vi": "Mỗi ngày ăn khoảng 90 kg cỏ, mê bắp trái" },
   },
   {
@@ -96,7 +96,7 @@ const ANIMALS_BASE: Omit<OffdayAnimal, "guidePaths">[] = [
     "name": { "en": "Zebra", "vi": "Ngựa vằn" },
     "short": { "en": "Zebra", "vi": "Ngựa vằn" },
     "emoji": "🦓",
-    "cell": { "x": 10, "y": 48, "w": 28, "h": 10 },
+    "cell": { "x": 11.064, "y": 78.963, "w": 6.501, "h": 10.276 },
     "fact": { "en": "Every zebra's stripes are unique, and the skin under the coat is black", "vi": "Sọc mỗi con là duy nhất, dưới lớp lông là da màu đen" },
   },
   {
@@ -104,7 +104,7 @@ const ANIMALS_BASE: Omit<OffdayAnimal, "guidePaths">[] = [
     "name": { "en": "Ostrich", "vi": "Đà điểu" },
     "short": { "en": "Ostrich", "vi": "Đà điểu" },
     "emoji": "🐦",
-    "cell": { "x": 10.5, "y": 64.5, "w": 28, "h": 10 },
+    "cell": { "x": 10.977, "y": 56.429, "w": 6.56, "h": 10.369 },
     "fact": { "en": "The only bird with just two toes", "vi": "Loài chim duy nhất có 2 ngón chân" },
   },
   {
@@ -112,7 +112,7 @@ const ANIMALS_BASE: Omit<OffdayAnimal, "guidePaths">[] = [
     "name": { "en": "Hippopotamus", "vi": "Hà mã" },
     "short": { "en": "Hippo", "vi": "Hà mã" },
     "emoji": "🦛",
-    "cell": { "x": 51, "y": 81.3, "w": 28, "h": 10 },
+    "cell": { "x": 63.732, "y": 41.429, "w": 6.822, "h": 10.783 },
     "fact": { "en": "Eats only grass, yet bites with about 800 kg/cm²", "vi": "Ăn cỏ nhưng lực cắn khoảng 800 kg/cm²" },
   },
   {
@@ -120,7 +120,7 @@ const ANIMALS_BASE: Omit<OffdayAnimal, "guidePaths">[] = [
     "name": { "en": "White-cheeked gibbon", "vi": "Vượn má trắng" },
     "short": { "en": "Gibbon", "vi": "Vượn má trắng" },
     "emoji": "🐒",
-    "cell": { "x": 90, "y": 48, "w": 28, "h": 10 },
+    "cell": { "x": 49.577, "y": 48.226, "w": 5.16, "h": 8.157 },
     "fact": { "en": "This note is a placeholder until the enclosure is confirmed.", "vi": "Dòng ghi chú này là chỗ tạm, chờ xác nhận chuồng." },
   },
   {
@@ -128,7 +128,7 @@ const ANIMALS_BASE: Omit<OffdayAnimal, "guidePaths">[] = [
     "name": { "en": "Gấu mèo", "vi": "Gấu mèo" },
     "short": { "en": "Gấu mèo", "vi": "Gấu mèo" },
     "emoji": "🐾",
-    "cell": { "x": 62.92, "y": 36.49, "w": 28, "h": 10 },
+    "cell": { "x": 16.152, "y": 27.512, "w": 5.773, "h": 9.124 },
     "fact": { "en": "This note is a placeholder until the enclosure is confirmed.", "vi": "Dòng ghi chú này là chỗ tạm, chờ xác nhận chuồng." },
     "placeholder": true,
   },
@@ -137,7 +137,7 @@ const ANIMALS_BASE: Omit<OffdayAnimal, "guidePaths">[] = [
     "name": { "en": "Deer", "vi": "Hươu" },
     "short": { "en": "Deer", "vi": "Hươu" },
     "emoji": "🦌",
-    "cell": { "x": 10.6, "y": 29.6, "w": 28, "h": 10 },
+    "cell": { "x": 29.082, "y": 16.889, "w": 6.443, "h": 10.184 },
     "fact": { "en": "This note is a placeholder until the enclosure is confirmed.", "vi": "Dòng ghi chú này là chỗ tạm, chờ xác nhận chuồng." },
   },
   {
@@ -145,7 +145,7 @@ const ANIMALS_BASE: Omit<OffdayAnimal, "guidePaths">[] = [
     "name": { "en": "Antelope", "vi": "Linh dương" },
     "short": { "en": "Antelope", "vi": "Linh dương" },
     "emoji": "🦌",
-    "cell": { "x": 12, "y": 9.9, "w": 28, "h": 10 },
+    "cell": { "x": 12.172, "y": 49.24, "w": 6.443, "h": 10.184 },
     "fact": { "en": "This note is a placeholder until the enclosure is confirmed.", "vi": "Dòng ghi chú này là chỗ tạm, chờ xác nhận chuồng." },
   },
   {
@@ -153,7 +153,7 @@ const ANIMALS_BASE: Omit<OffdayAnimal, "guidePaths">[] = [
     "name": { "en": "Monitor lizard", "vi": "Kỳ đà" },
     "short": { "en": "Monitor", "vi": "Kỳ đà" },
     "emoji": "🦎",
-    "cell": { "x": 88, "y": 66, "w": 28, "h": 10 },
+    "cell": { "x": 60.816, "y": 58.433, "w": 5.714, "h": 9.032 },
     "fact": { "en": "This note is a placeholder until the enclosure is confirmed.", "vi": "Dòng ghi chú này là chỗ tạm, chờ xác nhận chuồng." },
   },
   {
@@ -161,7 +161,7 @@ const ANIMALS_BASE: Omit<OffdayAnimal, "guidePaths">[] = [
     "name": { "en": "Porcupine", "vi": "Nhím" },
     "short": { "en": "Porcupine", "vi": "Nhím" },
     "emoji": "🦔",
-    "cell": { "x": 85.4, "y": 85, "w": 28, "h": 10 },
+    "cell": { "x": 51.545, "y": 54.24, "w": 5.948, "h": 9.401 },
     "fact": { "en": "This note is a placeholder until the enclosure is confirmed.", "vi": "Dòng ghi chú này là chỗ tạm, chờ xác nhận chuồng." },
   }
 ];

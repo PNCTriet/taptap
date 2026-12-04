@@ -1,9 +1,9 @@
 /**
  * Admin map document for Off Day at Thảo Cầm Viên.
- * The visitor map reads this JSON to turn a GPS fix into a point on map-v3:
+ * The visitor map reads this JSON to turn a GPS fix into a point on the v7 map:
  *   mapX = a * lat + b * lng + c
  *   mapY = d * lat + e * lng + f
- * Percentages use the top-left of `public/offday/map-v3.webp`.
+ * Percentages use the top-left of `public/offday/map-v7.png`.
  * Enclosure mapX / mapY are cell centers, the same coordinates as demo-v5.
  */
 import { z } from "zod";
@@ -13,7 +13,7 @@ import { fitAffine, type AffineTransform } from "@/features/offday/admin/affine"
 
 export const OFFDAY_ADMIN_MAP_SCHEMA = "taptap.offday.admin-map" as const;
 export const OFFDAY_ADMIN_MAP_VERSION = 1 as const;
-export const OFFDAY_MAP_IMAGE = "map-v3.webp" as const;
+export const OFFDAY_MAP_IMAGE = "map-v7.png" as const;
 /** Same asset as the visitor map (`src/lib/offday/map.ts`). */
 export const OFFDAY_MAP_IMAGE_SRC = MAP_IMAGE;
 export const ADMIN_MAP_STORAGE_KEY = "taptap_offday_admin_map_v1";
