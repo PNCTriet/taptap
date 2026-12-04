@@ -2,8 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { useExplorer } from "@/context/explorer-context";
-import { V2Locale, V2Logo, V2Stage } from "@/components/offday/v2";
+import { V2Logo, V2Stage } from "@/components/offday/v2";
 import { CollectionScreen } from "@/features/offday/wrapped/collection-screen";
 import { wrappedCopy } from "@/features/offday/wrapped/copy";
 import { DownloadDialog } from "@/features/offday/wrapped/download";
@@ -24,8 +23,8 @@ function visitorName(state: OffdayState | null): string {
 }
 
 export function WrappedApp() {
-  const { locale } = useExplorer();
-  const language = locale === "vi" ? "vi" : "en";
+  // Vietnamese only, like Thư's demo.
+  const language = "vi" as const;
   const copy = wrappedCopy(language);
   const router = useRouter();
   const [state, setState] = useState<OffdayState | null>(null);
@@ -71,7 +70,6 @@ export function WrappedApp() {
     <div className="od-phone">
       <V2Stage label={copy.journeyTitle}>
         <V2Logo />
-        <V2Locale />
         {!state || !tour ? (
           <p className="od-v2-text" style={{ left: 0, top: 400, width: 402, fontSize: 15 }}>
             {copy.opening}

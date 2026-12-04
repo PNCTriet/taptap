@@ -1,5 +1,5 @@
 /**
- * Affine map between GPS and a point on map-v3.
+ * Affine map between GPS and a point on the v7 map.
  * mapX = a * lat + b * lng + c
  * mapY = d * lat + e * lng + f
  * mapX / mapY are percentages of the image (origin at the top left).

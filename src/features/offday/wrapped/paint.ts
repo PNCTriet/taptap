@@ -1,5 +1,5 @@
 import { ANIMALS, getAnimal } from "@/data/offday/animals";
-import { cellPosition, MAP_ASPECT, MAP_IMAGE, pickMotion, type Motion } from "@/lib/offday/map";
+import { cellPosition, MAP_H, MAP_IMAGE, MAP_W, pickMotion, type Motion } from "@/lib/offday/map";
 import { isBlankDrawing } from "@/lib/offday/drawing";
 import type { OffdayState } from "@/lib/offday/state";
 import { wrappedCopy, type WrappedLocale } from "@/features/offday/wrapped/copy";
@@ -25,8 +25,6 @@ export const DURATION_S: Record<WrappedKind, number> = { map: 7.5, show: 7, badg
 export const STILL_T: Record<WrappedKind, number> = { map: 99, show: 2.3, badge: 0.62 };
 export const FILE_STEM: Record<WrappedKind, string> = { map: "offday-hanh-trinh", show: "offday-bo-suu-tap", badge: "offday-huy-hieu" };
 
-const MAP_W = 864;
-const MAP_H = MAP_W / MAP_ASPECT;
 const FONT = '"Quicksand", system-ui, sans-serif';
 /** Recap map window inside rm_frame.svg (frame 20,296 363×452; inner 16,16 331×420, r34). */
 export const RM = { x: 36, y: 312, w: 331, h: 420, r: 34 };
@@ -73,9 +71,9 @@ export async function loadExportAssets(state: OffdayState): Promise<ExportAssets
   return { tour: computeTour(state), logo, stats, frame, map, images };
 }
 
-/** Walking time shown on the recap (≈ 80 m per minute, like the demo; not GPS). */
-export function walkSeconds(meters: number): number {
-  return (meters / 80) * 60;
+/** Time on the recap, as in demo 7: walking (1.1 m/s) plus the time spent drawing. Not GPS. */
+export function tourSeconds(tour: OffdayTour): number {
+  return tour.distanceMeters / 1.1 + tour.averageSeconds * tour.count;
 }
 
 export function hms(seconds: number): string {
@@ -114,48 +112,34 @@ export function posAtLen(track: ReturnType<typeof routeTrack>, d: number): Pt {
 }
 
 /**
- * Part of the map shown in the recap window: the whole route and every drawn
- * enclosure, padded, at the window's aspect, kept inside the map.
+ * Part of the map shown in the recap window (demo-v7 rmView): the whole route padded by 120 px,
+ * widened to the window's aspect and kept on the map, so the route always shows in full.
  */
 export function recapView(tour: OffdayTour): { x: number; y: number; w: number; h: number } {
   const pts: Pt[] = tour.route.map((p) => ({ x: (p.x / 100) * MAP_W, y: (p.y / 100) * MAP_H }));
-  for (const id of tour.order) {
-    const animal = getAnimal(id);
-    if (!animal) continue;
-    const c = cellPosition(animal);
-    pts.push({ x: (c.x / 100) * MAP_W, y: (c.y / 100) * MAP_H });
-  }
   const aspect = RM.w / RM.h;
   if (pts.length === 0) {
     const h = MAP_H;
     const w = h * aspect;
     return { x: (MAP_W - w) / 2, y: 0, w, h };
   }
-  const xs = pts.map((p) => p.x);
-  const ys = pts.map((p) => p.y);
-  let x0 = Math.min(...xs) - 70;
-  let x1 = Math.max(...xs) + 70;
-  let y0 = Math.min(...ys) - 90;
-  let y1 = Math.max(...ys) + 60;
-  let w = Math.max(x1 - x0, MAP_W * 0.45);
-  let h = Math.max(y1 - y0, w / aspect);
-  w = Math.max(w, h * aspect);
-  h = w / aspect;
-  const cx = (x0 + x1) / 2;
-  const cy = (y0 + y1) / 2;
-  x0 = cx - w / 2;
-  y0 = cy - h / 2;
-  // Never wider/taller than needed to show the whole map; then keep it on the map.
-  if (w > MAP_W && h > MAP_H) {
-    const k = Math.max(MAP_W / w, MAP_H / h);
-    w *= k;
-    h *= k;
+  const pad = 120;
+  let x0 = Math.min(...pts.map((p) => p.x)) - pad;
+  let y0 = Math.min(...pts.map((p) => p.y)) - pad;
+  let w = Math.max(...pts.map((p) => p.x)) + pad - x0;
+  let h = Math.max(...pts.map((p) => p.y)) + pad - y0;
+  if (w / h > aspect) {
+    const nh = w / aspect;
+    y0 -= (nh - h) / 2;
+    h = nh;
+  } else {
+    const nw = h * aspect;
+    x0 -= (nw - w) / 2;
+    w = nw;
   }
   x0 = w >= MAP_W ? (MAP_W - w) / 2 : Math.max(0, Math.min(MAP_W - w, x0));
   y0 = h >= MAP_H ? (MAP_H - h) / 2 : Math.max(0, Math.min(MAP_H - h, y0));
-  x1 = x0 + w;
-  y1 = y0 + h;
-  return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+  return { x: x0, y: y0, w, h };
 }
 
 function roundedRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
@@ -283,7 +267,7 @@ export function recapStats(tour: OffdayTour, u: number) {
   const reached = u >= 1 ? tour.count : Math.min(n, Math.floor(u * n + 0.5));
   return {
     km: kmLabel(tour.distanceMeters * u),
-    time: hms(walkSeconds(tour.distanceMeters) * u),
+    time: hms(tourSeconds(tour) * u),
     pens: `${reached}/${ANIMALS.length}`,
   };
 }

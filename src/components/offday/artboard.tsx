@@ -1,15 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type ChangeEvent } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { DRAW_SECONDS as OFFDAY_DRAW_SECONDS, type OffdayAnimal } from "@/data/offday/animals";
 import {
   BRUSH_PX,
   BOARD_H,
   BOARD_W,
-  compressPhoto,
-  compositePhotoDrawing,
   formatClock,
-  hasInk,
   roundPoint,
   strokeToPath,
   strokesHitAt,
@@ -18,9 +15,9 @@ import {
   type Stroke,
 } from "@/lib/offday/drawing";
 import type { OffdayDrawing } from "@/lib/offday/state";
-import { DOODLE_SRC } from "@/lib/offday/story";
+import { DOODLE_SRC } from "@/data/offday/doodles";
 import type { LocalizedText } from "@/types/domain";
-import { V2Bg, V2Dim, V2Icon, V2Locale, V2Logo, V2Pill, V2Stage, box } from "./v2";
+import { V2Bg, V2Dim, V2Icon, V2Logo, V2Pill, V2Stage, box } from "./v2";
 
 type Tool = "pen" | "eraser";
 
@@ -64,7 +61,6 @@ export function Artboard({ animal, count, showOnboarding, t, onOnboarded, onSubm
   // coach: index into steps, null = drawing
   const [coach, setCoach] = useState<number | null>(showOnboarding ? 0 : null);
   const [remaining, setRemaining] = useState(OFFDAY_DRAW_SECONDS);
-  const [photoUrl, setPhotoUrl] = useState<string | null>(null);
 
   const canvasRef = useRef<HTMLDivElement>(null);
   const drawingRef = useRef<{ active: boolean; stroke: Stroke | null; erased: boolean }>({ active: false, stroke: null, erased: false });
@@ -72,8 +68,6 @@ export function Artboard({ animal, count, showOnboarding, t, onOnboarded, onSubm
   strokesRef.current = strokes;
   const startedAt = useRef<number | null>(null);
   const submitted = useRef(false);
-  const fileRef = useRef<HTMLInputElement>(null);
-  const photoRef = useRef<HTMLImageElement | null>(null);
 
   const submit = useCallback(
     (auto: boolean) => {
@@ -83,15 +77,7 @@ export function Artboard({ animal, count, showOnboarding, t, onOnboarded, onSubm
       // Strokes are rasterised at the v2 board size, so the 12px brush keeps its weight.
       const width = BOARD_W;
       const height = BOARD_H;
-      const photo = photoRef.current;
-      let dataUrl = strokesToPng(strokesRef.current, width, height, Math.min(2, window.devicePixelRatio || 1));
-      if (photo && photo.naturalWidth > 0) {
-        try {
-          dataUrl = compositePhotoDrawing(photo, photo.naturalWidth, photo.naturalHeight, strokesRef.current, width, height);
-        } catch {
-          /* keep the ink-only image if the photo cannot be merged */
-        }
-      }
+      const dataUrl = strokesToPng(strokesRef.current, width, height, Math.min(2, window.devicePixelRatio || 1));
       onSubmit(animal.id, {
         dataUrl,
         // Same rule as demo-v5: at least 1s; a timeout counts as the full 60s.
@@ -190,38 +176,6 @@ export function Artboard({ animal, count, showOnboarding, t, onOnboarded, onSubm
     onOnboarded();
   };
 
-  const openCamera = () => fileRef.current?.click();
-
-  const clearPhoto = () => {
-    photoRef.current = null;
-    setPhotoUrl(null);
-  };
-
-  const onPhoto = async (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    event.target.value = "";
-    if (!file) return;
-    try {
-      const url = await compressPhoto(file);
-      const img = new Image();
-      img.onload = () => {
-        photoRef.current = img;
-        setPhotoUrl(url);
-        if (coach === null && !hasInk(strokesRef.current)) {
-          startedAt.current = Date.now();
-          setRemaining(OFFDAY_DRAW_SECONDS);
-        }
-      };
-      img.onerror = () => {
-        photoRef.current = null;
-      };
-      img.src = url;
-    } catch {
-      /* denied, cancelled, or unreadable: stay on the blank canvas */
-    }
-  };
-
-
   const progress = (remaining / OFFDAY_DRAW_SECONDS) * 100;
   const warn = coach === null && remaining <= 10;
   const step = coach !== null ? steps[coach] : null;
@@ -231,7 +185,6 @@ export function Artboard({ animal, count, showOnboarding, t, onOnboarded, onSubm
   return (
     <V2Stage label={t({ en: "Drawing board", vi: "Bảng vẽ" })}>
       <V2Logo />
-      <V2Locale />
       <div className={`od-v2-abs od-v2-timebar${step?.lift ? " lift" : ""}`} role="timer" aria-label={t({ en: "Time left", vi: "Thời gian còn lại" })}>
         <V2Bg name="timebar.svg" />
         <span className={`num${warn ? " warn" : ""}`} aria-live={warn ? "polite" : "off"}>
@@ -246,30 +199,11 @@ export function Artboard({ animal, count, showOnboarding, t, onOnboarded, onSubm
         <V2Bg name="board.svg" />
         <span className="count">{count}</span>
         <h1 className="name" style={{ margin: 0, fontWeight: 700 }}>{t(animal.name)}</h1>
-        <button
-          type="button"
-          className="photo"
-          aria-pressed={Boolean(photoUrl)}
-          aria-label={photoUrl ? t({ en: "Remove photo", vi: "Bỏ ảnh" }) : t({ en: "Start from a photo", vi: "Vẽ trên ảnh" })}
-          onClick={photoUrl ? clearPhoto : openCamera}
-        >
-          <V2Icon name="ic_photo.svg" size={24} />
-        </button>
         {hintSrc ? (
           <button type="button" className="bulb" role="switch" aria-checked={hint} aria-label={t({ en: "Hint", vi: "Gợi ý" })} onClick={() => setHint((v) => !v)}>
             <V2Icon name={hint ? "bulb_on.svg" : "bulb.svg"} size={24} />
           </button>
         ) : null}
-        <input
-          ref={fileRef}
-          className="od-photo-input"
-          type="file"
-          accept="image/*"
-          capture="environment"
-          aria-hidden
-          tabIndex={-1}
-          onChange={(event) => void onPhoto(event)}
-        />
         <div
           ref={canvasRef}
           className={`od-v2-canvas${tool === "eraser" ? " erasing" : ""}`}
@@ -279,10 +213,6 @@ export function Artboard({ animal, count, showOnboarding, t, onOnboarded, onSubm
           onPointerCancel={onPointerUp}
           data-testid="od-canvas"
         >
-          {photoUrl ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img className="od-canvas-photo" src={photoUrl} alt="" />
-          ) : null}
           {hint && hintSrc ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img className="hint" src={hintSrc} alt="" aria-hidden />

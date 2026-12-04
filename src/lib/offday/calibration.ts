@@ -1,7 +1,7 @@
 /**
  * Visitor side of the admin map (part 3). It reads the one document the admin page writes
  * (localStorage `taptap_offday_admin_map_v1`, schema in `features/offday/admin/schema.ts`)
- * and turns a GPS fix into a point on map-v3. There is no second storage key or format.
+ * and turns a GPS fix into a point on the v7 map. There is no second storage key or format.
  */
 import { latLngToMapPercent, type AffineTransform } from "@/features/offday/admin/affine";
 import { loadAdminMap as loadAdminDocument } from "@/features/offday/admin/storage";

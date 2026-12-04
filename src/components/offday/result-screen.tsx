@@ -6,7 +6,7 @@ import { CONFETTI_PIECES } from "@/data/offday/confetti";
 import { pickMotion } from "@/lib/offday/map";
 import type { OffdayDrawing } from "@/lib/offday/state";
 import type { LocalizedText } from "@/types/domain";
-import { V2Locale, V2Logo, V2Pill, V2Stage } from "./v2";
+import { V2Logo, V2Pill, V2Stage } from "./v2";
 
 interface ResultScreenProps {
   animal: OffdayAnimal;
@@ -128,7 +128,6 @@ export function ResultScreen({ animal, drawing, count, t, onContinue, notice }: 
   return (
     <V2Stage label={t(animal.name)} className={memorial ? "is-dark" : ""}>
       <V2Logo />
-      <V2Locale />
       <h1 id="od-result-name" className="od-v2-text" style={{ left: 41, top: 161, width: 320, height: 30, lineHeight: "30px", fontSize: 24 }}>
         {t(animal.name)}
       </h1>

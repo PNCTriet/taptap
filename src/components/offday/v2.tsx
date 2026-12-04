@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useContext, useEffect, useLayoutEffect, useState, type CSSProperties, type ReactNode } from "react";
-import { useExplorer } from "@/context/explorer-context";
+import type { LocalizedText } from "@/types/domain";
 
 /**
  * Figma WIREFRAME v2 frame (Thư, demo 7). Screens are laid out at their Figma
@@ -19,6 +19,10 @@ const MAX_SCALE = 1.25;
 export const V2_ASSET = (name: string) => `/offday/v2/${name}`;
 export const V2_LOGO = "/offday/v2/logo.png";
 export const V2_INK = "#1d1b20";
+
+export type T = (text: LocalizedText) => string;
+/** Off Day is Vietnamese only, like Thư's demo. Copy keeps its EN/VI pairs in the data. */
+export const vi: T = (text) => text.vi;
 
 export interface Fit {
   /** frame → screen scale */
@@ -60,6 +64,10 @@ const useIsoLayoutEffect = typeof window === "undefined" ? useEffect : useLayout
 
 export function V2Stage({ children, label, className = "" }: { children: ReactNode; label?: string; className?: string }) {
   const [fit, setFit] = useState<Fit | null>(null);
+
+  useEffect(() => {
+    document.documentElement.lang = "vi";
+  }, []);
 
   useIsoLayoutEffect(() => {
     const update = () => setFit(measure());
@@ -162,21 +170,4 @@ export function V2Dim({ coach, onClick, label }: { coach?: boolean; onClick?: ()
     return <button type="button" className={`od-v2-dim${coach ? " coach" : ""}`} aria-label={label} onClick={onClick} />;
   }
   return <div className={`od-v2-dim${coach ? " coach" : ""}`} aria-hidden />;
-}
-
-/** Small EN/VI switch, top right of the header row (kept from the earlier build; not in the wireframe). */
-export function V2Locale({ y = 62 }: { y?: number }) {
-  const { locale, setLocale } = useExplorer();
-  useEffect(() => {
-    document.documentElement.lang = locale === "vi" ? "vi" : "en";
-  }, [locale]);
-  return (
-    <div className="od-v2-locale" style={box(318, y, 70, 28)} role="group" aria-label={locale === "vi" ? "Ngôn ngữ" : "Language"}>
-      {(["en", "vi"] as const).map((code) => (
-        <button key={code} type="button" aria-pressed={locale === code} onClick={() => setLocale(code)}>
-          {code.toUpperCase()}
-        </button>
-      ))}
-    </div>
-  );
 }
