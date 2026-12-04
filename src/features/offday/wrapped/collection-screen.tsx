@@ -1,72 +1,33 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { getAnimal, type OffdayAnimal } from "@/data/offday/animals";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ANIMALS, getAnimal, type OffdayAnimal } from "@/data/offday/animals";
+import { V2IconButton, V2Pill } from "@/components/offday/v2";
 import { usePrefersReducedMotion } from "@/components/ui/use-reduced-motion";
-import { PillButton, ScreenHeading } from "@/features/offday/wrapped/chrome";
 import { wrappedCopy, type WrappedLocale } from "@/features/offday/wrapped/copy";
-import { hintPaths } from "@/features/offday/wrapped/hints";
-import type { OffdayDrawing, OffdayState } from "@/lib/offday/state";
 import { isBlankDrawing } from "@/lib/offday/drawing";
+import { pickMotion } from "@/lib/offday/map";
+import type { OffdayDrawing, OffdayState } from "@/lib/offday/state";
 
-const CARD_MS = 2000;
+/** Each drawing: enters from the left, grows in the middle, ~2 s, leaves to the right (demo 7). */
+const HOLD_MS = 2870;
+const MANUAL_HOLD_MS = 3200;
 
-function motionClass(id: string): string {
-  const motions = ["wrapped-bob", "wrapped-sway", "wrapped-bounce"];
-  let hash = 0;
-  for (let i = 0; i < id.length; i++) hash = (hash + id.charCodeAt(i) * 17) % motions.length;
-  return motions[hash] ?? "wrapped-bob";
-}
+type Slide = { key: number; index: number; dir: 1 | -1; phase: "enter" | "leave" };
 
-function GuideOutline({ animal }: { animal: OffdayAnimal }) {
-  const paths = hintPaths(animal);
-  if (!paths.length) return null;
-  return (
-    <svg viewBox="0 0 512 512" className="h-[78%] w-[78%] opacity-25" aria-hidden="true">
-      {paths.map((d, index) => (
-        <path
-          key={index}
-          d={d}
-          fill="none"
-          stroke="#111"
-          strokeWidth={8}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      ))}
-    </svg>
-  );
-}
-
-function DrawingFace({
-  animal,
-  dataUrl,
-  animate,
-}: {
-  animal: OffdayAnimal;
-  dataUrl: string;
-  animate: boolean;
-}) {
-  if (isBlankDrawing(dataUrl)) return <GuideOutline animal={animal} />;
-  return (
-    // Visitor ink is a data URL or same-origin image, not a remote asset.
-    // eslint-disable-next-line @next/next/no-img-element
-    <img
-      src={dataUrl}
-      alt=""
-      className={`h-[82%] w-[82%] object-contain ${animate ? motionClass(animal.id) : ""}`}
-    />
-  );
-}
-
+/** Recap "Bộ sưu tập các chuồng bạn đã vẽ" (WIREFRAME v2 › 21 recap con vật): carousel, swipe or ←/→. */
 export function CollectionScreen({
   state,
   locale,
+  onReplay,
   onNext,
+  onDownload,
 }: {
   state: OffdayState;
   locale: WrappedLocale;
+  onReplay: () => void;
   onNext: () => void;
+  onDownload: () => void;
 }) {
   const copy = wrappedCopy(locale);
   const reduced = usePrefersReducedMotion();
@@ -74,101 +35,121 @@ export function CollectionScreen({
     .map((id) => {
       const animal = getAnimal(id);
       const drawing = state.drawings[id];
-      if (!animal || !drawing) return null;
+      if (!animal || !drawing || isBlankDrawing(drawing.dataUrl)) return null;
       return { animal, drawing };
     })
     .filter((item): item is { animal: OffdayAnimal; drawing: OffdayDrawing } => item !== null);
+  const n = drawn.length;
   const [index, setIndex] = useState(0);
-  const [phase, setPhase] = useState<"carousel" | "grid">(
-    reduced || drawn.length === 0 ? "grid" : "carousel"
+  const [slides, setSlides] = useState<Slide[]>(n ? [{ key: 0, index: 0, dir: 1, phase: "enter" }] : []);
+  const [manual, setManual] = useState(false);
+  const keyRef = useRef(1);
+  const drag = useRef<{ x: number; id: number } | null>(null);
+
+  const go = useCallback(
+    (next: number, dir: 1 | -1, byHand: boolean) => {
+      if (n < 2) return;
+      const target = (next + n) % n;
+      setManual(byHand);
+      setIndex(target);
+      setSlides((current) => [
+        ...current.filter((s) => s.phase === "enter").map((s) => ({ ...s, phase: "leave" as const, dir })),
+        { key: keyRef.current++, index: target, dir, phase: "enter" },
+      ]);
+    },
+    [n]
   );
 
   useEffect(() => {
-    if (phase !== "carousel" || drawn.length === 0) return;
-    const timer = window.setTimeout(() => {
-      setIndex((current) => {
-        if (current + 1 >= drawn.length) {
-          setPhase("grid");
-          return current;
-        }
-        return current + 1;
-      });
-    }, CARD_MS);
-    return () => window.clearTimeout(timer);
-  }, [phase, index, drawn.length]);
+    if (n < 2 || reduced) return;
+    const id = window.setTimeout(() => go(index + 1, 1, false), manual ? MANUAL_HOLD_MS : HOLD_MS);
+    return () => window.clearTimeout(id);
+  }, [index, manual, n, reduced, go]);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "ArrowRight") go(index + 1, 1, true);
+      else if (event.key === "ArrowLeft") go(index - 1, -1, true);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [go, index]);
 
   const current = drawn[index];
 
   return (
-    <div className="relative flex min-h-0 flex-1 flex-col" data-testid="wrapped-collection">
-      <ScreenHeading title={copy.collectionTitle} subtitle={copy.collectionSub} />
+    <div data-testid="wrapped-collection" style={{ display: "contents" }}>
+      <h1 className="od-v2-text" style={{ left: 20, top: 123, width: 362, fontSize: 24, lineHeight: "30px" }}>
+        {copy.collectionTitle1}
+        <br />
+        {copy.collectionTitle2}
+      </h1>
       <div
-        className={`grid flex-1 grid-cols-3 justify-items-center gap-x-2 gap-y-3 overflow-auto ${
-          drawn.length <= 3 ? "content-center" : "content-start"
-        } ${phase === "grid" ? "" : "invisible"}`}
-        data-testid="wrapped-grid"
+        className="od-v2-abs od-v2-car"
+        aria-live="polite"
+        onPointerDown={(event) => {
+          drag.current = { x: event.clientX, id: event.pointerId };
+        }}
+        onPointerUp={(event) => {
+          const d = drag.current;
+          drag.current = null;
+          if (!d || d.id !== event.pointerId) return;
+          const dx = event.clientX - d.x;
+          if (Math.abs(dx) > 40) go(index + (dx > 0 ? 1 : -1), dx > 0 ? 1 : -1, true);
+        }}
       >
-        {drawn.map(({ animal, drawing }) => {
-          const empty = isBlankDrawing(drawing.dataUrl);
-          return (
-            <figure key={animal.id} className="flex w-full flex-col items-center">
+        {n === 0 ? (
+          <p className="od-v2-text" style={{ left: 0, top: 180, width: 402, fontSize: 16 }}>{copy.emptyDrawings}</p>
+        ) : (
+          slides.map((slide) => {
+            const item = drawn[slide.index];
+            if (!item) return null;
+            return (
               <div
-                className={`grid aspect-square w-full place-items-center overflow-hidden rounded-xl border-[1.5px] bg-white ${
-                  empty ? "border-dashed" : "border-solid border-[#111]"
-                }`}
+                key={slide.key}
+                className={`item ${reduced ? "" : slide.phase}${slide.dir < 0 ? " back" : ""}`}
+                onAnimationEnd={() => {
+                  if (slide.phase === "leave") setSlides((all) => all.filter((s) => s.key !== slide.key));
+                }}
+                aria-hidden={slide.phase === "leave"}
               >
-                <DrawingFace animal={animal} dataUrl={drawing.dataUrl} animate={false} />
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={item.drawing.dataUrl} alt={item.animal.name[locale]} className={slide.phase === "enter" ? `od-m-${pickMotion(item.animal.id)}` : undefined} />
               </div>
-              <figcaption className="mt-1 max-w-full truncate text-center text-[11px] font-semibold text-[#333]">
-                {animal.short[locale]}
-              </figcaption>
-            </figure>
-          );
-        })}
+            );
+          })
+        )}
       </div>
-
-      {phase === "carousel" && current ? (
-        <div className="absolute inset-x-0 bottom-14 top-[4.5rem] flex flex-col items-center justify-center bg-white">
-          <div
-            className={`grid aspect-square w-[min(78%,300px)] place-items-center overflow-hidden rounded-[18px] border-2 border-[#111] bg-white shadow-[4px_4px_0_#111] ${
-              isBlankDrawing(current.drawing.dataUrl) ? "border-dashed" : ""
-            }`}
-          >
-            <DrawingFace animal={current.animal} dataUrl={current.drawing.dataUrl} animate={!reduced} />
-          </div>
-          <p className="mt-4 text-center font-gouache text-[28px] font-bold leading-tight">
+      {n > 1 ? (
+        <>
+          <button type="button" className="od-v2-arrow" style={{ left: 8, top: 381 }} aria-label={copy.previous} onClick={() => go(index - 1, -1, true)}>
+            ‹
+          </button>
+          <button type="button" className="od-v2-arrow" style={{ left: 358, top: 381 }} aria-label={copy.following} onClick={() => go(index + 1, 1, true)}>
+            ›
+          </button>
+        </>
+      ) : null}
+      <div className="od-v2-abs od-v2-dots" aria-hidden>
+        {drawn.map((item, i) => (
+          <i key={item.animal.id} className={i === index ? "on" : ""} />
+        ))}
+      </div>
+      {current ? (
+        <>
+          <p className="od-v2-text" style={{ left: 40, top: 652, width: 322, height: 30, lineHeight: "30px", fontSize: 20 }}>
             {current.animal.name[locale]}
           </p>
-          <p className="mt-1 text-[13px] font-semibold text-[#666]">
-            {isBlankDrawing(current.drawing.dataUrl)
-              ? `${copy.notDrawn} · ${index + 1}/${drawn.length}`
-              : `${index + 1} / ${drawn.length}`}
+          <p className="od-v2-text" style={{ left: 90, top: 682, width: 222, lineHeight: "20px", fontSize: 14 }}>
+            {index + 1}/{ANIMALS.length}
           </p>
-          <div className="mt-4 flex max-w-[240px] flex-wrap justify-center gap-1.5" aria-hidden="true">
-            {drawn.map((item, dot) => (
-              <span
-                key={item.animal.id}
-                className={`h-2 w-2 rounded-full border-[1.5px] border-[#111] ${
-                  dot <= index ? "bg-[#111]" : "bg-white"
-                } ${dot === index ? "scale-125" : ""}`}
-              />
-            ))}
-          </div>
-          <button
-            type="button"
-            onClick={() => setPhase("grid")}
-            className="absolute bottom-0 right-0 inline-flex min-h-11 items-center rounded-full border-[1.5px] border-[#111] bg-white px-4 text-[13px] font-semibold"
-          >
-            {copy.skip}
-          </button>
-        </div>
+        </>
       ) : null}
-
-      <div className={`mt-2 ${phase === "grid" ? "" : "pointer-events-none opacity-0"}`}>
-        <PillButton accent onClick={onNext} disabled={phase !== "grid" || drawn.length === 0}>
-          {copy.claimTitle}
-        </PillButton>
-      </div>
+      <V2IconButton x={21} y={784} icon="ic_replay.svg" label={copy.replay} onClick={onReplay} />
+      <V2Pill x={117} y={778} w={168} onClick={onNext}>
+        {copy.next}
+      </V2Pill>
+      <V2IconButton x={333} y={784} icon="ic_download.svg" label={copy.download} onClick={onDownload} />
     </div>
   );
 }

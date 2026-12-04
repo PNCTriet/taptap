@@ -30,11 +30,10 @@ import {
 } from "@/lib/offday/story";
 import type { LocalizedText } from "@/types/domain";
 import { Artboard } from "./artboard";
-import { LocalePill, Wordmark } from "./chrome";
-import { Collection } from "./collection";
 import { PersonalMap, type MapBoot } from "./personal-map";
 import { ResultScreen } from "./result-screen";
 import { StoryScreen } from "./story-screen";
+import { V2_LOGO, V2Bg, V2Locale, V2Pill, V2Stage, box } from "./v2";
 
 type Screen =
   | { name: "scan" }
@@ -43,8 +42,7 @@ type Screen =
   | { name: "draw"; animalId: string; runId: number }
   | { name: "result"; animalId: string }
   | { name: "login" }
-  | { name: "map" }
-  | { name: "collection" };
+  | { name: "map" };
 
 const GUEST = { name: "Guest", email: "" };
 
@@ -216,6 +214,9 @@ export function OffDayApp() {
   let content: React.ReactNode = null;
   const drawnCount = state.order.length;
   const cagesLeft = Math.max(0, ANIMALS.length - drawnCount);
+  /** v2 counter: this drawing's place among the 12 ("1/12"). */
+  const countFor = (id: string) =>
+    `${Math.min(ANIMALS.length, Math.max(1, state.order.filter((x) => state.drawings[x]).length + (state.drawings[id] ? 0 : 1)))}/${ANIMALS.length}`;
   switch (screen.name) {
     case "scan":
       content = (
@@ -247,6 +248,7 @@ export function OffDayApp() {
         <Artboard
           key={screen.runId}
           animal={animal}
+          count={countFor(animal.id)}
           t={t}
           showOnboarding={!state.onboarded}
           onOnboarded={() => update((s) => ({ ...s, onboarded: true }))}
@@ -262,6 +264,7 @@ export function OffDayApp() {
         <ResultScreen
           animal={animal}
           drawing={drawing}
+          count={`${Math.max(1, state.order.indexOf(animal.id) + 1)}/${ANIMALS.length}`}
           t={t}
           onContinue={afterResult}
           notice={
@@ -308,7 +311,6 @@ export function OffDayApp() {
             setScreen({ name: "story", id: kind === "arrival" ? "arrived" : "directions" });
           }}
           onScan={scanNfc}
-          onCollection={() => setScreen({ name: "collection" })}
           onDraw={startDraw}
           onVisited={(id) => update((s) => ({ ...s, visited: { ...s.visited, [id]: new Date().toISOString() } }))}
           onFinish={() => {
@@ -317,9 +319,6 @@ export function OffDayApp() {
           }}
         />
       );
-      break;
-    case "collection":
-      content = <Collection state={state} t={t} onBack={() => setScreen({ name: "map" })} />;
       break;
   }
 
@@ -330,94 +329,84 @@ type T = (text: LocalizedText) => string;
 
 function Scan({ t, hasDrawings, onScan, onMap, onReset }: { t: T; hasDrawings: boolean; onScan: () => void; onMap: () => void; onReset: () => void }) {
   return (
-    <section className="od-screen">
-      <div className="od-topbar">
-        <Wordmark />
-        <LocalePill />
-      </div>
-      <div className="od-welcome-hero">
-        <h1 className="od-h1">{t({ en: "Tap the tag", vi: "Quét thẻ" })}</h1>
-        <p className="od-sub">
-          {t({
-            en: "Last night the zoo lost power and 12 animals vanished. Only your drawings can bring them back.",
-            vi: "Đêm qua sở thú mất điện, 12 con thú biến khỏi chuồng. Chỉ nét vẽ của bạn mới đưa chúng về được.",
-          })}
-        </p>
-      </div>
-      <div className="od-welcome-art" aria-hidden>
+    <V2Stage label={t({ en: "Tap the tag", vi: "Quét thẻ" })}>
+      <V2Locale />
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img className="od-v2-logo" src={V2_LOGO} alt="offday" style={box(94, 170, 213, 96)} />
+      <h1 className="od-v2-text" style={{ left: 31, top: 300, width: 340, fontSize: 24, lineHeight: "30px" }}>
+        {t({ en: "Tap the tag", vi: "Quét thẻ" })}
+      </h1>
+      <p className="od-v2-text" style={{ left: 41, top: 342, width: 320, fontSize: 15, lineHeight: "21px", whiteSpace: "normal" }}>
+        {t({
+          en: "Last night the zoo lost power and 12 animals vanished. Only your drawings can bring them back.",
+          vi: "Đêm qua sở thú mất điện, 12 con thú biến khỏi chuồng. Chỉ nét vẽ của bạn mới đưa chúng về được.",
+        })}
+      </p>
+      <div className="od-v2-abs" style={{ ...box(41, 440, 320, 150), display: "flex", alignItems: "flex-end", justifyContent: "center", gap: 8 }} aria-hidden>
         {(["huou", "voi", "tegiac"] as const).map((id) => (
           // eslint-disable-next-line @next/next/no-img-element
-          <img key={id} src={DOODLE_SRC[id]} alt="" />
+          <img key={id} src={DOODLE_SRC[id]} alt="" style={{ width: 100, height: 140, objectFit: "contain" }} />
         ))}
       </div>
-      <p className="od-caption">
+      <p className="od-v2-text" style={{ left: 31, top: 612, width: 340, fontSize: 12, lineHeight: "16px", color: "#79747e", whiteSpace: "normal" }}>
         {hasDrawings
           ? t({ en: "Demo: NFC is simulated · pick the enclosure you are at", vi: "Demo giả lập NFC · chọn chuồng bạn đang đứng" })
           : t({ en: "Demo: NFC is simulated · first scan opens the giraffe", vi: "Demo giả lập NFC · lần đầu mở chuồng hươu cao cổ" })}
       </p>
-      <div className="od-spacer" />
-      <div style={{ display: "grid", gap: 10 }}>
-        <button type="button" className="od-btn accent block" onClick={onScan} data-testid="od-scan">
-          {t({ en: "Scan NFC", vi: "Quét NFC" })}
-        </button>
-        {hasDrawings ? (
-          <button type="button" className="od-btn block" onClick={onMap}>
-            {t({ en: "My map", vi: "Bản đồ của tôi" })}
-          </button>
-        ) : null}
-        <div style={{ textAlign: "center" }}>
-          <button type="button" className="od-link" onClick={onReset}>
-            {t({ en: "Reset demo", vi: "Reset demo" })}
-          </button>
-        </div>
-      </div>
-    </section>
+      {hasDrawings ? (
+        <V2Pill x={91} y={638} h={52} onClick={onMap}>
+          {t({ en: "My map", vi: "Bản đồ của tôi" })}
+        </V2Pill>
+      ) : null}
+      <V2Pill x={91} y={hasDrawings ? 702 : 680} onClick={onScan} testId="od-scan">
+        {t({ en: "Scan NFC", vi: "Quét NFC" })}
+      </V2Pill>
+      <button type="button" className="od-v2-link" style={{ ...box(121, 782, 160, 44), color: "#79747e", textDecoration: "underline" }} onClick={onReset}>
+        {t({ en: "Reset demo", vi: "Reset demo" })}
+      </button>
+    </V2Stage>
   );
 }
 
 function PickEnclosure({ t, state, onPick, onBack }: { t: T; state: OffdayState; onPick: (id: string) => void; onBack: () => void }) {
   return (
-    <section className="od-screen scroll">
-      <div className="od-topbar">
-        <h1 className="od-h1">{t({ en: "Choose enclosure", vi: "Chọn chuồng" })}</h1>
-        <LocalePill />
-      </div>
-      <p className="od-sub">
+    <V2Stage label={t({ en: "Choose enclosure", vi: "Chọn chuồng" })}>
+      <V2Locale />
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img className="od-v2-logo" src={V2_LOGO} alt="offday" style={box(155, 57, 92, 42)} />
+      <h1 className="od-v2-text" style={{ left: 21, top: 123, width: 361, fontSize: 24, lineHeight: "30px" }}>
+        {t({ en: "Choose enclosure", vi: "Chọn chuồng" })}
+      </h1>
+      <p className="od-v2-text" style={{ left: 31, top: 157, width: 340, fontSize: 13, lineHeight: "18px", whiteSpace: "normal" }}>
         {t({ en: "NFC is simulated here: pick the enclosure whose tag you just tapped.", vi: "Giả lập NFC: chọn chuồng có thẻ bạn vừa chạm." })}
       </p>
-      <div className="od-grid2">
-        {ANIMALS.map((a) => {
-          const done = Boolean(state.drawings[a.id]);
-          return (
-            <button key={a.id} type="button" className={`od-pick${done ? " done" : ""}`} onClick={() => onPick(a.id)}>
-              <span className="od-pick-label">
-                {DOODLE_SRC[a.id] ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img className="od-pick-art" src={DOODLE_SRC[a.id]} alt="" />
-                ) : (
-                  <span aria-hidden>{a.emoji}</span>
-                )}
-                {t(a.short)}
-              </span>
-              <small>{done ? t({ en: "Drawn", vi: "Đã vẽ" }) : t({ en: "Not drawn", vi: "Chưa vẽ" })}</small>
-            </button>
-          );
-        })}
+      <div className="od-v2-abs od-v2-lib" style={box(20, 200, 363, 560)}>
+        <ul className="grid" style={{ top: 0, bottom: 0, left: 13 }}>
+          {ANIMALS.map((a) => {
+            const done = Boolean(state.drawings[a.id]);
+            return (
+              <li key={a.id}>
+                <button type="button" className={`item${done ? " drawn" : " undrawn"}`} onClick={() => onPick(a.id)}>
+                  <span className="th">
+                    {DOODLE_SRC[a.id] ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={DOODLE_SRC[a.id]} alt="" />
+                    ) : (
+                      <span aria-hidden>{a.emoji}</span>
+                    )}
+                  </span>
+                  <b>{t(a.short)}</b>
+                  <small>{done ? t({ en: "Drawn", vi: "Đã vẽ" }) : t({ en: "Not drawn", vi: "Chưa vẽ" })}</small>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
       </div>
-      <button type="button" className="od-btn block" style={{ marginTop: 16 }} onClick={onBack}>
+      <V2Pill x={91} y={782} onClick={onBack}>
         {t({ en: "Back", vi: "Quay lại" })}
-      </button>
-    </section>
-  );
-}
-
-function GoogleMark() {
-  // Monochrome mark to fit the line-art UI (the coloured logo would break the palette).
-  return (
-    <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden>
-      <circle cx="12" cy="12" r="10" fill="none" stroke="#111" strokeWidth="1.5" />
-      <path d="M12 2a10 10 0 0 0 0 20z" fill="#111" />
-    </svg>
+      </V2Pill>
+    </V2Stage>
   );
 }
 
@@ -439,55 +428,50 @@ function Login({
   onContinue: () => void;
 }) {
   return (
-    <section className="od-screen">
-      <div className="od-topbar">
-        <Wordmark />
-        <LocalePill />
-      </div>
-      <h1 className="od-h1" style={{ marginTop: 18 }}>{t({ en: "Save your drawing", vi: "Lưu bức vẽ" })}</h1>
-      <p className="od-sub">
-        {t({ en: "Sign in the first time so your drawings stay on your map.", vi: "Lần đầu cần đăng nhập để lưu lên bản đồ." })}
-      </p>
-      <div className="od-card" style={{ marginTop: 28 }}>
+    <V2Stage label={t({ en: "Save your drawing", vi: "Lưu bức vẽ" })}>
+      <V2Locale />
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img className="od-v2-logo" src={V2_LOGO} alt="offday" style={box(94, 236, 213, 96)} />
+      <div className="od-v2-card" style={box(45, 360)}>
+        <V2Bg name="login_card.svg" />
         {signedInAs !== null ? (
           <>
-            <p className="od-sub" style={{ marginTop: 0, textAlign: "center" }}>
+            <h1 className="od-v2-text" style={{ left: 10, top: 36, width: 291, fontSize: 15, lineHeight: "20px", overflow: "hidden", textOverflow: "ellipsis" }}>
               {t({ en: "Signed in", vi: "Đã đăng nhập" })}
               {signedInAs ? ` · ${signedInAs}` : ""}
-            </p>
-            <button type="button" className="od-btn accent block" style={{ marginTop: 12 }} onClick={onContinue}>
+            </h1>
+            <V2Pill x={22} y={70} w={267} h={48} onClick={onContinue}>
               {t({ en: "Continue", vi: "Tiếp tục" })}
-            </button>
+            </V2Pill>
           </>
         ) : (
           <>
-            <p className="od-sub" style={{ marginTop: 0, marginBottom: 14, textAlign: "center", fontSize: 14 }}>
+            <h1 className="od-v2-text" style={configured ? { left: 0, top: 36, width: 311, fontSize: 15, lineHeight: "20px" } : { left: 20, top: 26, width: 271, fontSize: 13, lineHeight: "17px" }}>
               {configured
-                ? t({ en: "Sign in", vi: "Đăng nhập" })
+                ? t({ en: "Sign in to open the map", vi: "Đăng nhập để vào map" })
                 : t({ en: "Google sign-in isn't set up on this preview", vi: "Bản xem trước này chưa bật đăng nhập Google" })}
-            </p>
-            <button type="button" className="od-btn od-google" onClick={onGoogle} disabled={!configured}>
-              <GoogleMark />
+            </h1>
+            <V2Pill x={22} y={70} w={267} h={48} onClick={onGoogle} disabled={!configured}>
               {t({ en: "Continue with Google", vi: "Đăng nhập với Google" })}
-            </button>
-            {error ? (
-              <p className="od-error" role="alert">
-                {t({ en: "Sign-in didn't finish. Please try again.", vi: "Đăng nhập chưa xong. Vui lòng thử lại." })}
-              </p>
-            ) : null}
+            </V2Pill>
           </>
         )}
       </div>
+      {error && signedInAs === null ? (
+        <p className="od-v2-text" role="alert" style={{ left: 45, top: 524, width: 311, fontSize: 13, lineHeight: "18px", color: "#8a1f1f", whiteSpace: "normal" }}>
+          {t({ en: "Sign-in didn't finish. Please try again.", vi: "Đăng nhập chưa xong. Vui lòng thử lại." })}
+        </p>
+      ) : null}
       {signedInAs === null ? (
-        <div style={{ textAlign: "center", marginTop: 12 }}>
-          <button type="button" className="od-link" onClick={onGuest}>
+        <>
+          <button type="button" className="od-v2-link" style={{ ...box(61, 560, 280, 44), textDecoration: "underline", textUnderlineOffset: 3 }} onClick={onGuest}>
             {t({ en: "Continue without signing in", vi: "Tiếp tục không đăng nhập" })}
           </button>
-          <p className="od-caption" style={{ marginTop: 2 }}>
+          <p className="od-v2-text" style={{ left: 41, top: 604, width: 320, fontSize: 12, lineHeight: "16px", color: "#79747e" }}>
             {t({ en: "Drawings are kept on this device only.", vi: "Tranh chỉ được lưu trên máy này." })}
           </p>
-        </div>
+        </>
       ) : null}
-    </section>
+    </V2Stage>
   );
 }

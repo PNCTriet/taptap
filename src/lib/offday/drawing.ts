@@ -71,8 +71,11 @@ export function formatClock(totalSeconds: number): string {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
 
-/** Brush: 7px black, as in demo-v5 config (BRUSH_WIDTH / BRUSH_COLOR). */
-export const BRUSH_PX = 7;
+/** Drawing area of the v2 board (Figma WIREFRAME v2, "Chọn bút"), in frame px. */
+export const BOARD_W = 361;
+export const BOARD_H = 469;
+/** Brush: 12px black at the 361px board (Thư, demo 7 round 2; was 7px). */
+export const BRUSH_PX = 12;
 export const BRUSH_COLOR = "#111111";
 
 /** 1×1 transparent PNG used for "saved without ink" drawings. */

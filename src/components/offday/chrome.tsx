@@ -18,14 +18,3 @@ export function LocalePill() {
     </div>
   );
 }
-
-export function Wordmark() {
-  return (
-    <p className="od-wordmark">
-      offday
-      <svg viewBox="0 0 120 14" aria-hidden>
-        <path d="M6 8c16-7 26 6 44 0s30-7 48 1 16 5 18-1" />
-      </svg>
-    </p>
-  );
-}

@@ -1,15 +1,17 @@
 import { expect, test } from "@playwright/test";
 
-test.describe("Off Day v5 core flow", () => {
+const PNG =
+  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+
+test.describe("Off Day (WIREFRAME v2) core flow", () => {
   test.beforeEach(async ({ page }) => {
     await page.goto("/offday");
     await page.evaluate(() => localStorage.clear());
     await page.reload();
   });
 
-  test("first scan → coach → draw → result → guest → collection", async ({ page }) => {
+  test("first scan → coach → draw → showcase → guest → map → library", async ({ page }) => {
     await expect(page.getByRole("heading", { name: "Tap the tag" })).toBeVisible();
-    await expect(page.getByText(new RegExp(["HOWL", "STUDIO"].join(""), "i"))).toHaveCount(0);
     await page.getByTestId("od-scan").click();
 
     await page.getByRole("button", { name: "What happened?" }).click();
@@ -17,12 +19,14 @@ test.describe("Off Day v5 core flow", () => {
     await page.getByRole("button", { name: "I'll help!" }).click();
     await page.getByRole("button", { name: "Start drawing" }).click();
 
-    // Tool coach; timer is paused at 1:00.
-    await expect(page.getByText("You have 60s to draw the Giraffe")).toBeVisible();
+    // v2 coach: 6 cards, timer paused at 1:00, last card says Start.
+    await expect(page.getByText(/You have 60 seconds to draw/)).toBeVisible();
     await expect(page.getByRole("timer")).toContainText("1:00");
-    for (let i = 0; i < 6; i++) await page.getByRole("button", { name: "Next", exact: true }).click();
+    for (let i = 0; i < 5; i++) await page.getByRole("button", { name: "Next", exact: true }).click();
+    await page.getByRole("button", { name: "Start", exact: true }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(page.getByRole("switch", { name: "Hint" })).toBeVisible();
+    await expect(page.getByText("1/12")).toBeVisible();
 
     const box = (await page.getByTestId("od-canvas").boundingBox())!;
     await page.mouse.move(box.x + box.width * 0.3, box.y + box.height * 0.5);
@@ -39,28 +43,21 @@ test.describe("Off Day v5 core flow", () => {
 
     await expect(page.getByRole("heading", { name: "Save your zoo to keep rescuing?" })).toBeVisible();
     await page.getByRole("button", { name: "Log in", exact: true }).click();
-    await expect(page.getByRole("heading", { name: "Save your drawing" })).toBeVisible();
     await page.getByRole("button", { name: "Continue without signing in" }).click();
 
-    // Personal map: the drawing sits on the Capybara cell, the rest are dashed outlines.
-    await expect(page.getByRole("heading", { name: "Your map" })).toBeVisible();
-    await expect(page.getByText("1 / 12")).toBeVisible();
-    await expect(page.locator('[data-cell="huou"] img')).toHaveCount(1);
-    await expect(page.locator(".pad-empty")).toHaveCount(11);
+    // Map: the drawing sits on the giraffe cell; library shows 1/12.
+    await expect(page.getByTestId("od-map")).toBeVisible();
+    await expect(page.locator('[data-cell="huou"].drawn img')).toHaveCount(1);
+    await expect(page.locator(".od-v2-cell.undrawn")).toHaveCount(11);
     const stored = await page.evaluate(() => JSON.parse(localStorage.getItem("taptap_offday_v1") ?? "{}"));
     expect(stored.order).toEqual(["huou"]);
     expect(stored.drawings.huou.dataUrl).toMatch(/^data:image\/png;base64,/);
     expect(stored.user).toEqual({ name: "Guest", email: "" });
 
-    await page.getByRole("button", { name: "Collection" }).click();
-    await expect(page.getByRole("heading", { name: "Collection" })).toBeVisible();
-    await page.getByRole("button", { name: "Skip", exact: true }).click().catch(() => undefined);
-    await expect(page.getByText("1 of 12 enclosures drawn")).toBeVisible();
-    await page.getByRole("button", { name: "Back to map" }).click();
-
-    // Second scan goes to the simulated NFC picker, without onboarding.
-    await page.getByRole("button", { name: "Scan NFC" }).click();
-    await expect(page.getByRole("heading", { name: "Choose enclosure" })).toBeVisible();
+    await page.getByRole("button", { name: /Your library/ }).click();
+    await expect(page.getByRole("heading", { name: "Your library" })).toBeVisible();
+    await page.getByRole("button", { name: "Close" }).last().click();
+    await expect(page.getByRole("heading", { name: "Your library" })).toHaveCount(0);
   });
 
   test("NFC tag link opens the artboard for a kept animal id", async ({ page }) => {
@@ -72,15 +69,13 @@ test.describe("Off Day v5 core flow", () => {
     await expect(page).toHaveURL(/\/offday$/);
     await expect(page.getByRole("heading", { name: "Voi châu Á" })).toBeVisible();
     await expect(page.getByRole("dialog")).toHaveCount(0);
-    await expect(page.getByRole("switch", { name: "Gợi ý" })).toHaveCount(0);
     await page.getByRole("button", { name: "Hoàn thành", exact: true }).click();
     await page.getByRole("button", { name: "Xem điều thú vị" }).click();
     await expect(page.getByText(/Cụ voi Chuông/)).toBeVisible();
+    await expect(page.getByText("Tin tức lớn!!!")).toBeVisible();
   });
 
-  test("Finish the walk opens Wrapped for the drawings on the map", async ({ page }) => {
-    const png =
-      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+  test("Finish the walk → confirm → Wrapped recap, collection and badge", async ({ page }) => {
     await page.evaluate((dataUrl) => {
       localStorage.setItem(
         "taptap_offday_v1",
@@ -92,11 +87,21 @@ test.describe("Off Day v5 core flow", () => {
           onboarded: true,
         })
       );
-    }, png);
+    }, PNG);
     await page.reload();
     await page.getByRole("button", { name: "My map" }).click();
-    await expect(page.getByRole("heading", { name: "Your map" })).toBeVisible();
+    await expect(page.getByTestId("od-map")).toBeVisible();
     await page.getByRole("button", { name: "Finish the walk" }).click();
+    await page.getByRole("button", { name: "Confirm" }).click();
     await expect(page).toHaveURL(/\/offday\/wrapped$/);
+    await expect(page.getByRole("heading", { name: "Your journey" })).toBeVisible();
+    await page.getByRole("button", { name: "Download" }).click();
+    await expect(page.getByText("Download as")).toBeVisible();
+    await page.getByRole("button", { name: "Close" }).click();
+    await page.getByRole("button", { name: "Continue" }).click();
+    await expect(page.getByTestId("wrapped-collection")).toBeAttached();
+    await page.getByRole("button", { name: "Continue" }).click();
+    await expect(page.getByTestId("wrapped-titles")).toBeAttached();
+    await expect(page.getByRole("textbox", { name: "Your name" })).toBeVisible();
   });
 });

@@ -1,115 +1,157 @@
 "use client";
 
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { MEMORIAL_ANIMAL, type OffdayAnimal } from "@/data/offday/animals";
+import { CONFETTI_PIECES } from "@/data/offday/confetti";
+import { pickMotion } from "@/lib/offday/map";
 import type { OffdayDrawing } from "@/lib/offday/state";
 import type { LocalizedText } from "@/types/domain";
+import { V2Locale, V2Logo, V2Pill, V2Stage } from "./v2";
 
 interface ResultScreenProps {
   animal: OffdayAnimal;
   drawing: OffdayDrawing;
+  /** "1/12" */
+  count: string;
   t: (text: LocalizedText) => string;
   onContinue: () => void;
   notice?: string | null;
 }
 
-/** Hand-drawn "ta-da": short black strokes radiating from the frame, plus signs and dots. */
-function Rays() {
-  const c = 150;
-  const rays = Array.from({ length: 16 }, (_, i) => {
-    const a = (i / 16) * Math.PI * 2 + (i % 2 ? 0.08 : -0.05);
-    const r1 = 128 + (i % 3) * 4;
-    const r2 = r1 + (i % 2 ? 22 : 34);
-    return { x1: c + Math.cos(a) * r1, y1: c + Math.sin(a) * r1, x2: c + Math.cos(a) * r2, y2: c + Math.sin(a) * r2 };
-  });
-  const plus: [number, number][] = [
-    [62, 40], [236, 42], [30, 210], [270, 206], [150, 290],
-  ];
-  const dots: [number, number][] = [
-    [24, 112], [278, 116], [96, 270], [222, 276], [150, 12],
-  ];
-  return (
-    <svg className="od-rays" viewBox="0 0 300 300" aria-hidden>
-      <g stroke="#111" strokeWidth={3} strokeLinecap="round" fill="#111">
-        {rays.map((r, i) => (
-          <line key={i} {...r} />
-        ))}
-        {plus.map(([x, y], i) => (
-          <path key={`p${i}`} d={`M${x - 7} ${y}H${x + 7}M${x} ${y - 7}V${y + 7}`} fill="none" />
-        ))}
-        {dots.map(([x, y], i) => (
-          <circle key={`d${i}`} cx={x} cy={y} r={3.2} stroke="none" />
-        ))}
-      </g>
-    </svg>
-  );
-}
+/** Centre of the v2 showcase art box (70,224 262×362). */
+const ART_CX = 201;
+const ART_CY = 405;
+const REVEAL_MS = 450;
 
-function Flowers() {
-  const flowers = useMemo(
-    () =>
-      Array.from({ length: 16 }, (_, i) => ({
-        left: (i * 61) % 100,
-        size: 14 + ((i * 7) % 12),
-        duration: 7 + ((i * 13) % 7),
-        delay: -((i * 1.7) % 9),
-      })),
-    []
-  );
+/**
+ * Thư's 18 confetti pieces: they burst out of the drawing, overshoot a little and
+ * settle on their Figma spots, then small pops keep coming every ~1.7 s.
+ */
+function Confetti() {
+  const layer = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const root = layer.current;
+    if (!root || typeof root.animate !== "function") return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const timers: number[] = [];
+    const anims: Animation[] = [];
+    const pieces = Array.from(root.querySelectorAll<HTMLImageElement>("img"));
+    pieces.forEach((el, i) => {
+      const [x, y, w, h] = CONFETTI_PIECES[i]!.b;
+      const dx = (ART_CX + ((i * 37) % 60) - 30) - (x + w / 2);
+      const dy = (ART_CY + ((i * 53) % 90) - 45) - (y + h / 2);
+      const spin = (i % 2 ? 1 : -1) * (120 + ((i * 37) % 120));
+      const delay = (i * 23) % 140;
+      anims.push(
+        el.animate(
+          [
+            { transform: `translate(${dx}px, ${dy}px) scale(.2) rotate(${spin}deg)`, opacity: 0 },
+            { transform: `translate(${dx * 0.9}px, ${dy * 0.9}px) scale(.45) rotate(${spin * 0.8}deg)`, opacity: 1, offset: 0.08 },
+            { transform: `translate(${-dx * 0.12}px, ${-dy * 0.12}px) scale(1.12) rotate(${-spin * 0.06}deg)`, opacity: 1, offset: 0.62 },
+            { transform: "translate(0, 0) scale(1) rotate(0deg)", opacity: 1 },
+          ],
+          { duration: 950, delay, fill: "backwards", easing: "cubic-bezier(.12,.8,.25,1)" }
+        )
+      );
+      anims.push(
+        el.animate(
+          [
+            { transform: "rotate(0deg)" },
+            { transform: `translate(${((i % 3) - 1) * 2}px, ${2 + (i % 3)}px) rotate(${(i % 2 ? 1 : -1) * (4 + (i % 4))}deg)` },
+          ],
+          { duration: 1500 + (i % 5) * 160, delay: delay + 960, iterations: Infinity, direction: "alternate", easing: "ease-in-out", composite: "add" }
+        )
+      );
+    });
+
+    let n = 0;
+    const pop = () => {
+      n += 1;
+      const ox = ART_CX + Math.cos(n * 2.1) * 70;
+      const oy = ART_CY + Math.sin(n * 1.3) * 110;
+      for (let j = 0; j < 9; j++) {
+        const piece = CONFETTI_PIECES[(n * 5 + j * 2) % CONFETTI_PIECES.length]!;
+        const [, , w, h] = piece.b;
+        const img = document.createElement("img");
+        img.src = piece.src;
+        img.alt = "";
+        Object.assign(img.style, { left: `${ox - w * 0.3}px`, top: `${oy - h * 0.3}px`, width: `${w * 0.6}px`, height: `${h * 0.6}px` });
+        root.appendChild(img);
+        const angle = (j / 9) * Math.PI * 2 + n * 0.7;
+        const r = 55 + ((j * 29 + n * 13) % 50);
+        const rot = (j % 2 ? 1 : -1) * (90 + ((j * 41) % 160));
+        const a = img.animate(
+          [
+            { transform: "translate(0, 0) scale(.3) rotate(0deg)", opacity: 0 },
+            { transform: `translate(${Math.cos(angle) * r * 0.55}px, ${Math.sin(angle) * r * 0.55}px) scale(1) rotate(${rot * 0.4}deg)`, opacity: 1, offset: 0.18 },
+            { transform: `translate(${Math.cos(angle) * r}px, ${Math.sin(angle) * r + 10}px) scale(.9) rotate(${rot}deg)`, opacity: 0 },
+          ],
+          { duration: 900, easing: "cubic-bezier(.05,.7,.3,1)", fill: "forwards" }
+        );
+        a.onfinish = () => img.remove();
+      }
+      timers.push(window.setTimeout(pop, 1700));
+    };
+    timers.push(window.setTimeout(pop, 1300));
+    return () => {
+      timers.forEach((id) => window.clearTimeout(id));
+      anims.forEach((a) => a.cancel());
+    };
+  }, []);
+
   return (
-    <div className="od-flowers" aria-hidden>
-      {flowers.map((f, i) => (
-        <svg
-          key={i}
-          className="od-flower"
-          width={f.size}
-          height={f.size}
-          viewBox="-12 -12 24 24"
-          style={{ left: `${f.left}%`, animationDuration: `${f.duration}s`, animationDelay: `${f.delay}s` }}
-        >
-          <g fill="#fff" stroke="#999" strokeWidth={0.8}>
-            {[0, 72, 144, 216, 288].map((deg) => (
-              <ellipse key={deg} cx={0} cy={-6} rx={4} ry={6} transform={`rotate(${deg})`} />
-            ))}
-            <circle r={2.6} fill="#777" stroke="none" />
-          </g>
-        </svg>
+    <div ref={layer} className="od-v2-abs od-v2-confetti" aria-hidden>
+      {CONFETTI_PIECES.map((piece, i) => (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img key={i} src={piece.src} alt="" style={{ left: piece.b[0], top: piece.b[1], width: piece.b[2], height: piece.b[3] }} />
       ))}
     </div>
   );
 }
 
-export function ResultScreen({ animal, drawing, t, onContinue, notice }: ResultScreenProps) {
+/** Showcase (WIREFRAME v2): name, count, the drawing 20% larger than v1, confetti, "Tin tức lớn" fact. */
+export function ResultScreen({ animal, drawing, count, t, onContinue, notice }: ResultScreenProps) {
   const memorial = animal.id === MEMORIAL_ANIMAL;
   const btnRef = useRef<HTMLButtonElement>(null);
+  const [revealed, setRevealed] = useState(false);
 
   useEffect(() => {
-    const id = window.setTimeout(() => btnRef.current?.focus({ preventScroll: true }), 900);
-    return () => window.clearTimeout(id);
+    const reveal = window.setTimeout(() => setRevealed(true), REVEAL_MS);
+    const focus = window.setTimeout(() => btnRef.current?.focus({ preventScroll: true }), 900);
+    return () => {
+      window.clearTimeout(reveal);
+      window.clearTimeout(focus);
+    };
   }, []);
 
   return (
-    <section className="od-screen od-result" aria-labelledby="od-result-name" style={{ position: "relative" }}>
-      {memorial ? <Flowers /> : null}
-      <div className="od-result-stage" style={{ position: "relative", zIndex: 1 }}>
-        {memorial ? null : <Rays />}
-        <div className="od-frame">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img className="od-frame-img" src={drawing.dataUrl} alt={t(animal.name)} />
+    <V2Stage label={t(animal.name)} className={memorial ? "is-dark" : ""}>
+      <V2Logo />
+      <V2Locale />
+      <h1 id="od-result-name" className="od-v2-text" style={{ left: 41, top: 161, width: 320, height: 30, lineHeight: "30px", fontSize: 24 }}>
+        {t(animal.name)}
+      </h1>
+      <span className="od-v2-text" style={{ left: 91, top: 191, width: 220, lineHeight: "20px", fontSize: 14 }}>{count}</span>
+      <div className="od-v2-abs od-v2-res-art">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={drawing.dataUrl} alt={t(animal.name)} className={revealed ? `od-m-${pickMotion(animal.id)}` : undefined} />
+      </div>
+      {revealed && !memorial ? <Confetti /> : null}
+      {revealed ? (
+        <div className="od-v2-abs od-v2-fact">
+          <span className="t">{t({ en: "Big news!!!", vi: "Tin tức lớn!!!" })}</span>
+          {t(animal.fact)}
         </div>
-      </div>
-      <div className="od-spacer" />
-      <div style={{ position: "relative", zIndex: 1, width: "100%", display: "flex", flexDirection: "column", alignItems: "center" }}>
-        <h1 id="od-result-name" className="od-result-name">{t(animal.name)}</h1>
-        <p className="od-fact">{t(animal.fact)}</p>
-      </div>
-      <div className="od-spacer" />
-      {notice ? (
-        <p className="od-note" role="status" style={{ position: "relative", zIndex: 1 }}>{notice}</p>
       ) : null}
-      <button ref={btnRef} type="button" className={`od-btn block ${memorial ? "on-dark" : "accent"}`} style={{ position: "relative", zIndex: 1 }} onClick={onContinue}>
+      {notice ? (
+        <p className="od-v2-text" role="status" style={{ left: 31, top: 742, width: 340, fontSize: 12, lineHeight: "16px" }}>
+          {notice}
+        </p>
+      ) : null}
+      <V2Pill x={91} y={780} onClick={onContinue} buttonRef={btnRef}>
         {t({ en: "Continue", vi: "Tiếp tục" })}
-      </button>
-    </section>
+      </V2Pill>
+    </V2Stage>
   );
 }
