@@ -76,7 +76,7 @@ export function PersonalMap(props: PersonalMapProps) {
 }
 
 function MapScreen({ state, t, onDraw, onVisited, onFinish, admin = EMPTY_ADMIN_MAP, track = null, onProfile }: PersonalMapProps) {
-  const { fix, status: geoStatus } = useGeolocation();
+  const { fix, status: geoStatus, restart: restartGeo } = useGeolocation();
   const { heading, needsGesture, denied: compassDenied, request } = useHeading();
   const [photoOpen, setPhotoOpen] = useState(false);
   const [sheet, setSheet] = useState<Sheet>("none");
@@ -310,11 +310,27 @@ function MapScreen({ state, t, onDraw, onVisited, onFinish, admin = EMPTY_ADMIN_
   const showRoute = routePts.length > 1 && (sheet === "directions" || navigating);
 
   const locationNote =
-    geoStatus === "denied" || geoStatus === "unavailable"
-      ? "Đã tắt vị trí. Chấm xanh đi theo lối."
-      : geoStatus === "live" && !admin.affine
-        ? "Đã có vị trí, nhưng bản đồ chưa hiệu chỉnh, nên chấm đi theo lối."
-        : "";
+    geoStatus === "denied"
+      ? "Trình duyệt đang chặn vị trí. Bật lại: Cài đặt > Quyền riêng tư > Dịch vụ định vị (iPhone) hoặc biểu tượng ổ khoá cạnh địa chỉ web (Android), rồi chạm lại."
+      : geoStatus === "unavailable"
+        ? "Máy chưa lấy được vị trí. Bật GPS và thử lại ở ngoài trời."
+        : geoStatus === "pending"
+          ? "Đang tìm vị trí của bạn…"
+          : !admin.affine
+            ? "Đã có vị trí, nhưng bản đồ chưa được căn toạ độ (cần ít nhất 3 chuồng có GPS ở trang admin), nên chấm xanh đi theo lối."
+            : !gpsOnMap
+              ? "Bạn đang ở ngoài khu vực bản đồ Thảo Cầm Viên."
+              : "";
+
+  // Locate button turns on follow: the camera keeps the real GPS dot in view as you walk.
+  useEffect(() => {
+    if (!follow.current || !gpsOnMap || navigating) return;
+    const v = viewRef.current;
+    const p = px(gpsOnMap);
+    commitView({ s: v.s, x: VW / 2 - p.x * v.s, y: VH * 0.45 - p.y * v.s });
+    // Only a new GPS point moves the camera.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gpsOnMap]);
 
   async function scanAt(id: string) {
     if (!webNfcSupported()) {
@@ -617,10 +633,12 @@ function MapScreen({ state, t, onDraw, onVisited, onFinish, admin = EMPTY_ADMIN_
             aria-label="Vị trí của tôi"
             onClick={() => {
               if (needsGesture) void request();
-              follow.current = false;
+              if (geoStatus !== "live") restartGeo();
+              follow.current = Boolean(gpsOnMap);
               if (you) centerOn(you, Math.max(viewRef.current.s, 1.3), VH * 0.45);
-              if (locationNote) flash(locationNote);
+              if (locationNote) flash(locationNote, 4200);
               else if (compassDenied) flash("La bàn đang tắt.");
+              else if (fix) flash(`Đang theo vị trí của bạn (±${Math.round(fix.acc)} m)`);
             }}
           >
             <V2Bg name="fab_loc.svg" />

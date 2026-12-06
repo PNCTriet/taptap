@@ -5,28 +5,53 @@ import { useCallback, useEffect, useState } from "react";
 export type GeoStatus = "pending" | "live" | "denied" | "unavailable";
 
 export function useGeolocation() {
-  const [fix, setFix] = useState<{ lat: number; lng: number } | null>(null);
+  const [fix, setFix] = useState<{ lat: number; lng: number; acc: number } | null>(null);
   const [status, setStatus] = useState<GeoStatus>("pending");
+  const [run, setRun] = useState(0);
 
   useEffect(() => {
     if (typeof navigator === "undefined" || !navigator.geolocation) {
       setStatus("unavailable");
       return;
     }
-    const id = navigator.geolocation.watchPosition(
+    const onFix = (position: GeolocationPosition) => {
+      setFix({ lat: position.coords.latitude, lng: position.coords.longitude, acc: position.coords.accuracy });
+      setStatus("live");
+    };
+    const onError = (error: GeolocationPositionError) => {
+      // A timeout while the watch keeps running is not a failure; keep waiting.
+      if (error.code === error.TIMEOUT) return;
+      setStatus(error.code === error.PERMISSION_DENIED ? "denied" : "unavailable");
+    };
+    const id = navigator.geolocation.watchPosition(onFix, onError, { enableHighAccuracy: true, maximumAge: 2000, timeout: 20000 });
+    return () => navigator.geolocation.clearWatch(id);
+  }, [run]);
+
+  /**
+   * Ask again from a tap (the locate button). iOS Safari only shows the permission prompt
+   * reliably from a user gesture, and a watch that failed earlier does not restart by itself.
+   */
+  const restart = useCallback(() => {
+    if (typeof navigator === "undefined" || !navigator.geolocation) {
+      setStatus("unavailable");
+      return;
+    }
+    setStatus((current) => (current === "live" ? current : "pending"));
+    navigator.geolocation.getCurrentPosition(
       (position) => {
-        setFix({ lat: position.coords.latitude, lng: position.coords.longitude });
+        setFix({ lat: position.coords.latitude, lng: position.coords.longitude, acc: position.coords.accuracy });
         setStatus("live");
       },
       (error) => {
-        setStatus(error.code === error.PERMISSION_DENIED ? "denied" : "unavailable");
+        if (error.code === error.PERMISSION_DENIED) setStatus("denied");
+        else if (error.code !== error.TIMEOUT) setStatus("unavailable");
       },
-      { enableHighAccuracy: true, maximumAge: 2000, timeout: 15000 }
+      { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 }
     );
-    return () => navigator.geolocation.clearWatch(id);
+    setRun((n) => n + 1);
   }, []);
 
-  return { fix, status };
+  return { fix, status, restart };
 }
 
 function headingFrom(event: DeviceOrientationEvent): number | null {
