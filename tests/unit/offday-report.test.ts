@@ -39,7 +39,12 @@ describe("testflight report", () => {
         { userId: "u1", name: "Ngọc Hải Đông", email: null, source: "visitor", startedAt: start, finishedAt: null, updatedAt: "", points: walk(start, [[60, 90], [64, 27], [47, 30], [30, 60]]) },
         { userId: "u2", name: "Yến Nhi", email: null, source: "visitor", startedAt: start + 3600_000, finishedAt: null, updatedAt: "", points: walk(start + 3600_000, [[60, 90], [80, 60], [64, 27]]) },
       ],
-      drawings: [],
+      drawings: ["giraffe", "zebra", "elephant", "hippo", "deer", "tiger", "monkey"].map((animalId, i) => ({
+        userId: "u1", name: "Ngọc Hải Đông", email: null, animalId,
+        dataUrl: `data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'><path d='M1 8 Q5 ${i} 9 8' stroke='black' fill='none'/></svg>`)}`,
+        durationSec: 20 + i * 7, autoSubmit: false,
+        createdAt: new Date(start + i * 600_000).toISOString(), updatedAt: "",
+      })),
       states: [],
     });
     if (process.env.REPORT_OUT) writeFileSync(process.env.REPORT_OUT, html);
