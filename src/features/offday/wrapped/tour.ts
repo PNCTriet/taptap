@@ -3,7 +3,7 @@ import type { LocalizedText } from "@/types/domain";
 import type { OffdayState } from "@/lib/offday/state";
 import { routeThrough } from "@/features/offday/wrapped/route";
 import type { MapPoint as OffdayGraphPoint } from "@/data/offday/path-graph";
-import { latLngToMapPercent, type AffineTransform } from "@/features/offday/admin/affine";
+import { projectLatLng, type AffineTransform } from "@/features/offday/admin/affine";
 import { trackSegments, trackStats, type OffdayTrack } from "@/lib/offday/track";
 
 /** Metres per step, from the Summit Your Drawing demo. */
@@ -74,9 +74,9 @@ export function trackOnMap(track: OffdayTrack | null, affine: AffineTransform | 
   const pts: OffdayGraphPoint[] = [];
   for (const segment of trackSegments(track)) {
     for (const p of segment) {
-      const q = latLngToMapPercent(affine, p.lat, p.lng);
+      const q = projectLatLng(affine, p.lat, p.lng);
       // Fixes far off the drawing (outside the zoo) are left out.
-      if (q.mapX < -5 || q.mapX > 105 || q.mapY < -5 || q.mapY > 105) continue;
+      if (q.mapX < -15 || q.mapX > 115 || q.mapY < -15 || q.mapY > 115) continue;
       pts.push({ x: Math.min(100, Math.max(0, q.mapX)), y: Math.min(100, Math.max(0, q.mapY)) });
     }
   }

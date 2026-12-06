@@ -118,8 +118,9 @@ function MapScreen({ state, t, onDraw, onVisited, onFinish, admin = EMPTY_ADMIN_
   const gpsOnMap = useMemo(() => {
     if (!admin.affine || !fix) return null;
     const point = latLngToPercent(admin.affine, fix.lat, fix.lng);
-    if (point.x < -8 || point.x > 108 || point.y < -8 || point.y > 108) return null;
-    return point;
+    // A fix a little off the drawing (GPS error near the edge) stays on the edge instead of vanishing.
+    if (point.x < -15 || point.x > 115 || point.y < -15 || point.y > 115) return null;
+    return { x: Math.min(100, Math.max(0, point.x)), y: Math.min(100, Math.max(0, point.y)) };
   }, [admin.affine, fix]);
 
   // Realtime: share this phone's position and show the other visitors (team) on the map.
@@ -130,7 +131,7 @@ function MapScreen({ state, t, onDraw, onVisited, onFinish, admin = EMPTY_ADMIN_
     if (!admin.affine) return [];
     return peers.flatMap((peer) => {
       const p = latLngToPercent(admin.affine!, peer.lat, peer.lng);
-      if (p.x < -2 || p.x > 102 || p.y < -2 || p.y > 102) return [];
+      if (p.x < -15 || p.x > 115 || p.y < -15 || p.y > 115) return [];
       return [{ ...peer, x: Math.min(100, Math.max(0, p.x)), y: Math.min(100, Math.max(0, p.y)) }];
     });
   }, [peers, admin.affine]);

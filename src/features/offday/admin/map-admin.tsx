@@ -3,12 +3,17 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ANIMALS, FIRST_ANIMAL, getAnimal } from "@/data/offday/animals";
 import { useTx } from "@/components/console/kit";
-import { latLngToMapPercent } from "@/features/offday/admin/affine";
+import { latLngToMapPercent, MIN_MAP_POINTS, projectLatLng, type ControlFit, type MapProjection } from "@/features/offday/admin/affine";
 import { averageGeoReadings, collectGeoReadings, type AveragedFix, type GeoErrorCode } from "@/features/offday/admin/gps";
 import { IllustratedMap, type IllustratedPin } from "@/features/offday/admin/map-stage";
 import {
+  ADMIN_MAP_STORAGE_KEY,
   applyCalibration,
   calibrationFixCount,
+  MAX_ANCHORS,
+  mergeAdminMaps,
+  samePoints,
+  projectionFor,
   offdayAdminMapSchema,
   parseAdminMapJson,
   serializeAdminMap,
@@ -33,6 +38,9 @@ function round6(value: number) {
 function coordText(value: number | null) {
   return value === null ? "" : round6(value);
 }
+
+/** What this browser had before the last sync (one copy), kept just in case. */
+const BACKUP_KEY = "taptap_offday_admin_map_backup_v1";
 
 export function OffdayMapAdmin() {
   const tx = useTx();
@@ -65,23 +73,36 @@ export function OffdayMapAdmin() {
 
   useEffect(() => {
     const loaded = loadAdminMap(window.localStorage);
+    // Keep a copy of what this browser had before syncing, in case anything goes wrong.
+    try {
+      const raw = window.localStorage.getItem(ADMIN_MAP_STORAGE_KEY);
+      if (raw && calibrationFixCount(loaded.document) > 0) window.localStorage.setItem(BACKUP_KEY, raw);
+    } catch {
+      /* storage full or blocked: nothing to back up */
+    }
     setDoc(loaded.document);
     setNotice(loaded.warning);
-    // The shared copy (published from any admin phone) wins when it is newer than this browser's.
+    // Merge this browser's copy with the shared one point by point: nothing typed on this phone
+    // (or on another admin phone) is dropped because the other copy is "newer".
     void fetchSharedMapDocument().then((shared) => {
       if (!shared) {
         setSync({ kind: "local" });
+        if (!loaded.warning && calibrationFixCount(loaded.document) > 0) {
+          pendingDoc.current = loaded.document;
+          schedulePush(0);
+        }
         return;
       }
       setSync({ kind: "saved", at: shared.updatedAt });
       setDoc((current) => {
-        if (current && !loaded.warning && current.updatedAt > shared.updatedAt) {
-          pendingDoc.current = current;
+        const mine = current && !loaded.warning ? current : null;
+        const merged = mine ? mergeAdminMaps(shared, mine) : shared;
+        saveAdminMap(window.localStorage, merged);
+        if (!samePoints(merged, shared)) {
+          pendingDoc.current = merged;
           schedulePush(0);
-          return current;
         }
-        saveAdminMap(window.localStorage, shared);
-        return shared;
+        return merged;
       });
     });
     return () => {
@@ -121,26 +142,37 @@ export function OffdayMapAdmin() {
     pendingDoc.current = null;
     setSync({ kind: "saving" });
     try {
+      // Fold in what other admin phones saved meanwhile, so this push does not erase their points.
+      const shared = await fetchSharedMapDocument();
+      const body = shared ? mergeAdminMaps(shared, next) : next;
       const res = await fetch("/api/offday/map", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(next),
+        body: JSON.stringify(body),
       });
+      if (res.ok && shared && !samePoints(body, next)) {
+        setDoc((current) => {
+          const merged = current ? mergeAdminMaps(body, current) : body;
+          saveAdminMap(window.localStorage, merged);
+          return merged;
+        });
+      }
       if (res.status === 503) {
         setSync({ kind: "local" });
         return;
       }
-      if (res.status === 403) {
+      if (res.status === 403 || res.status === 401) {
+        pendingDoc.current = pendingDoc.current ?? next;
         setSync({ kind: "error", message: tx("this account is not the admin", "tài khoản này không phải admin") });
         return;
       }
       if (!res.ok) {
-        const body = (await res.json().catch(() => ({}))) as { error?: string; detail?: string };
-        setSync({ kind: "error", message: body.detail || body.error || String(res.status) });
+        const problem = (await res.json().catch(() => ({}))) as { error?: string; detail?: string };
+        setSync({ kind: "error", message: problem.detail || problem.error || String(res.status) });
         pendingDoc.current = pendingDoc.current ?? next;
         return;
       }
-      setSync({ kind: "saved", at: next.updatedAt });
+      setSync({ kind: "saved", at: body.updatedAt });
     } catch {
       pendingDoc.current = pendingDoc.current ?? next;
       setSync({ kind: "error", message: tx("No connection. Will retry on the next edit.", "Mất mạng. Sẽ thử lại ở lần sửa tới.") });
@@ -150,6 +182,9 @@ export function OffdayMapAdmin() {
   const anchor = doc?.calibration.anchors.find((item) => item.id === anchorId) ?? null;
   const enclosure = doc?.enclosures.find((item) => item.animalId === animalId) ?? null;
   const active = mode === "calibrate" ? anchor : enclosure;
+  /** Live fit (same as visitors' phones): global fit + local bending, with each point's error. */
+  const projection = useMemo(() => (doc ? projectionFor(doc) : null), [doc]);
+  const fitById = useMemo(() => new Map((projection?.fits ?? []).map((fit) => [fit.id, fit])), [projection]);
 
   useEffect(() => {
     setLatDraft(coordText(active?.lat ?? null));
@@ -185,7 +220,9 @@ export function OffdayMapAdmin() {
       ...current,
       calibration: {
         ...current.calibration,
-        anchors: current.calibration.anchors.map((item) => (item.id === id ? { ...item, ...patch } : item)),
+        anchors: current.calibration.anchors.map((item) =>
+          item.id === id ? { ...item, ...patch, editedAt: new Date().toISOString() } : item
+        ),
       },
     }));
   }
@@ -193,7 +230,9 @@ export function OffdayMapAdmin() {
   function updateEnclosure(id: string, patch: Partial<AdminEnclosure>) {
     commitFrom((current) => ({
       ...current,
-      enclosures: current.enclosures.map((item) => (item.animalId === id ? { ...item, ...patch } : item)),
+      enclosures: current.enclosures.map((item) =>
+        item.animalId === id ? { ...item, ...patch, editedAt: new Date().toISOString() } : item
+      ),
     }));
   }
 
@@ -207,8 +246,8 @@ export function OffdayMapAdmin() {
       updateAnchor(anchor.id, { mapX: point.mapX, mapY: point.mapY });
       return;
     }
-    if (doc.calibration.anchors.length >= 12) {
-      setNotice(tx("Twelve anchors is the limit.", "Tối đa 12 mốc."));
+    if (doc.calibration.anchors.length >= MAX_ANCHORS) {
+      setNotice(tx(`${MAX_ANCHORS} anchors is the limit.`, `Tối đa ${MAX_ANCHORS} mốc.`));
       return;
     }
     const id = `anchor-${crypto.randomUUID()}`;
@@ -218,7 +257,7 @@ export function OffdayMapAdmin() {
         ...current.calibration,
         anchors: [
           ...current.calibration.anchors,
-          { id, mapX: point.mapX, mapY: point.mapY, lat: null, lng: null, accuracyMeters: null, samples: 0 },
+          { id, mapX: point.mapX, mapY: point.mapY, lat: null, lng: null, accuracyMeters: null, samples: 0, editedAt: new Date().toISOString() },
         ],
       },
     }));
@@ -316,6 +355,66 @@ export function OffdayMapAdmin() {
     );
   }
 
+  /**
+   * Field shortcut: stand somewhere recognisable, tap once. The anchor gets this spot's GPS and is
+   * dropped where the current fit thinks it is; drag it to the right place on the drawing.
+   */
+  async function addAnchorHere() {
+    if (!doc) return;
+    if (doc.calibration.anchors.length >= MAX_ANCHORS) {
+      setNotice(tx(`${MAX_ANCHORS} anchors is the limit.`, `Tối đa ${MAX_ANCHORS} mốc.`));
+      return;
+    }
+    const request = gpsRequest.current + 1;
+    gpsRequest.current = request;
+    setGpsBusy(true);
+    setNotice(tx("Hold still while GPS averages.", "Đứng yên để GPS lấy trung bình."));
+    const { readings, error } = await collectGeoReadings(samples, {
+      onProgress: (done, total) => {
+        if (gpsRequest.current === request) setGpsStep(`${done}/${total}`);
+      },
+    });
+    if (gpsRequest.current !== request) return;
+    setGpsBusy(false);
+    setGpsStep(null);
+    const fix = averageGeoReadings(readings);
+    if (!fix) {
+      setNotice(gpsErrorText(tx, error));
+      return;
+    }
+    setLastFix(fix);
+    const guess = projection ? projectLatLng(projection, fix.lat, fix.lng) : { mapX: 50, mapY: 50 };
+    const id = `anchor-${crypto.randomUUID()}`;
+    commitFrom((current) => ({
+      ...current,
+      calibration: {
+        ...current.calibration,
+        anchors: [
+          ...current.calibration.anchors,
+          {
+            id,
+            mapX: Math.min(98, Math.max(2, guess.mapX)),
+            mapY: Math.min(98, Math.max(2, guess.mapY)),
+            lat: fix.lat,
+            lng: fix.lng,
+            accuracyMeters: fix.accuracyMeters,
+            samples: fix.samples,
+            editedAt: new Date().toISOString(),
+          },
+        ],
+      },
+    }));
+    setMode("calibrate");
+    setAnchorId(id);
+    setPlacingAnchor(false);
+    setNotice(
+      tx(
+        "Anchor added with your GPS. Now drag it (or tap the map) to the exact spot you are standing on.",
+        "Đã thêm mốc với GPS chỗ bạn đứng. Giờ kéo mốc (hoặc chạm bản đồ) tới đúng chỗ bạn đang đứng trên tranh."
+      )
+    );
+  }
+
   async function onPhoto(file: File) {
     if (!enclosure) return;
     const id = enclosure.animalId;
@@ -354,8 +453,8 @@ export function OffdayMapAdmin() {
     for (const item of doc.enclosures) {
       let d: number | null = null;
       if (item.lat !== null && item.lng !== null) d = haversine(liveFix, { lat: item.lat, lng: item.lng });
-      else if (doc.calibration.transform) {
-        const p = latLngToMapPercent(doc.calibration.transform, liveFix.lat, liveFix.lng);
+      else if (projection) {
+        const p = projectLatLng(projection, liveFix.lat, liveFix.lng);
         d = Math.hypot(p.mapX - item.mapX, p.mapY - item.mapY) * 10;
       }
       if (d !== null && (!best || d < best.d)) best = { id: item.animalId, d };
@@ -402,6 +501,7 @@ export function OffdayMapAdmin() {
       calibration: {
         ...current.calibration,
         anchors: current.calibration.anchors.filter((item) => item.id !== id),
+        removed: [...(current.calibration.removed ?? []), id],
       },
     }));
     setAnchorId(null);
@@ -416,8 +516,8 @@ export function OffdayMapAdmin() {
   }
 
   function snapToGps() {
-    if (!doc?.calibration.transform || !enclosure || enclosure.lat === null || enclosure.lng === null) return;
-    const predicted = latLngToMapPercent(doc.calibration.transform, enclosure.lat, enclosure.lng);
+    if (!projection || !enclosure || enclosure.lat === null || enclosure.lng === null) return;
+    const predicted = latLngToMapPercent(projection, enclosure.lat, enclosure.lng);
     if (predicted.mapX < 0 || predicted.mapX > 100 || predicted.mapY < 0 || predicted.mapY > 100) {
       setNotice(tx("That GPS fix falls outside the drawing.", "Điểm GPS này nằm ngoài tranh."));
       return;
@@ -431,7 +531,16 @@ export function OffdayMapAdmin() {
       setNotice(tx(`Could not import. ${parsed.error}`, `Không nhập được. ${parsed.error}`));
       return;
     }
-    commitFrom(() => parsed.document);
+    // Imported points count as the latest edits, so they win when merged with the shared copy.
+    const stamp = new Date().toISOString();
+    commitFrom(() => ({
+      ...parsed.document,
+      calibration: {
+        ...parsed.document.calibration,
+        anchors: parsed.document.calibration.anchors.map((item) => ({ ...item, editedAt: stamp })),
+      },
+      enclosures: parsed.document.enclosures.map((item) => ({ ...item, editedAt: stamp })),
+    }));
     setAnchorId(parsed.document.calibration.anchors[0]?.id ?? null);
     setNfcDraft(parsed.document.enclosures.find((item) => item.animalId === animalId)?.nfcTagCode ?? "");
     setNotice(tx("Map imported.", "Đã nhập bản đồ."));
@@ -476,31 +585,56 @@ export function OffdayMapAdmin() {
     return mode === "calibrate" ? [...enclosures, ...anchors] : [...anchors, ...enclosures];
   }, [doc, mode, anchorId, animalId, tx]);
 
+  // Where each online phone has walked since this page opened (kept in memory only).
+  const peerTrails = useRef(new Map<string, { lat: number; lng: number; t: number }[]>());
   const others = useMemo(() => {
-    const transform = doc?.calibration.transform;
-    if (!transform) return [];
+    for (const peer of peers) {
+      const list = peerTrails.current.get(peer.id) ?? [];
+      const last = list[list.length - 1];
+      if (!last || last.t !== peer.t) list.push({ lat: peer.lat, lng: peer.lng, t: peer.t });
+      peerTrails.current.set(peer.id, list.slice(-240));
+    }
+    if (!projection) return [];
     return peers.flatMap((peer) => {
-      const p = latLngToMapPercent(transform, peer.lat, peer.lng);
-      if (p.mapX < -2 || p.mapX > 102 || p.mapY < -2 || p.mapY > 102) return [];
-      return [{ id: peer.id, name: peer.name, mapX: Math.min(100, Math.max(0, p.mapX)), mapY: Math.min(100, Math.max(0, p.mapY)) }];
+      const p = clampToMap(projectLatLng(projection, peer.lat, peer.lng));
+      if (!p) return [];
+      const trail = (peerTrails.current.get(peer.id) ?? []).flatMap((q) => {
+        const at = clampToMap(projectLatLng(projection, q.lat, q.lng));
+        return at ? [at] : [];
+      });
+      return [{ id: peer.id, name: peer.name, ...p, trail }];
     });
-  }, [peers, doc?.calibration.transform]);
+  }, [peers, projection]);
+
+  /** Online people and the enclosure each one is at / nearest to. */
+  const peopleNear = useMemo(() => {
+    if (!doc) return [];
+    return peers.map((peer) => {
+      let best: { id: string; m: number } | null = null;
+      for (const item of doc.enclosures) {
+        let m: number | null = null;
+        if (item.lat !== null && item.lng !== null) m = haversine(peer, { lat: item.lat, lng: item.lng });
+        else if (projection) {
+          const p = projectLatLng(projection, peer.lat, peer.lng);
+          m = Math.hypot(p.mapX - item.mapX, ((p.mapY - item.mapY) * 1085) / 1715) * (projection.metersPerPercent ?? 0);
+        }
+        if (m !== null && (!best || m < best.m)) best = { id: item.animalId, m };
+      }
+      return { peer, near: best };
+    });
+  }, [peers, doc, projection]);
 
   const predicted = useMemo(() => {
-    if (!doc?.calibration.transform || !enclosure || enclosure.lat === null || enclosure.lng === null) return null;
-    return latLngToMapPercent(doc.calibration.transform, enclosure.lat, enclosure.lng);
-  }, [doc, enclosure]);
+    if (!projection || !enclosure || enclosure.lat === null || enclosure.lng === null) return null;
+    // Global fit only (no local bending), so it shows how far this pin disagrees with the others.
+    return latLngToMapPercent(projection, enclosure.lat, enclosure.lng);
+  }, [projection, enclosure]);
 
   const you = useMemo(() => {
     const at = liveFix ?? lastFix;
-    if (!doc?.calibration.transform || !at) return null;
-    const point = latLngToMapPercent(doc.calibration.transform, at.lat, at.lng);
-    if (point.mapX < -2 || point.mapX > 102 || point.mapY < -2 || point.mapY > 102) return null;
-    return {
-      mapX: Math.min(100, Math.max(0, point.mapX)),
-      mapY: Math.min(100, Math.max(0, point.mapY)),
-    };
-  }, [doc, lastFix, liveFix]);
+    if (!projection || !at) return null;
+    return clampToMap(projectLatLng(projection, at.lat, at.lng));
+  }, [projection, lastFix, liveFix]);
 
   if (!doc || !enclosure) {
     return <p className="font-be text-[17px] text-[#111]">{tx("Opening the map…", "Đang mở bản đồ…")}</p>;
@@ -512,7 +646,7 @@ export function OffdayMapAdmin() {
   ).length;
   const status =
     mode === "calibrate"
-      ? calibrationLabel(tx, fixes, doc.calibration.transform?.rmsPercent ?? null)
+      ? calibrationLabel(tx, fixes, projection)
       : tx(`${readyEnclosures} of ${ANIMALS.length} enclosures ready`, `${readyEnclosures}/${ANIMALS.length} chuồng đã đủ`);
   const accuracyLabel = liveFix
     ? tx(`Live ±${Math.round(liveFix.acc)} m`, `Trực tiếp ±${Math.round(liveFix.acc)} m`)
@@ -524,10 +658,7 @@ export function OffdayMapAdmin() {
     : tx("Use my GPS", "Dùng GPS của tôi");
   const animal = getAnimal(enclosure.animalId);
   const anchorIndex = anchor ? doc.calibration.anchors.findIndex((item) => item.id === anchor.id) + 1 : 0;
-  const residual =
-    predicted === null
-      ? null
-      : Math.hypot(predicted.mapX - enclosure.mapX, predicted.mapY - enclosure.mapY);
+  const enclosureFit = fitById.get(enclosure.animalId) ?? null;
 
   return (
     <div data-testid="offday-map-admin" className="font-be text-[#111] md:flex md:h-[calc(100dvh-6.5rem)] md:flex-col">
@@ -564,11 +695,11 @@ export function OffdayMapAdmin() {
                   (position) => {
                     setLiveFix({ lat: position.coords.latitude, lng: position.coords.longitude, acc: position.coords.accuracy });
                     setNotice(
-                      doc?.calibration.transform
+                      projection
                         ? null
                         : tx(
-                            "GPS is on. The dot shows on the map once 3 points have GPS.",
-                            "Đã có GPS. Chấm vị trí sẽ hiện trên bản đồ khi có đủ 3 điểm GPS (mốc hoặc chuồng)."
+                            "GPS is on. The dot shows on the map once 2 spread-out points have GPS.",
+                            "Đã có GPS. Chấm vị trí sẽ hiện trên bản đồ khi có 2 điểm GPS nằm xa nhau (mốc hoặc chuồng)."
                           )
                     );
                   },
@@ -613,12 +744,46 @@ export function OffdayMapAdmin() {
         </div>
       </header>
 
+      {peopleNear.length ? (
+        <section data-testid="offday-people" className="mb-3 rounded-[18px] border-[1.5px] border-[#111] bg-white px-3 py-2">
+          <h2 className="text-[13px] font-bold uppercase tracking-wide text-[#555]">{tx("Live now", "Đang đi trong sở thú")}</h2>
+          <ul className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-[15px]">
+            {peopleNear.map(({ peer, near }) => {
+              const listed = near ? getAnimal(near.id) : null;
+              const secs = Math.max(0, Math.round((Date.now() - peer.t) / 1000));
+              return (
+                <li key={peer.id}>
+                  <span className="font-semibold">{peer.name || "?"}</span>
+                  {listed && near
+                    ? near.m <= 25
+                      ? tx(` · at ${listed.emoji} ${listed.name.en}`, ` · đang ở ${listed.emoji} ${listed.name.vi}`)
+                      : tx(` · ${Math.round(near.m)} m from ${listed.emoji} ${listed.name.en}`, ` · cách ${listed.emoji} ${listed.name.vi} ${Math.round(near.m)} m`)
+                    : ""}
+                  <span className="text-[13px] text-[#555]"> · {secs}s</span>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      ) : null}
+
       {sync.kind === "local" || sync.kind === "error" ? (
         <p role="alert" data-testid="offday-not-shared" className="mb-3 rounded-2xl border-[1.5px] border-[#8a1c1c] bg-[#fff0f0] px-3 py-2 text-[15px] font-semibold text-[#8a1c1c]">
           {tx(
             "Visitors do not see this map yet: it is only on this device. Saving needs a platform admin account and SUPABASE_SERVICE_ROLE_KEY on the deployment.",
             "Khách CHƯA thấy bản này: nó chỉ đang lưu trên máy này. Lưu chung cần đăng nhập đúng tài khoản admin và có SUPABASE_SERVICE_ROLE_KEY trên Vercel."
           )}
+          <button
+            type="button"
+            data-testid="offday-push-local"
+            onClick={() => {
+              pendingDoc.current = doc;
+              void pushNow();
+            }}
+            className={`${quietButton} ml-2 mt-2`}
+          >
+            {tx("Save this copy for everyone", "Lưu bản trên máy này cho mọi người")}
+          </button>
         </p>
       ) : null}
 
@@ -740,13 +905,30 @@ export function OffdayMapAdmin() {
             <section className="space-y-3" data-testid="offday-anchor-list">
               <p className="text-[15px] leading-snug">
                 {tx(
-                  "Tap places you can stand on, spread across the zoo, then capture GPS at each one. Enclosures with GPS count too, so three spread-out enclosures are enough.",
-                  "Chạm các chỗ đứng được, rải khắp sở thú, rồi lấy GPS tại từng chỗ. Chuồng đã có GPS cũng được tính, nên chỉ cần ba chuồng nằm xa nhau."
+                  "Points you can stand on, spread across the zoo, each with its GPS. Enclosures with GPS count too: two far-apart points start the map, more points make it closer.",
+                  "Các chỗ đứng được, rải khắp sở thú, mỗi chỗ có GPS. Chuồng đã có GPS cũng được tính: 2 điểm xa nhau là bản đồ chạy được, càng nhiều điểm càng khớp."
                 )}
               </p>
-              <button type="button" onClick={() => { setAnchorId(null); setPlacingAnchor(true); }} className={primaryButton}>
-                {tx("Add anchor", "Thêm mốc")}
-              </button>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  data-testid="offday-anchor-here"
+                  disabled={gpsBusy}
+                  onClick={() => void addAnchorHere()}
+                  className={primaryButton}
+                >
+                  {gpsBusy ? tx(`Reading ${gpsStep ?? "…"}`, `Đang đo ${gpsStep ?? "…"}`) : tx("Add anchor where I stand", "Thêm mốc tại chỗ tôi đứng")}
+                </button>
+                <button type="button" onClick={() => { setAnchorId(null); setPlacingAnchor(true); }} className={quietButton}>
+                  {tx("Add anchor by tapping", "Thêm mốc bằng cách chạm")}
+                </button>
+              </div>
+              <p className="text-[13px] text-[#555]">
+                {tx(
+                  `${doc.calibration.anchors.length}/${MAX_ANCHORS} anchors. More anchors where the track drifts = a closer map there. A red point disagrees with the others and is left out: re-take its GPS or move it.`,
+                  `${doc.calibration.anchors.length}/${MAX_ANCHORS} mốc. Chỗ nào track bị lệch thì thêm mốc ở đó, bản đồ sẽ khớp hơn quanh chỗ đó. Điểm màu đỏ là lệch hẳn so với các điểm khác nên bị bỏ qua: đo lại GPS hoặc kéo lại vị trí.`
+                )}
+              </p>
               <ul className="space-y-2">
                 {doc.calibration.anchors.map((item, index) => {
                   const selected = item.id === anchorId;
@@ -760,8 +942,10 @@ export function OffdayMapAdmin() {
                         className={`flex min-h-11 w-full items-center justify-between gap-2 rounded-2xl border-[1.5px] border-[#111] px-3 text-left text-[15px] font-semibold ${selected ? "bg-[#fff3a6]" : "bg-white"}`}
                       >
                         <span>{tx(`Anchor ${index + 1}`, `Mốc ${index + 1}`)}</span>
-                        <span className="text-[13px] font-medium text-[#555]">
-                          {done && item.accuracyMeters !== null
+                        <span className={`text-[13px] font-medium ${fitById.get(item.id)?.ignored ? "text-[#8a1c1c]" : "text-[#555]"}`}>
+                          {fitById.get(item.id)
+                            ? fitText(tx, fitById.get(item.id)!)
+                            : done && item.accuracyMeters !== null
                             ? `±${Math.round(item.accuracyMeters)} m`
                             : done
                               ? tx("GPS typed", "Đã nhập GPS")
@@ -963,7 +1147,9 @@ export function OffdayMapAdmin() {
                       `Cell ${enclosure.mapX.toFixed(1)}%, ${enclosure.mapY.toFixed(1)}%`,
                       `Ô ${enclosure.mapX.toFixed(1)}%, ${enclosure.mapY.toFixed(1)}%`
                     )}
-                    {residual !== null ? ` · ${tx(`GPS is ${residual.toFixed(1)}% from the pin`, `GPS cách ghim ${residual.toFixed(1)}%`)}` : ""}
+                    {enclosureFit
+                      ? ` · ${fitText(tx, enclosureFit)}`
+                      : ""}
                   </p>
                   <div className="flex flex-wrap gap-2">
                     <button type="button" onClick={restoreCell} className={quietButton}>
@@ -1028,19 +1214,38 @@ function CoordinateFields({
 function calibrationLabel(
   tx: (en: string, vi: string) => string,
   fixes: number,
-  rms: number | null
+  projection: MapProjection | null
 ) {
-  if (fixes < 3) {
-    const left = 3 - fixes;
+  if (fixes < MIN_MAP_POINTS) {
+    const left = MIN_MAP_POINTS - fixes;
     return tx(
       left === 1 ? "1 more GPS point (anchor or enclosure) to fit the map" : `${left} more GPS points (anchors or enclosures) to fit the map`,
       left === 1 ? "Cần thêm 1 điểm GPS (mốc hoặc chuồng) để khớp bản đồ" : `Cần thêm ${left} điểm GPS (mốc hoặc chuồng) để khớp bản đồ`
     );
   }
-  if (rms === null) {
-    return tx("These anchors sit almost on one line. Spread them apart.", "Các mốc gần như thẳng hàng. Hãy rải ra.");
+  if (!projection) {
+    return tx(
+      "The GPS points are too close together (or on one line). Spread them across the zoo.",
+      "Các điểm GPS quá gần nhau (hoặc thẳng hàng). Hãy rải ra khắp sở thú."
+    );
   }
-  return tx(`Ready · residual ${rms.toFixed(1)}%`, `Sẵn sàng · lệch ${rms.toFixed(1)}%`);
+  const meters = Math.round(projection.rmsPercent * (projection.metersPerPercent ?? 0));
+  const ignored = projection.fits?.filter((fit) => fit.ignored).length ?? 0;
+  return tx(
+    `Ready · ~${meters} m off on average${ignored ? ` · ${ignored} point(s) left out` : ""}`,
+    `Sẵn sàng · lệch trung bình ~${meters} m${ignored ? ` · bỏ qua ${ignored} điểm lệch` : ""}`
+  );
+}
+
+function fitText(tx: (en: string, vi: string) => string, fit: ControlFit) {
+  const m = Math.round(fit.errorMeters);
+  return fit.ignored ? tx(`left out · ${m} m off`, `bị bỏ qua · lệch ${m} m`) : tx(`${m} m off`, `lệch ${m} m`);
+}
+
+/** Inside the drawing: clamp to the edge; far outside (left the zoo or a bad fix): hide. */
+function clampToMap(point: { mapX: number; mapY: number }) {
+  if (point.mapX < -15 || point.mapX > 115 || point.mapY < -15 || point.mapY > 115) return null;
+  return { mapX: Math.min(100, Math.max(0, point.mapX)), mapY: Math.min(100, Math.max(0, point.mapY)) };
 }
 
 function gpsErrorText(tx: (en: string, vi: string) => string, error: GeoErrorCode | null) {

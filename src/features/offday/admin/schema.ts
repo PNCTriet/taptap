@@ -9,7 +9,7 @@
 import { z } from "zod";
 import { ANIMALS } from "@/data/offday/animals";
 import { MAP_IMAGE } from "@/lib/offday/map";
-import { fitAffine, type AffineTransform } from "@/features/offday/admin/affine";
+import { fitMapProjection, type AffineTransform, type MapControl, type MapProjection } from "@/features/offday/admin/affine";
 
 export const OFFDAY_ADMIN_MAP_SCHEMA = "taptap.offday.admin-map" as const;
 export const OFFDAY_ADMIN_MAP_VERSION = 1 as const;
@@ -17,6 +17,8 @@ export const OFFDAY_MAP_IMAGE = "map-v7.png" as const;
 /** Same asset as the visitor map (`src/lib/offday/map.ts`). */
 export const OFFDAY_MAP_IMAGE_SRC = MAP_IMAGE;
 export const ADMIN_MAP_STORAGE_KEY = "taptap_offday_admin_map_v1";
+/** Calibration points the admin can place (more points = a closer fit in the field). */
+export const MAX_ANCHORS = 40;
 
 const animalIds = new Set(ANIMALS.map((animal) => animal.id));
 
@@ -50,6 +52,8 @@ export const calibrationAnchorSchema = z.object({
   lng: longitude.nullable(),
   accuracyMeters: z.number().finite().nonnegative().nullable(),
   samples: z.number().int().nonnegative().max(20),
+  /** When this point was last changed (ISO). Lets two admin phones merge instead of overwrite. */
+  editedAt: z.string().max(40).optional(),
 });
 
 /** Photo of where the NFC tag is hung or stuck at the enclosure (Supabase Storage public URL). */
@@ -72,6 +76,8 @@ export const adminEnclosureSchema = z.object({
   nfcPhotoUrl: photoUrl.default(""),
   /** Field note for the NFC spot (height, shade, landmark…). */
   nfcNote: z.string().max(280).default(""),
+  /** When this enclosure was last changed (ISO), for merging edits from several admin phones. */
+  editedAt: z.string().max(40).optional(),
 });
 
 export const offdayAdminMapSchema = z
@@ -85,7 +91,9 @@ export const offdayAdminMapSchema = z
     }),
     mapImage: z.literal(OFFDAY_MAP_IMAGE),
     calibration: z.object({
-      anchors: z.array(calibrationAnchorSchema).max(12),
+      anchors: z.array(calibrationAnchorSchema).max(MAX_ANCHORS),
+      /** Ids of anchors an admin deleted, so a merge with an older copy does not bring them back. */
+      removed: z.array(z.string().max(80)).max(1000).optional(),
       transform: affineTransformSchema.nullable(),
     }),
     enclosures: z.array(adminEnclosureSchema),
@@ -193,20 +201,39 @@ export function applyCalibration(doc: OffdayAdminMapDocument): OffdayAdminMapDoc
   });
   // Anchors and enclosures that have a GPS fix both pin the drawing to the ground, so noting
   // each enclosure's coordinates in the field also calibrates the map.
-  const samples = [
-    ...doc.calibration.anchors,
-    ...enclosures,
-  ].flatMap((point) =>
-    point.lat === null || point.lng === null ? [] : [{ lat: point.lat, lng: point.lng, mapX: point.mapX, mapY: point.mapY }]
-  );
+  const projection = fitMapProjection(mapControls({ ...doc, enclosures }));
   return {
     ...doc,
     enclosures,
     calibration: {
-      anchors: doc.calibration.anchors,
-      transform: fitAffine(samples),
+      ...doc.calibration,
+      transform: projection ? plainTransform(projection) : null,
     },
   };
+}
+
+function plainTransform(t: AffineTransform): AffineTransform {
+  return { a: t.a, b: t.b, c: t.c, d: t.d, e: t.e, f: t.f, rmsPercent: t.rmsPercent };
+}
+
+/** Anchors and enclosures with a GPS fix: what the live map is fitted from. */
+export function mapControls(doc: Pick<OffdayAdminMapDocument, "calibration" | "enclosures">): MapControl[] {
+  return [
+    ...doc.calibration.anchors.map((point) => ({ ...point, id: point.id })),
+    ...doc.enclosures.map((point) => ({ ...point, id: point.animalId })),
+  ].flatMap((point) =>
+    point.lat === null || point.lng === null
+      ? []
+      : [{ id: point.id, lat: point.lat, lng: point.lng, mapX: point.mapX, mapY: point.mapY }]
+  );
+}
+
+/**
+ * The live projection (fit + local bending + per-point errors), rebuilt from the points so every
+ * phone gets the same result as the admin page, whatever transform an older version stored.
+ */
+export function projectionFor(doc: Pick<OffdayAdminMapDocument, "calibration" | "enclosures">): MapProjection | null {
+  return fitMapProjection(mapControls(doc));
 }
 
 /** GPS points the map is fitted from: anchors and enclosures with a fix. */
@@ -242,4 +269,56 @@ export function serializeAdminMap(doc: OffdayAdminMapDocument): string {
 
 export function transformOf(doc: OffdayAdminMapDocument): AffineTransform | null {
   return doc.calibration.transform;
+}
+
+function hasGps(point: { lat: number | null; lng: number | null }) {
+  return point.lat !== null && point.lng !== null;
+}
+
+/** Which copy of one point to keep: the later edit; with no edit times, the one that has GPS. */
+function newer<T extends { editedAt?: string; lat: number | null; lng: number | null }>(theirs: T, mine: T): T {
+  const a = theirs.editedAt ?? "";
+  const b = mine.editedAt ?? "";
+  if (a !== b) return a > b ? theirs : mine;
+  if (hasGps(theirs) !== hasGps(mine)) return hasGps(theirs) ? theirs : mine;
+  return mine;
+}
+
+/**
+ * Merges two copies of the admin map point by point (two admin phones in the field, or this
+ * browser's copy vs the shared one), so nobody's GPS points are lost to a whole-document overwrite.
+ */
+export function mergeAdminMaps(theirs: OffdayAdminMapDocument, mine: OffdayAdminMapDocument): OffdayAdminMapDocument {
+  const removed = [...new Set([...(theirs.calibration.removed ?? []), ...(mine.calibration.removed ?? [])])];
+  const gone = new Set(removed);
+  const anchors = new Map<string, CalibrationAnchor>();
+  for (const item of theirs.calibration.anchors) if (!gone.has(item.id)) anchors.set(item.id, item);
+  for (const item of mine.calibration.anchors) {
+    if (gone.has(item.id)) continue;
+    const other = anchors.get(item.id);
+    anchors.set(item.id, other ? newer(other, item) : item);
+  }
+  const mineEnclosures = new Map(mine.enclosures.map((item) => [item.animalId, item]));
+  const enclosures = theirs.enclosures.map((item) => {
+    const other = mineEnclosures.get(item.animalId);
+    return other ? newer(item, other) : item;
+  });
+  for (const item of mine.enclosures) if (!enclosures.some((e) => e.animalId === item.animalId)) enclosures.push(item);
+  return applyCalibration({
+    ...theirs,
+    calibration: {
+      anchors: [...anchors.values()].slice(0, MAX_ANCHORS),
+      removed: removed.slice(-1000),
+      transform: null,
+    },
+    enclosures,
+    updatedAt: theirs.updatedAt > mine.updatedAt ? theirs.updatedAt : mine.updatedAt,
+  });
+}
+
+/** True when two copies hold the same points (ignores the document time stamp). */
+export function samePoints(a: OffdayAdminMapDocument, b: OffdayAdminMapDocument): boolean {
+  const strip = (doc: OffdayAdminMapDocument) =>
+    JSON.stringify({ anchors: doc.calibration.anchors, removed: doc.calibration.removed ?? [], enclosures: doc.enclosures });
+  return strip(a) === strip(b);
 }
