@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { addFix, emptyTrack, loadTrack, saveTrack, type OffdayTrack } from "@/lib/offday/track";
+import { uploadTrack } from "@/lib/offday/tracklog";
 
 type WakeLockSentinelLike = { release: () => Promise<void> };
 
@@ -77,6 +78,34 @@ export function useTrackRecorder(active: boolean) {
     };
   }, [active]);
 
+  // Tracklog on the server (signed-in visitors): every 30 s while it grows, when the page is hidden
+  // and when the walk is finished, so the organisers keep every walk even if the phone is wiped.
+  const uploaded = useRef<string>("");
+  const upload = useCallback((keepalive = false) => {
+    const current = trackRef.current;
+    if (!current || current.points.length < 2) return;
+    const key = `${current.startedAt}:${current.points.length}:${current.finishedAt ?? ""}`;
+    if (key === uploaded.current) return;
+    uploaded.current = key;
+    void uploadTrack(
+      { startedAt: current.startedAt, finishedAt: current.finishedAt, points: current.points, source: "visitor" },
+      keepalive
+    ).then((ok) => {
+      if (!ok && uploaded.current === key) uploaded.current = "";
+    });
+  }, []);
+  useEffect(() => {
+    const timer = window.setInterval(() => upload(), 30_000);
+    const onHide = () => {
+      if (document.visibilityState === "hidden") upload(true);
+    };
+    document.addEventListener("visibilitychange", onHide);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onHide);
+    };
+  }, [upload]);
+
   const finish = useCallback(() => {
     const current = trackRef.current;
     if (!current || current.finishedAt) return;
@@ -84,7 +113,8 @@ export function useTrackRecorder(active: boolean) {
     trackRef.current = done;
     setTrack(done);
     saveTrack(done);
-  }, []);
+    upload(true);
+  }, [upload]);
 
   const reset = useCallback(() => {
     trackRef.current = null;

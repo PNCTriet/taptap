@@ -35,6 +35,7 @@ export function IllustratedMap({
   ghost,
   you,
   others = [],
+  tracks = [],
   onTap,
   onPinMove,
   onPinSelect,
@@ -52,6 +53,8 @@ export function IllustratedMap({
   you: Point | null;
   /** Other phones on the live channel. */
   others?: Array<Point & { id: string; name: string; trail?: Point[] }>;
+  /** Saved tracklogs drawn under everything (admin "Tracklog" view). */
+  tracks?: Array<{ id: string; color: string; points: Point[] }>;
   onTap: (point: Point) => void;
   onPinMove: (id: string, point: Point) => void;
   onPinSelect: (id: string) => void;
@@ -269,6 +272,29 @@ export function IllustratedMap({
             className="pointer-events-none absolute z-30 h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-[1.5px] border-[#111] bg-[#fff3a6]"
             style={{ left: `${you.mapX}%`, top: `${you.mapY}%` }}
           />
+        ) : null}
+        {tracks.length ? (
+          <svg
+            aria-hidden="true"
+            data-testid="offday-tracklogs"
+            className="pointer-events-none absolute inset-0 z-10 h-full w-full"
+            viewBox="0 0 100 100"
+            preserveAspectRatio="none"
+          >
+            {tracks.map((track) => (
+              <polyline
+                key={track.id}
+                points={track.points.map((p) => `${p.mapX.toFixed(2)},${p.mapY.toFixed(2)}`).join(" ")}
+                fill="none"
+                stroke={track.color}
+                strokeOpacity={0.6}
+                strokeWidth={2.5}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                vectorEffect="non-scaling-stroke"
+              />
+            ))}
+          </svg>
         ) : null}
         {others.some((other) => (other.trail?.length ?? 0) > 1) ? (
           <svg

@@ -23,7 +23,8 @@ import {
 } from "@/features/offday/admin/schema";
 import { loadAdminMap, saveAdminMap } from "@/features/offday/admin/storage";
 import { fetchSharedMapDocument } from "@/lib/offday/calibration";
-import { haversine } from "@/lib/offday/track";
+import { haversine, type TrackPoint } from "@/lib/offday/track";
+import { toCsv, toGpx, uploadTrack, type OffdayTrackLog } from "@/lib/offday/tracklog";
 import { useLivePeers } from "@/components/offday/use-live";
 
 type Mode = "calibrate" | "enclosures";
@@ -37,6 +38,32 @@ function round6(value: number) {
 
 function coordText(value: number | null) {
   return value === null ? "" : round6(value);
+}
+
+/** The admin's own raw field log (every fix while "Field mode" is on), also saved to the server. */
+const ADMIN_LOG_KEY = "taptap_offday_admin_log_v1";
+type AdminLog = { startedAt: number; points: TrackPoint[] };
+const LOG_COLORS = ["#1c7ed6", "#2b8a3e", "#c2255c", "#7048e8", "#e67700", "#0b7285", "#5c940d", "#862e9c"];
+
+function loadAdminLog(): AdminLog {
+  try {
+    const raw = window.localStorage.getItem(ADMIN_LOG_KEY);
+    const log = raw ? (JSON.parse(raw) as AdminLog) : null;
+    // One log per field day: start a new one after 12 hours.
+    if (log && Array.isArray(log.points) && Date.now() - log.startedAt < 12 * 3600_000) return log;
+  } catch {
+    /* unreadable: start over */
+  }
+  return { startedAt: Date.now(), points: [] };
+}
+
+function download(name: string, text: string, type: string) {
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  link.click();
+  URL.revokeObjectURL(url);
 }
 
 /** What this browser had before the last sync (one copy), kept just in case. */
@@ -65,6 +92,11 @@ export function OffdayMapAdmin() {
   const [followGps, setFollowGps] = useState(false);
   const [liveFix, setLiveFix] = useState<{ lat: number; lng: number; acc: number } | null>(null);
   const [showTable, setShowTable] = useState(false);
+  const [logs, setLogs] = useState<OffdayTrackLog[] | null>(null);
+  const [logsBusy, setLogsBusy] = useState(false);
+  const [hiddenLogs, setHiddenLogs] = useState<Set<string>>(new Set());
+  const [myLog, setMyLog] = useState<AdminLog | null>(null);
+  const myLogRef = useRef<AdminLog | null>(null);
   const gpsRequest = useRef(0);
   const fileRef = useRef<HTMLInputElement | null>(null);
   const photoRef = useRef<HTMLInputElement | null>(null);
@@ -115,8 +147,38 @@ export function OffdayMapAdmin() {
   // Field mode: keep a live GPS dot on the map while walking between enclosures.
   useEffect(() => {
     if (!followGps || !navigator.geolocation) return;
+    if (!myLogRef.current) myLogRef.current = loadAdminLog();
+    let uploadedCount = -1;
+    const flush = (keepalive = false) => {
+      const log = myLogRef.current;
+      if (!log || log.points.length < 2 || log.points.length === uploadedCount) return;
+      uploadedCount = log.points.length;
+      void uploadTrack({ startedAt: log.startedAt, finishedAt: null, points: log.points, source: "admin" }, keepalive).then((ok) => {
+        if (!ok) uploadedCount = -1;
+      });
+    };
+    const timer = window.setInterval(() => flush(), 30_000);
     const id = navigator.geolocation.watchPosition(
-      (position) => setLiveFix({ lat: position.coords.latitude, lng: position.coords.longitude, acc: position.coords.accuracy }),
+      (position) => {
+        const fix = { lat: position.coords.latitude, lng: position.coords.longitude, acc: position.coords.accuracy };
+        setLiveFix(fix);
+        // Raw log: every fix that is not wildly off (no smoothing), so nothing walked is lost.
+        const log = myLogRef.current;
+        if (log && fix.acc <= 100) {
+          const t = position.timestamp || Date.now();
+          const last = log.points[log.points.length - 1];
+          if (!last || t - last.t >= 1000) {
+            const next = { ...log, points: [...log.points, { ...fix, t }].slice(-20_000) };
+            myLogRef.current = next;
+            setMyLog(next);
+            try {
+              window.localStorage.setItem(ADMIN_LOG_KEY, JSON.stringify(next));
+            } catch {
+              /* storage full: the server copy still has it */
+            }
+          }
+        }
+      },
       (error) => {
         if (error.code === 3) return; // still waiting for a fix; the watch keeps running
         setNotice(gpsErrorText(tx, error.code === 1 ? "denied" : "unavailable"));
@@ -124,8 +186,52 @@ export function OffdayMapAdmin() {
       },
       { enableHighAccuracy: true, maximumAge: 2000, timeout: 20000 }
     );
-    return () => navigator.geolocation.clearWatch(id);
+    return () => {
+      navigator.geolocation.clearWatch(id);
+      window.clearInterval(timer);
+      flush(true);
+    };
   }, [followGps, tx]);
+
+  useEffect(() => {
+    const log = loadAdminLog();
+    myLogRef.current = log;
+    setMyLog(log);
+  }, []);
+
+  async function loadLogs() {
+    setLogsBusy(true);
+    try {
+      const res = await fetch("/api/offday/track", { cache: "no-store" });
+      const body = (await res.json().catch(() => ({}))) as { logs?: OffdayTrackLog[]; error?: string };
+      if (!res.ok) {
+        setNotice(
+          res.status === 403
+            ? tx("Only the admin account can see tracklogs.", "Chỉ tài khoản admin mới xem được tracklog.")
+            : tx(`Could not load tracklogs (${body.error ?? res.status}).`, `Không tải được tracklog (${body.error ?? res.status}).`)
+        );
+        return;
+      }
+      setLogs(body.logs ?? []);
+    } finally {
+      setLogsBusy(false);
+    }
+  }
+
+  function waypoints() {
+    if (!doc) return [];
+    return [
+      ...doc.calibration.anchors.flatMap((item, index) =>
+        item.lat !== null && item.lng !== null ? [{ name: `Mốc ${index + 1}`, lat: item.lat, lng: item.lng }] : []
+      ),
+      ...doc.enclosures.flatMap((item) => {
+        const listed = getAnimal(item.animalId);
+        return item.lat !== null && item.lng !== null
+          ? [{ name: listed ? `Chuồng ${listed.name.vi}` : item.animalId, lat: item.lat, lng: item.lng }]
+          : [];
+      }),
+    ];
+  }
 
   // Everyone on the visitor map right now (team testing): watch only, the admin page does not share.
   const { peers, connected: liveConnected } = useLivePeers(null);
@@ -606,6 +712,24 @@ export function OffdayMapAdmin() {
     });
   }, [peers, projection]);
 
+  const trackLines = useMemo(() => {
+    if (!projection) return [];
+    const lines: { id: string; color: string; points: { mapX: number; mapY: number }[] }[] = [];
+    const add = (id: string, color: string, points: readonly TrackPoint[]) => {
+      const mapped = points.flatMap((p) => {
+        const at = clampToMap(projectLatLng(projection, p.lat, p.lng));
+        return at ? [at] : [];
+      });
+      if (mapped.length > 1) lines.push({ id, color, points: mapped });
+    };
+    (logs ?? []).forEach((log, index) => {
+      const id = `${log.source}-${log.userId}-${log.startedAt}`;
+      if (!hiddenLogs.has(id)) add(id, LOG_COLORS[index % LOG_COLORS.length]!, log.points);
+    });
+    if (myLog && followGps) add("me", "#111", myLog.points);
+    return lines;
+  }, [projection, logs, hiddenLogs, myLog, followGps]);
+
   /** Online people and the enclosure each one is at / nearest to. */
   const peopleNear = useMemo(() => {
     if (!doc) return [];
@@ -721,6 +845,15 @@ export function OffdayMapAdmin() {
               {tx("Nearest enclosure", "Chuồng gần nhất")}
             </button>
           ) : null}
+          <button
+            type="button"
+            data-testid="offday-tracklog"
+            aria-pressed={logs !== null}
+            onClick={() => (logs === null ? void loadLogs() : setLogs(null))}
+            className={logs !== null ? primaryButton : quietButton}
+          >
+            {logsBusy ? tx("Loading…", "Đang tải…") : tx("Tracklogs", "Tracklog")}
+          </button>
           <button type="button" onClick={() => setShowTable((v) => !v)} aria-pressed={showTable} className={quietButton}>
             {tx("Coordinates", "Bảng toạ độ")}
           </button>
@@ -793,6 +926,74 @@ export function OffdayMapAdmin() {
         </p>
       ) : null}
 
+      {logs !== null ? (
+        <section data-testid="offday-tracklog-panel" className="mb-3 rounded-[18px] border-[1.5px] border-[#111] bg-white px-3 py-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-[17px] font-bold">
+              {tx(`${logs.length} saved tracklogs`, `${logs.length} tracklog đã lưu`)}
+            </h2>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" onClick={() => void loadLogs()} className={quietButton}>
+                {tx("Refresh", "Tải lại")}
+              </button>
+              <button
+                type="button"
+                onClick={() => download(`off-day-tracklog-${new Date().toISOString().slice(0, 10)}.gpx`, toGpx(logs, waypoints()), "application/gpx+xml")}
+                className={quietButton}
+              >
+                {tx("Download GPX (with anchors)", "Tải GPX (kèm mốc)")}
+              </button>
+              <button
+                type="button"
+                onClick={() => download(`off-day-tracklog-${new Date().toISOString().slice(0, 10)}.csv`, toCsv(logs), "text/csv")}
+                className={quietButton}
+              >
+                {tx("Download CSV", "Tải CSV")}
+              </button>
+            </div>
+          </div>
+          <p className="mt-1 text-[13px] text-[#555]">
+            {tx(
+              "Every signed-in visitor's walk and your field-mode walks. Where the lines drift from the drawn paths, add an anchor there.",
+              "Đường đi của mọi khách đã đăng nhập và của anh khi bật Ra thực địa. Chỗ nào đường lệch khỏi lối vẽ thì thêm mốc ở đó."
+            )}
+          </p>
+          <ul className="mt-2 max-h-40 space-y-1 overflow-y-auto text-[14px]">
+            {logs.map((log, index) => {
+              const id = `${log.source}-${log.userId}-${log.startedAt}`;
+              let meters = 0;
+              for (let i = 1; i < log.points.length; i += 1) meters += haversine(log.points[i - 1]!, log.points[i]!);
+              const hidden = hiddenLogs.has(id);
+              return (
+                <li key={id}>
+                  <label className="flex cursor-pointer items-center gap-2">
+                    <input
+                      type="checkbox"
+                      checked={!hidden}
+                      onChange={() =>
+                        setHiddenLogs((current) => {
+                          const next = new Set(current);
+                          if (next.has(id)) next.delete(id);
+                          else next.add(id);
+                          return next;
+                        })
+                      }
+                    />
+                    <span className="inline-block h-2 w-5 rounded" style={{ background: LOG_COLORS[index % LOG_COLORS.length] }} />
+                    <span className="font-semibold">{log.name || log.email || "?"}</span>
+                    <span className="text-[#555]">
+                      {log.source === "admin" ? "admin · " : ""}
+                      {new Date(log.startedAt).toLocaleString("vi-VN", { dateStyle: "short", timeStyle: "short" })} ·{" "}
+                      {(meters / 1000).toFixed(2)} km · {log.points.length} {tx("fixes", "điểm")}
+                    </span>
+                  </label>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      ) : null}
+
       {showTable ? (
         <section className="mb-3 overflow-x-auto rounded-[18px] border-[1.5px] border-[#111] bg-white" data-testid="offday-coords">
           <div className="flex items-center justify-between gap-2 px-3 pt-3">
@@ -858,6 +1059,7 @@ export function OffdayMapAdmin() {
               }
               you={you}
               others={others}
+              tracks={trackLines}
               onTap={onTap}
               onPinMove={onPinMove}
               onPinSelect={onPinSelect}
