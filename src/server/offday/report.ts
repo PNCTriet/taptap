@@ -126,7 +126,9 @@ const people = logs.map((log, index) => {
 });
 
 const drawingsBy: Record<string, StoredDrawing[]> = {};
-for (const d of dayDrawings) (drawingsBy[d.userId] ??= []).push(d);
+// A 1-second sketch with no photo is an accidental save (blank canvas): leave it out.
+for (const d of dayDrawings) if (d.photoDataUrl || d.durationSec >= 2) (drawingsBy[d.userId] ??= []).push(d);
+for (const list of Object.values(drawingsBy)) list.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
 const totalKm = people.reduce((s, p) => s + p.st.distanceMeters, 0) / 1000;
 const totalMoving = people.reduce((s, p) => s + p.st.movingSec, 0);
 const uniqueNames = new Set(people.map((p) => p.name)).size;
@@ -157,8 +159,12 @@ const recs = [
 
 const card = (p: (typeof people)[number]) => {
   const v = [...p.visited.keys()].map((id) => `<span>${enclosures.find((e) => e.id === id)!.emoji}</span>`).join("") || "—";
-  const pics = (drawingsBy[p.userId] ?? []).slice(0, 5).map((d) => `<span class="pic">${d.photoDataUrl ? `<img src="${d.photoDataUrl}">` : ""}<img src="${d.dataUrl}"></span>`).join("");
-  return `<div class="person" style="--c:${p.color}">
+  const pics = (drawingsBy[p.userId] ?? []).map((d) => {
+    const a = enclosures.find((e) => e.id === d.animalId);
+    const at = fmtTime(Date.parse(d.createdAt));
+    return `<figure><span class="pic">${d.photoDataUrl ? `<img src="${d.photoDataUrl}">` : ""}<img src="${d.dataUrl}"></span><figcaption>${a ? `${a.emoji} ${esc(a.name)}` : esc(d.animalId)}<small>${at} · ${d.durationSec}s</small></figcaption></figure>`;
+  }).join("");
+  return `<div class="card person" style="--c:${p.color}">
     <div class="ph"><i></i><b>${esc(p.name)}</b>${p.source === "admin" ? '<span class="tag">admin</span>' : ""}<span class="time">${fmtTime(p.first)}–${fmtTime(p.last)}</span></div>
     <div class="nums"><div><em>${(p.st.distanceMeters / 1000).toFixed(2)}</em><small>km</small></div><div><em>${hours(p.st.movingSec)}</em><small>di chuyển</small></div><div><em>${p.sp.length}</em><small>điểm dừng</small></div><div><em>${p.passed.size}</em><small>chuồng đi qua</small></div></div>
     <div class="row"><span>Dừng lại ở</span><span class="emo">${v}</span></div>
@@ -186,14 +192,14 @@ const timeline = people.map((p) => {
     const moving = haversine(a, b) / Math.max(1, dt) >= 0.35;
     bars.push(`<i class="${moving ? "m" : "s"}" style="left:${((a.t - dayStart) / span) * 100}%;width:${Math.max(0.15, ((b.t - a.t) / span) * 100)}%"></i>`);
   }
-  return `<div class="tl" style="--c:${p.color}"><label>${esc(p.name.split(" ").slice(-1)[0] ?? p.name)}</label><div class="bar">${bars.join("")}</div></div>`;
+  return `<div class="tl" style="--c:${p.color}"><label title="${esc(p.name)}">${esc(p.name)}${p.source === "admin" ? " · admin" : ""}</label><div class="bar">${bars.join("")}</div></div>`;
 }).join("");
 
 const hot = enclosures
   .map((e) => ({ e, people: people.filter((p) => p.passed.has(e.id)).length, min: Math.round((allVisited.get(e.id) ?? 0) / 60) }))
   .filter((h) => h.people > 0 || h.min > 0)
   .sort((a, b) => b.min - a.min || b.people - a.people)
-  .slice(0, 8);
+  ;
 const hotMax = Math.max(1, ...hot.map((h) => h.min));
 const hotHtml = hot.length
   ? hot.map((h) => `<div class="hot"><label>${h.e.emoji} ${esc(h.e.name)}</label><div class="hb"><i style="width:${(h.min / hotMax) * 100}%"></i></div><span>${h.min}′ · ${h.people} người</span></div>`).join("")
@@ -207,40 +213,43 @@ const ICON = {
 const weekday = new Date(`${date}T12:00:00+07:00`).toLocaleDateString("vi-VN", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Ho_Chi_Minh" });
 const html = `<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"><title>Off Day · Testflight ${DATE}</title>
 <style>
-@page{size:A4;margin:0}*{box-sizing:border-box;margin:0;padding:0}
-body{width:210mm;height:297mm;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",Helvetica,Arial,sans-serif;color:#1D1D1F;background:#F2F2F7;padding:10mm 9mm 7mm;display:flex;flex-direction:column;gap:3.4mm;font-size:8.4pt;line-height:1.35;-webkit-font-smoothing:antialiased;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-header{display:flex;justify-content:space-between;align-items:flex-end}
-.k{font-size:7.2pt;letter-spacing:.04em;text-transform:uppercase;color:#6E6E73;font-weight:600}
-h1{font-size:22pt;line-height:1.05;font-weight:700;letter-spacing:-.02em;margin-top:.6mm}
-.sub{color:#6E6E73;font-size:8pt;text-align:right}
-.card{background:#fff;border-radius:4.5mm;padding:3.6mm 4mm;display:flex;flex-direction:column;min-height:0}
-.ct{display:flex;align-items:center;gap:1.6mm;font-size:9.4pt;font-weight:600;color:var(--t,#0071E3);margin-bottom:2mm}.ct svg{width:3.8mm;height:3.8mm;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.ct small{margin-left:auto;color:#6E6E73;font-weight:500;font-size:7.2pt}
-.kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:2.6mm}
-.kpi{background:#fff;border-radius:4.5mm;padding:3mm 3.4mm}
-.kpi small{display:block;font-weight:600;font-size:7.6pt;color:#1D1D1F}
-.kpi em{display:block;font-style:normal;font-size:17pt;font-weight:700;letter-spacing:-.02em;line-height:1.1;color:var(--t)}.kpi em span{font-size:8.5pt;font-weight:600;margin-left:.6mm}
-.grid{display:grid;grid-template-columns:1.55fr 1fr;gap:3mm;flex:1;min-height:0}
-.map{position:relative;border-radius:3mm;overflow:hidden;background:#fff;border:.3mm solid #E3E3E8}
-.map img{display:block;width:100%;opacity:.5;filter:grayscale(1)}.map svg{position:absolute;inset:0;width:100%;height:100%}
-.map polyline{fill:none;stroke-width:13;stroke-linecap:round;stroke-linejoin:round;stroke-opacity:.92}
-.legend{display:flex;gap:3.4mm;flex-wrap:wrap;margin-top:1.8mm;color:#6E6E73;font-size:7.2pt}.legend i{display:inline-block;width:2.2mm;height:2.2mm;border-radius:50%;margin-right:1mm;vertical-align:-.2mm}.legend b{color:#1D1D1F;font-weight:600}
-.sep{height:.3mm;background:#E3E3E8;margin:2.6mm 0 2.2mm}
-.h3{font-size:8.6pt;font-weight:600;display:flex;justify-content:space-between;align-items:baseline;margin-bottom:1mm}.h3 small{color:#6E6E73;font-weight:400;font-size:7pt}
-.ticks{position:relative;height:3.4mm;margin-left:14mm;color:#6E6E73;font-size:6.6pt}.ticks span{position:absolute;transform:translateX(-50%)}
-.tl{display:flex;align-items:center;gap:1.5mm;margin-top:1.1mm}.tl label{width:12.5mm;font-weight:600;font-size:7.2pt;text-align:right;color:var(--c)}
-.bar{position:relative;flex:1;height:3mm;background:#F2F2F7;border-radius:1.5mm;overflow:hidden}.bar i{position:absolute;top:0;bottom:0}.bar i.m{background:var(--c)}.bar i.s{background:var(--c);opacity:.3}
-.people{display:flex;flex-direction:column;overflow:hidden}
-.person+.person{border-top:.3mm solid #E3E3E8;margin-top:2.2mm;padding-top:2.2mm}
-.ph{display:flex;align-items:center;gap:1.6mm}.ph i{width:2.4mm;height:2.4mm;border-radius:50%;background:var(--c);flex:none}.ph b{font-size:9.2pt;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ph .time{margin-left:auto;color:#6E6E73;font-size:7.2pt;white-space:nowrap}
-.tag{font-size:6.2pt;font-weight:600;background:#E6E6EB;color:#1D1D1F;border-radius:1.2mm;padding:.2mm 1.2mm;white-space:nowrap}
-.nums{display:grid;grid-template-columns:repeat(4,1fr);gap:1mm;margin-top:1.2mm}.nums em{display:block;font-style:normal;font-weight:700;font-size:12pt;letter-spacing:-.02em;line-height:1.1}.nums em:first-child{color:var(--c)}.nums small{color:#6E6E73;font-size:6.6pt}
-.row{display:flex;gap:2mm;align-items:center;margin-top:1mm;color:#6E6E73;font-size:7.2pt}.row>span:first-child{flex:none}.row>span:last-child{margin-left:auto;text-align:right}.emo{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:.6mm;font-size:8.6pt;color:#1D1D1F}
-.pics{display:grid;grid-template-columns:repeat(5,1fr);gap:1.2mm;margin-top:1.4mm}.pic{position:relative;aspect-ratio:1;border-radius:2mm;overflow:hidden;background:#F2F2F7}.pic img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-.bottom{display:grid;grid-template-columns:1.55fr 1fr;gap:3mm}
-ul{list-style:none}li{position:relative;padding-left:3mm;margin:.9mm 0;line-height:1.4}li:before{content:"";position:absolute;left:0;top:1.5mm;width:1.2mm;height:1.2mm;border-radius:50%;background:var(--t,#0071E3)}
-.print{position:fixed;right:6mm;bottom:6mm;font:600 9pt -apple-system,"Helvetica Neue",Arial,sans-serif;background:#0071E3;color:#fff;border:0;border-radius:99px;padding:2mm 4.4mm;cursor:pointer}@media print{.print{display:none}}
-.hot{display:flex;align-items:center;gap:2mm;margin-top:1mm;font-size:7.4pt}.hot label{width:30mm;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.hb{flex:1;height:2.4mm;background:#F2F2F7;border-radius:1.2mm;overflow:hidden}.hb i{display:block;height:100%;background:#0071E3;border-radius:1.2mm}.hot span{width:20mm;text-align:right;color:#6E6E73}.muted{color:#6E6E73}
-.note{color:#8E8E93;font-size:6.6pt;display:flex;justify-content:space-between;gap:4mm}
+@page{size:A4;margin:9mm}*{box-sizing:border-box;margin:0;padding:0}
+html{background:#F2F2F7}
+body{max-width:1120px;margin:0 auto;padding:36px 32px 48px;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",Helvetica,Arial,sans-serif;color:#1D1D1F;font-size:14px;line-height:1.4;display:flex;flex-direction:column;gap:18px;-webkit-font-smoothing:antialiased;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+header{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap}
+.k{font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:#6E6E73;font-weight:600}
+h1{font-size:36px;line-height:1.1;font-weight:700;letter-spacing:-.02em;margin-top:4px}
+.sub{color:#6E6E73;font-size:13px;text-align:right}
+.card{background:#fff;border-radius:18px;padding:20px 22px;break-inside:avoid}
+.ct{display:flex;align-items:center;gap:8px;font-size:16px;font-weight:600;color:var(--t,#0071E3);margin-bottom:14px}.ct svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}.ct small{margin-left:auto;color:#6E6E73;font-weight:400;font-size:12px}
+.kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:14px}
+.kpi{background:#fff;border-radius:18px;padding:16px 18px}
+.kpi small{display:block;font-weight:600;font-size:13px}
+.kpi em{display:block;font-style:normal;font-size:34px;font-weight:700;letter-spacing:-.02em;line-height:1.1;margin-top:2px;color:var(--t)}.kpi em span{font-size:15px;font-weight:600;margin-left:3px}
+.two{display:grid;grid-template-columns:1.7fr 1fr;gap:18px;align-items:start}
+.map{position:relative;border-radius:12px;overflow:hidden;background:#fff;border:1px solid #E3E3E8}
+.map img{display:block;width:100%;opacity:.45;filter:grayscale(1)}.map svg{position:absolute;inset:0;width:100%;height:100%}
+.map polyline{fill:none;stroke-width:9;stroke-linecap:round;stroke-linejoin:round;stroke-opacity:.85}
+.legend{display:flex;gap:8px 18px;flex-wrap:wrap;margin-top:12px;color:#6E6E73;font-size:13px}.legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px}.legend b{color:#1D1D1F;font-weight:600}
+.ticks{position:relative;height:18px;margin-left:178px;color:#6E6E73;font-size:11px}.ticks span{position:absolute;transform:translateX(-50%)}
+.tl{display:flex;align-items:center;gap:10px;margin-top:7px}.tl label{width:168px;font-weight:600;font-size:13px;text-align:right;color:var(--c);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bar{position:relative;flex:1;height:14px;background:#F2F2F7;border-radius:7px;overflow:hidden}.bar i{position:absolute;top:0;bottom:0}.bar i.m{background:var(--c)}.bar i.s{background:var(--c);opacity:.3}
+.hot{display:flex;align-items:center;gap:10px;margin-top:9px;font-size:13px}.hot label{width:120px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.hb{flex:1;height:10px;background:#F2F2F7;border-radius:5px;overflow:hidden}.hb i{display:block;height:100%;background:#0071E3;border-radius:5px}.hot span{width:96px;text-align:right;color:#6E6E73;font-size:12px}.muted{color:#6E6E73}
+.people{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.person{border-top:4px solid var(--c)}
+.ph{display:flex;align-items:center;gap:8px}.ph i{width:11px;height:11px;border-radius:50%;background:var(--c);flex:none}.ph b{font-size:17px;font-weight:600}.ph .time{margin-left:auto;color:#6E6E73;font-size:13px;white-space:nowrap}
+.tag{font-size:11px;font-weight:600;background:#E6E6EB;border-radius:6px;padding:1px 7px}
+.nums{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px;padding-bottom:12px;border-bottom:1px solid #E3E3E8}.nums em{display:block;font-style:normal;font-weight:700;font-size:24px;letter-spacing:-.02em;line-height:1.1}.nums div:first-child em{color:var(--c)}.nums small{color:#6E6E73;font-size:12px}
+.row{display:flex;gap:12px;align-items:center;margin-top:10px;color:#6E6E73;font-size:13px}.row>span:first-child{flex:none}.row>span:last-child{margin-left:auto;text-align:right;color:#1D1D1F}.emo{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:4px;font-size:17px}
+.pics{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:10px;margin-top:14px}
+figure{break-inside:avoid}.pic{position:relative;display:block;aspect-ratio:1;border-radius:10px;overflow:hidden;background:#F2F2F7}.pic img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+figcaption{font-size:11.5px;margin-top:4px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}figcaption small{display:block;color:#6E6E73;font-size:10.5px}
+.stack{display:flex;flex-direction:column;gap:18px}
+ul{list-style:none}li{position:relative;padding-left:16px;margin:7px 0}li:before{content:"";position:absolute;left:2px;top:8px;width:6px;height:6px;border-radius:50%;background:var(--t,#0071E3)}
+.print{position:fixed;right:24px;bottom:24px;font:600 15px -apple-system,"Helvetica Neue",Arial,sans-serif;background:#0071E3;color:#fff;border:0;border-radius:99px;padding:12px 22px;cursor:pointer;box-shadow:0 4px 14px rgba(0,113,227,.3)}
+.note{color:#8E8E93;font-size:11.5px;display:flex;justify-content:space-between;gap:16px}
+@media screen and (max-width:820px){.kpis{grid-template-columns:repeat(2,1fr)}.two,.people{grid-template-columns:1fr}.tl label,.ticks{width:auto}.ticks{margin-left:98px}.tl label{width:88px}h1{font-size:28px}}
+@media print{html{background:#F2F2F7}body{width:1120px;max-width:none;zoom:.62;padding:0}.print{display:none}.people .card,.two>.card{break-inside:avoid}}
 </style></head><body>
 <button class="print" onclick="window.print()">In / Lưu PDF</button>
 <header><div><p class="k">${esc(weekday)}</p><h1>Báo cáo buổi test Off Day</h1></div>
@@ -252,19 +261,19 @@ ul{list-style:none}li{position:relative;padding-left:3mm;margin:.9mm 0;line-heig
 <div class="kpi" style="--t:#AF52DE"><small>Tranh vẽ / ảnh</small><em>${dayDrawings.length}</em></div>
 <div class="kpi" style="--t:#FF2D55"><small>Chuồng có người ghé</small><em>${new Set(people.flatMap((p) => [...p.passed])).size}<span>/${ANIMALS.length}</span></em></div>
 </section>
-<section class="grid">
+<section class="two">
 <div class="card"><div class="ct" style="--t:#0071E3">${ICON.map}Lộ trình trên bản đồ<small>○ bắt đầu · ● kết thúc · vòng = điểm dừng</small></div>
 <div class="map"><img src="/offday/map-v7.png"><svg viewBox="0 0 1715 1085">${routes}${stopDots}${ends}</svg></div>
 <div class="legend">${people.map((p) => `<span><i style="background:${p.color}"></i><b>${esc(p.name)}</b>${p.source === "admin" ? " · admin" : ""}</span>`).join("")}</div>
-<div class="sep"></div>
-<div class="h3">Dòng thời gian <small>đậm = đang đi · nhạt = đứng lại · trống = mất GPS</small></div><div class="ticks">${ticks.join("")}</div>${timeline}
-<div class="sep"></div>
-<div class="h3">Chuồng được ghé <small>phút dừng lại · số người đi qua</small></div>${hotHtml}
 </div>
-<div class="card"><div class="ct" style="--t:#FF9500">${ICON.people}Từng người<small>km · di chuyển · điểm dừng</small></div><div class="people">${people.map(card).join("")}</div></div>
-</section>
-<section class="bottom">
+<div class="stack"><div class="card"><div class="ct" style="--t:#FF2D55">${ICON.flag}Chuồng được ghé<small>phút dừng · người đi qua</small></div>${hotHtml}</div>
 <div class="card" style="--t:#AF52DE"><div class="ct">${ICON.spark}Hành vi ghi nhận</div><ul>${insights.map((i) => `<li>${i}</li>`).join("")}</ul></div>
+</div>
+</section>
+<section class="card"><div class="ct" style="--t:#248A3D">${ICON.spark}Dòng thời gian<small>đậm = đang đi · nhạt = đứng lại · trống = mất GPS</small></div><div class="ticks">${ticks.join("")}</div>${timeline}</section>
+<div class="ct" style="--t:#FF9500;margin:6px 0 -4px">${ICON.people}Từng người<small>${people.length} lượt · ${Object.values(drawingsBy).reduce((n, l) => n + l.length, 0)} tranh / ảnh</small></div>
+<section class="people">${people.map(card).join("")}</section>
+<section>
 <div class="card" style="--t:#248A3D"><div class="ct">${ICON.flag}Đề xuất</div><ul>${recs.map((r) => `<li>${r}</li>`).join("")}</ul></div>
 </section>
 <p class="note"><span>Nguồn: tracklog (offday-tracks), tranh/ảnh (offday-media), bản đồ admin-map.json. Chỉ tính điểm GPS trong sở thú${droppedOff ? ` (đã bỏ ${droppedOff} điểm ở ngoài)` : ""}; bỏ các cú nhảy GPS. Điểm dừng = ở trong 25 m ≥ 2 phút.</span><span>Generated with Claude</span></p>
