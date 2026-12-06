@@ -37,7 +37,9 @@ Open [http://localhost:3000](http://localhost:3000).
 
 | Route | Purpose |
 | :--- | :--- |
-| `/` | **Discover** — Featured *Zoo Explorer* hero, active collections, live progress, EN/VI switcher |
+| `/` | **Off Day** — motion intro, story, draw, map, profile (was `/offday`; old links redirect) |
+| `/taptap` | TAPTAP gateway landing (was `/`) |
+| `/wrapped` | Off Day recap (was `/offday/wrapped`) |
 | `/collections/[slug]` | **Collection Detail** — Trail overview (`zoo-explorer`), live progress bar, station checklist |
 | `/s/[code]` | **Station NFC/QR Landing** — Direct entry from physical tag (`/s/tcv-k9x2m4p8`), explicit *"Collect stamp"* action, ink-stamp animation |
 | `/passport` | **Personal Passport** — Collected stamps with cancellation marks, missing slots, badges, and rewards |

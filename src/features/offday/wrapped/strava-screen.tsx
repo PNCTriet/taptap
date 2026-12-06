@@ -5,7 +5,8 @@ import { V2Bg, V2IconButton, V2Pill } from "@/components/offday/v2";
 import { usePrefersReducedMotion } from "@/components/ui/use-reduced-motion";
 import { wrappedCopy, type WrappedLocale } from "@/features/offday/wrapped/copy";
 import { RM, easeInOut, paintRecapMap, recapStats, type ExportAssets } from "@/features/offday/wrapped/paint";
-import type { OffdayTour } from "@/features/offday/wrapped/tour";
+import { formatCount, type OffdayTour } from "@/features/offday/wrapped/tour";
+import { paceLabel } from "@/lib/offday/track";
 
 /** Recap map: "Hành trình của bạn" (WIREFRAME v2 › 19 recap map). The map stays inside Thư's frame. */
 export function StravaScreen({
@@ -80,6 +81,11 @@ export function StravaScreen({
           </div>
         ))}
       </div>
+      {tour.source === "gps" ? (
+        <p className="od-v2-text" data-testid="wrapped-pace" style={{ left: 21, top: 270, width: 361, fontSize: 13, lineHeight: "18px" }}>
+          {`Tốc độ TB ${paceLabel(tour.paceSecPerKm)} · ${formatCount(tour.steps, locale)} bước`}
+        </p>
+      ) : null}
       <div className="od-v2-abs od-v2-rmframe">
         <V2Bg name="rm_frame.svg" />
         <canvas ref={canvasRef} aria-label={copy.journeyTitle} role="img" />

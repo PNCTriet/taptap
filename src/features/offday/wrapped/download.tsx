@@ -17,6 +17,7 @@ import {
   type ExportAssets,
   type WrappedKind,
 } from "@/features/offday/wrapped/paint";
+import type { LiveTrack } from "@/features/offday/wrapped/tour";
 import type { OffdayState } from "@/lib/offday/state";
 
 function downloadBlob(blob: Blob, filename: string) {
@@ -66,10 +67,12 @@ export function DownloadDialog({
   state,
   locale,
   name,
+  live,
   onClose,
 }: {
   kind: WrappedKind | null;
   state: OffdayState;
+  live?: LiveTrack;
   locale: WrappedLocale;
   name: string;
   onClose: () => void;
@@ -82,7 +85,7 @@ export function DownloadDialog({
 
   useEffect(() => {
     assetsRef.current = null;
-  }, [state, locale]);
+  }, [state, locale, live]);
 
   useEffect(() => {
     if (kind) videoRef.current?.focus({ preventScroll: true });
@@ -95,7 +98,7 @@ export function DownloadDialog({
   }, [error]);
 
   async function assets() {
-    assetsRef.current = assetsRef.current ?? (await loadExportAssets(state));
+    assetsRef.current = assetsRef.current ?? (await loadExportAssets(state, live));
     return assetsRef.current;
   }
 

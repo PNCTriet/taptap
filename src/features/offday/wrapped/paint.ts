@@ -3,7 +3,7 @@ import { cellPosition, MAP_H, MAP_IMAGE, MAP_W, pickMotion, type Motion } from "
 import { isBlankDrawing } from "@/lib/offday/drawing";
 import type { OffdayState } from "@/lib/offday/state";
 import { wrappedCopy, type WrappedLocale } from "@/features/offday/wrapped/copy";
-import { computeTour, type OffdayTour } from "@/features/offday/wrapped/tour";
+import { computeTour, type LiveTrack, type OffdayTour } from "@/features/offday/wrapped/tour";
 
 /**
  * Wrapped downloads, redrawn to WIREFRAME v2 (Thư, demo 7 round 2): the v2
@@ -47,7 +47,7 @@ function loadImage(src: string): Promise<HTMLImageElement | null> {
   });
 }
 
-export async function loadExportAssets(state: OffdayState): Promise<ExportAssets> {
+export async function loadExportAssets(state: OffdayState, live?: LiveTrack): Promise<ExportAssets> {
   try {
     await document.fonts?.load(`700 20px ${FONT}`);
     await document.fonts?.ready;
@@ -68,11 +68,12 @@ export async function loadExportAssets(state: OffdayState): Promise<ExportAssets
       if (image) images[id] = image;
     })
   );
-  return { tour: computeTour(state), logo, stats, frame, map, images };
+  return { tour: computeTour(state, live), logo, stats, frame, map, images };
 }
 
-/** Time on the recap, as in demo 7: walking (1.1 m/s) plus the time spent drawing. Not GPS. */
+/** Time on the recap: the real GPS time when the walk was recorded, else demo 7's estimate (walking at 1.1 m/s plus drawing time). */
 export function tourSeconds(tour: OffdayTour): number {
+  if (tour.seconds !== null && tour.seconds !== undefined) return tour.seconds;
   return tour.distanceMeters / 1.1 + tour.averageSeconds * tour.count;
 }
 

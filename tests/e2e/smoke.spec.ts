@@ -5,7 +5,7 @@ test.describe("TAPTAP Minimalist Explorer Smoke Suite", () => {
     page,
   }) => {
     // 1. Discover Page
-    await page.goto("/");
+    await page.goto("/taptap");
     await expect(page.getByTestId("landing-player-cta")).toBeVisible();
     await expect(page.getByTestId("landing-business-cta")).toBeVisible();
 

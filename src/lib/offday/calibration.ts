@@ -5,7 +5,7 @@
  */
 import { latLngToMapPercent, type AffineTransform } from "@/features/offday/admin/affine";
 import { loadAdminMap as loadAdminDocument } from "@/features/offday/admin/storage";
-import type { OffdayAdminMapDocument } from "@/features/offday/admin/schema";
+import { parseAdminMapJson, type OffdayAdminMapDocument } from "@/features/offday/admin/schema";
 
 export type EnclosurePin = {
   id: string;
@@ -14,6 +14,9 @@ export type EnclosurePin = {
   lat?: number;
   lng?: number;
   nfc?: string;
+  /** Field photo of where the NFC tag is placed. */
+  photo?: string;
+  note?: string;
 };
 
 export type AdminMapData = {
@@ -34,6 +37,8 @@ export function adminMapData(doc: OffdayAdminMapDocument): AdminMapData {
       lat: enclosure.lat ?? undefined,
       lng: enclosure.lng ?? undefined,
       nfc: enclosure.nfcTagCode.trim() || undefined,
+      photo: enclosure.nfcPhotoUrl?.trim() || undefined,
+      note: enclosure.nfcNote?.trim() || undefined,
     };
   }
   return { affine: doc.calibration.transform, pins };
@@ -62,4 +67,18 @@ export function loadAdminMap(): AdminMapData {
 export function latLngToPercent(affine: AffineTransform, lat: number, lng: number): { x: number; y: number } {
   const point = latLngToMapPercent(affine, lat, lng);
   return { x: point.mapX, y: point.mapY };
+}
+
+/** The shared map the admin published (GET /api/offday/map); null when there is none or offline. */
+export async function fetchSharedMapDocument(): Promise<OffdayAdminMapDocument | null> {
+  try {
+    const res = await fetch("/api/offday/map", { cache: "no-store" });
+    if (!res.ok) return null;
+    const body = (await res.json()) as { document?: unknown };
+    if (!body.document) return null;
+    const parsed = parseAdminMapJson(body.document);
+    return parsed.ok ? parsed.document : null;
+  } catch {
+    return null;
+  }
 }

@@ -17,6 +17,8 @@ import {
   type OffdayAdminMapDocument,
 } from "@/features/offday/admin/schema";
 import { loadAdminMap, saveAdminMap } from "@/features/offday/admin/storage";
+import { fetchSharedMapDocument } from "@/lib/offday/calibration";
+import { haversine } from "@/lib/offday/track";
 
 type Mode = "calibrate" | "enclosures";
 
@@ -48,14 +50,93 @@ export function OffdayMapAdmin() {
   const [latDraft, setLatDraft] = useState("");
   const [lngDraft, setLngDraft] = useState("");
   const [nfcDraft, setNfcDraft] = useState("");
+  const [noteDraft, setNoteDraft] = useState("");
+  const [sync, setSync] = useState<SyncState>({ kind: "idle" });
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const [followGps, setFollowGps] = useState(false);
+  const [liveFix, setLiveFix] = useState<{ lat: number; lng: number; acc: number } | null>(null);
+  const [showTable, setShowTable] = useState(false);
   const gpsRequest = useRef(0);
   const fileRef = useRef<HTMLInputElement | null>(null);
+  const photoRef = useRef<HTMLInputElement | null>(null);
+  const pushTimer = useRef<number | null>(null);
+  const pendingDoc = useRef<OffdayAdminMapDocument | null>(null);
 
   useEffect(() => {
     const loaded = loadAdminMap(window.localStorage);
     setDoc(loaded.document);
     setNotice(loaded.warning);
+    // The shared copy (published from any admin phone) wins when it is newer than this browser's.
+    void fetchSharedMapDocument().then((shared) => {
+      if (!shared) {
+        setSync({ kind: "local" });
+        return;
+      }
+      setSync({ kind: "saved", at: shared.updatedAt });
+      setDoc((current) => {
+        if (current && !loaded.warning && current.updatedAt > shared.updatedAt) {
+          pendingDoc.current = current;
+          schedulePush(0);
+          return current;
+        }
+        saveAdminMap(window.localStorage, shared);
+        return shared;
+      });
+    });
+    return () => {
+      if (pushTimer.current) window.clearTimeout(pushTimer.current);
+    };
+    // Runs once on open.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Field mode: keep a live GPS dot on the map while walking between enclosures.
+  useEffect(() => {
+    if (!followGps || !navigator.geolocation) return;
+    const id = navigator.geolocation.watchPosition(
+      (position) => setLiveFix({ lat: position.coords.latitude, lng: position.coords.longitude, acc: position.coords.accuracy }),
+      (error) => {
+        setNotice(gpsErrorText(tx, error.code === 1 ? "denied" : error.code === 3 ? "timeout" : "unavailable"));
+        setFollowGps(false);
+      },
+      { enableHighAccuracy: true, maximumAge: 2000, timeout: 20000 }
+    );
+    return () => navigator.geolocation.clearWatch(id);
+  }, [followGps, tx]);
+
+  /** Publish to the shared store a moment after the last edit, so visitors' phones get it. */
+  function schedulePush(delay = 900) {
+    if (pushTimer.current) window.clearTimeout(pushTimer.current);
+    pushTimer.current = window.setTimeout(() => void pushNow(), delay);
+  }
+
+  async function pushNow() {
+    const next = pendingDoc.current;
+    if (!next) return;
+    pendingDoc.current = null;
+    setSync({ kind: "saving" });
+    try {
+      const res = await fetch("/api/offday/map", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(next),
+      });
+      if (res.status === 503) {
+        setSync({ kind: "local" });
+        return;
+      }
+      if (!res.ok) {
+        const body = (await res.json().catch(() => ({}))) as { error?: string; detail?: string };
+        setSync({ kind: "error", message: body.detail || body.error || String(res.status) });
+        pendingDoc.current = pendingDoc.current ?? next;
+        return;
+      }
+      setSync({ kind: "saved", at: next.updatedAt });
+    } catch {
+      pendingDoc.current = pendingDoc.current ?? next;
+      setSync({ kind: "error", message: tx("No connection. Will retry on the next edit.", "Mất mạng. Sẽ thử lại ở lần sửa tới.") });
+    }
+  }
 
   const anchor = doc?.calibration.anchors.find((item) => item.id === anchorId) ?? null;
   const enclosure = doc?.enclosures.find((item) => item.animalId === animalId) ?? null;
@@ -71,6 +152,7 @@ export function OffdayMapAdmin() {
   useEffect(() => {
     if (!enclosure) return;
     setNfcDraft(enclosure.nfcTagCode);
+    setNoteDraft(enclosure.nfcNote ?? "");
     // Reload the field when the selected enclosure changes, not on every pin drag.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [animalId, doc === null]);
@@ -80,7 +162,11 @@ export function OffdayMapAdmin() {
       if (!current) return current;
       const stamped = applyCalibration({ ...recipe(current), updatedAt: new Date().toISOString() });
       const parsed = offdayAdminMapSchema.safeParse(stamped);
-      if (parsed.success) saveAdminMap(window.localStorage, parsed.data);
+      if (parsed.success) {
+        saveAdminMap(window.localStorage, parsed.data);
+        pendingDoc.current = parsed.data;
+        schedulePush();
+      }
       return stamped;
     });
   }
@@ -221,6 +307,84 @@ export function OffdayMapAdmin() {
     );
   }
 
+  async function onPhoto(file: File) {
+    if (!enclosure) return;
+    const id = enclosure.animalId;
+    setPhotoBusy(true);
+    setNotice(tx("Uploading the photo…", "Đang tải ảnh lên…"));
+    try {
+      const blob = await shrinkPhoto(file);
+      const form = new FormData();
+      form.append("animalId", id);
+      form.append("file", blob, `${id}.jpg`);
+      const res = await fetch("/api/offday/photo", { method: "POST", body: form });
+      const body = (await res.json().catch(() => ({}))) as { url?: string; error?: string; detail?: string };
+      if (!res.ok || !body.url) {
+        setNotice(
+          res.status === 503
+            ? tx("Photo upload needs Supabase (service key) on this deployment.", "Tải ảnh cần cấu hình Supabase (service key) trên bản deploy này.")
+            : res.status === 403
+              ? tx("Sign in as a platform admin to upload.", "Đăng nhập tài khoản quản trị để tải ảnh.")
+              : tx(`Upload failed. ${body.detail ?? body.error ?? ""}`, `Không tải được ảnh. ${body.detail ?? body.error ?? ""}`)
+        );
+        return;
+      }
+      updateEnclosure(id, { nfcPhotoUrl: body.url });
+      setNotice(tx("Photo saved. Visitors see it on the map.", "Đã lưu ảnh. Khách sẽ thấy trên bản đồ."));
+    } catch {
+      setNotice(tx("Could not read that photo.", "Không đọc được ảnh này."));
+    } finally {
+      setPhotoBusy(false);
+    }
+  }
+
+  /** Field shortcut: the enclosure nearest to the live GPS fix (by surveyed GPS, else by the map). */
+  function selectNearest() {
+    if (!doc || !liveFix) return;
+    let best: { id: string; d: number } | null = null;
+    for (const item of doc.enclosures) {
+      let d: number | null = null;
+      if (item.lat !== null && item.lng !== null) d = haversine(liveFix, { lat: item.lat, lng: item.lng });
+      else if (doc.calibration.transform) {
+        const p = latLngToMapPercent(doc.calibration.transform, liveFix.lat, liveFix.lng);
+        d = Math.hypot(p.mapX - item.mapX, p.mapY - item.mapY) * 10;
+      }
+      if (d !== null && (!best || d < best.d)) best = { id: item.animalId, d };
+    }
+    if (best) {
+      setMode("enclosures");
+      setAnimalId(best.id);
+    } else setNotice(tx("Capture GPS at one enclosure first.", "Hãy lấy GPS ở một chuồng trước."));
+  }
+
+  function exportCsv() {
+    if (!doc) return;
+    const rows = [["animal_id", "name", "lat", "lng", "accuracy_m", "map_x", "map_y", "nfc_tag", "photo_url", "note"]];
+    for (const item of doc.enclosures) {
+      const listed = getAnimal(item.animalId);
+      rows.push([
+        item.animalId,
+        listed?.name.vi ?? "",
+        item.lat === null ? "" : round6(item.lat),
+        item.lng === null ? "" : round6(item.lng),
+        item.accuracyMeters === null ? "" : String(Math.round(item.accuracyMeters)),
+        item.mapX.toFixed(2),
+        item.mapY.toFixed(2),
+        item.nfcTagCode,
+        item.nfcPhotoUrl ?? "",
+        (item.nfcNote ?? "").replace(/\s+/g, " "),
+      ]);
+    }
+    const csv = rows.map((row) => row.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(",")).join("\n");
+    const blob = new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "off-day-toa-do-chuong.csv";
+    link.click();
+    URL.revokeObjectURL(url);
+  }
+
   function removeAnchor() {
     if (!anchor) return;
     const id = anchor.id;
@@ -309,14 +473,15 @@ export function OffdayMapAdmin() {
   }, [doc, enclosure]);
 
   const you = useMemo(() => {
-    if (!doc?.calibration.transform || !lastFix) return null;
-    const point = latLngToMapPercent(doc.calibration.transform, lastFix.lat, lastFix.lng);
+    const at = liveFix ?? lastFix;
+    if (!doc?.calibration.transform || !at) return null;
+    const point = latLngToMapPercent(doc.calibration.transform, at.lat, at.lng);
     if (point.mapX < -2 || point.mapX > 102 || point.mapY < -2 || point.mapY > 102) return null;
     return {
       mapX: Math.min(100, Math.max(0, point.mapX)),
       mapY: Math.min(100, Math.max(0, point.mapY)),
     };
-  }, [doc, lastFix]);
+  }, [doc, lastFix, liveFix]);
 
   if (!doc || !enclosure) {
     return <p className="font-be text-[17px] text-[#111]">{tx("Opening the map…", "Đang mở bản đồ…")}</p>;
@@ -330,9 +495,11 @@ export function OffdayMapAdmin() {
     mode === "calibrate"
       ? calibrationLabel(tx, fixes, doc.calibration.transform?.rmsPercent ?? null)
       : tx(`${readyEnclosures} of ${ANIMALS.length} enclosures ready`, `${readyEnclosures}/${ANIMALS.length} chuồng đã đủ`);
-  const accuracyLabel = lastFix
-    ? `±${Math.round(lastFix.accuracyMeters)} m · ${lastFix.samples}`
-    : null;
+  const accuracyLabel = liveFix
+    ? tx(`Live ±${Math.round(liveFix.acc)} m`, `Trực tiếp ±${Math.round(liveFix.acc)} m`)
+    : lastFix
+      ? `±${Math.round(lastFix.accuracyMeters)} m · ${lastFix.samples}`
+      : null;
   const gpsLabel = gpsBusy
     ? tx(`Reading ${gpsStep ?? "…"}`, `Đang đo ${gpsStep ?? "…"}`)
     : tx("Use my GPS", "Dùng GPS của tôi");
@@ -350,10 +517,36 @@ export function OffdayMapAdmin() {
           <p className="text-[12px] font-bold uppercase tracking-[0.14em] text-[#555]">Off Day</p>
           <h1 className="font-gouache text-[28px] font-extrabold leading-none">Summit Your Drawing</h1>
           <p className="mt-1 text-[15px] text-[#555]">
-            {tx("Thảo Cầm Viên · calibrate, then pin each enclosure", "Thảo Cầm Viên · hiệu chuẩn, rồi ghim từng chuồng")}
+            {tx(
+              "Thảo Cầm Viên · at each enclosure: capture GPS, photo of the NFC spot, NFC code. Saved for every visitor.",
+              "Thảo Cầm Viên · tại mỗi chuồng: lấy GPS, chụp chỗ dán NFC, nhập mã NFC. Lưu chung cho mọi khách."
+            )}
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <span data-testid="offday-sync" className={`rounded-full border-[1.5px] px-3 py-1 text-[13px] font-semibold ${sync.kind === "error" ? "border-[#8a1c1c] text-[#8a1c1c]" : "border-[#111]"}`}>
+            {syncLabel(tx, sync)}
+          </span>
+          <button
+            type="button"
+            aria-pressed={followGps}
+            data-testid="offday-follow"
+            onClick={() => {
+              setFollowGps((on) => !on);
+              if (followGps) setLiveFix(null);
+            }}
+            className={followGps ? primaryButton : quietButton}
+          >
+            {followGps ? tx("GPS on", "Đang theo GPS") : tx("Field mode", "Ra thực địa")}
+          </button>
+          {followGps && liveFix ? (
+            <button type="button" onClick={selectNearest} className={quietButton}>
+              {tx("Nearest enclosure", "Chuồng gần nhất")}
+            </button>
+          ) : null}
+          <button type="button" onClick={() => setShowTable((v) => !v)} aria-pressed={showTable} className={quietButton}>
+            {tx("Coordinates", "Bảng toạ độ")}
+          </button>
           <button type="button" data-testid="offday-import" onClick={() => fileRef.current?.click()} className={quietButton}>
             {tx("Import", "Nhập")}
           </button>
@@ -378,6 +571,59 @@ export function OffdayMapAdmin() {
         <p role="status" className="mb-3 rounded-2xl border-[1.5px] border-[#111] bg-[#fffbe8] px-3 py-2 text-[15px]">
           {notice}
         </p>
+      ) : null}
+
+      {showTable ? (
+        <section className="mb-3 overflow-x-auto rounded-[18px] border-[1.5px] border-[#111] bg-white" data-testid="offday-coords">
+          <div className="flex items-center justify-between gap-2 px-3 pt-3">
+            <h2 className="text-[17px] font-bold">{tx("Enclosure coordinates", "Toạ độ các chuồng")}</h2>
+            <button type="button" onClick={exportCsv} className={quietButton}>
+              {tx("Download CSV", "Tải CSV")}
+            </button>
+          </div>
+          <table className="mt-2 w-full min-w-[640px] text-left text-[14px]">
+            <thead className="text-[12px] uppercase tracking-wide text-[#555]">
+              <tr>
+                <th className="px-3 py-2">{tx("Enclosure", "Chuồng")}</th>
+                <th className="px-3 py-2">{tx("Latitude", "Vĩ độ")}</th>
+                <th className="px-3 py-2">{tx("Longitude", "Kinh độ")}</th>
+                <th className="px-3 py-2">±m</th>
+                <th className="px-3 py-2">NFC</th>
+                <th className="px-3 py-2">{tx("Photo", "Ảnh")}</th>
+                {liveFix ? <th className="px-3 py-2">{tx("From you", "Cách bạn")}</th> : null}
+              </tr>
+            </thead>
+            <tbody>
+              {doc.enclosures.map((item) => {
+                const listed = getAnimal(item.animalId);
+                return (
+                  <tr
+                    key={item.animalId}
+                    className={`cursor-pointer border-t border-black/10 ${item.animalId === animalId && mode === "enclosures" ? "bg-[#fff3a6]" : ""}`}
+                    onClick={() => {
+                      setMode("enclosures");
+                      setAnimalId(item.animalId);
+                    }}
+                  >
+                    <td className="px-3 py-2 font-semibold">
+                      {listed?.emoji} {listed ? tx(listed.name.en, listed.name.vi) : item.animalId}
+                    </td>
+                    <td className="px-3 py-2 font-mono">{coordText(item.lat) || "—"}</td>
+                    <td className="px-3 py-2 font-mono">{coordText(item.lng) || "—"}</td>
+                    <td className="px-3 py-2">{item.accuracyMeters === null ? "—" : Math.round(item.accuracyMeters)}</td>
+                    <td className="px-3 py-2 font-mono">{item.nfcTagCode || "—"}</td>
+                    <td className="px-3 py-2">{item.nfcPhotoUrl ? "✓" : "—"}</td>
+                    {liveFix ? (
+                      <td className="px-3 py-2">
+                        {item.lat !== null && item.lng !== null ? `${Math.round(haversine(liveFix, { lat: item.lat, lng: item.lng }))} m` : "—"}
+                      </td>
+                    ) : null}
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </section>
       ) : null}
 
       <div className="grid gap-3 md:min-h-0 md:flex-1 md:grid-cols-[minmax(0,1fr)_22.5rem]">
@@ -438,8 +684,8 @@ export function OffdayMapAdmin() {
             <section className="space-y-3" data-testid="offday-anchor-list">
               <p className="text-[15px] leading-snug">
                 {tx(
-                  "Tap three places you can stand on, spread across the zoo. Then capture GPS at each one.",
-                  "Chạm ba chỗ đứng được, rải khắp sở thú. Rồi lấy GPS tại từng chỗ."
+                  "Tap places you can stand on, spread across the zoo, then capture GPS at each one. Enclosures with GPS count too, so three spread-out enclosures are enough.",
+                  "Chạm các chỗ đứng được, rải khắp sở thú, rồi lấy GPS tại từng chỗ. Chuồng đã có GPS cũng được tính, nên chỉ cần ba chuồng nằm xa nhau."
                 )}
               </p>
               <button type="button" onClick={() => { setAnchorId(null); setPlacingAnchor(true); }} className={primaryButton}>
@@ -548,8 +794,8 @@ export function OffdayMapAdmin() {
                   <h2 className="font-gouache text-[22px] font-bold">{tx(animal.name.en, animal.name.vi)}</h2>
                   <p className="text-[15px]">
                     {tx("The NFC tag opens", "Thẻ NFC mở")}{" "}
-                    <a className="font-semibold underline" href={`/offday?tag=${animal.id}`}>
-                      /offday?tag={animal.id}
+                    <a className="font-semibold underline" href={`/?tag=${animal.id}`}>
+                      /?tag={animal.id}
                     </a>
                   </p>
                   <label className="block">
@@ -604,6 +850,58 @@ export function OffdayMapAdmin() {
                         : null
                     }
                   />
+                  <div className="space-y-2" data-testid="offday-nfc-photo">
+                    <h3 className="text-[15px] font-bold">{tx("Photo of the NFC spot", "Ảnh chỗ treo/dán NFC")}</h3>
+                    {enclosure.nfcPhotoUrl ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={enclosure.nfcPhotoUrl} alt="" className="max-h-56 w-full rounded-2xl border-[1.5px] border-[#111] object-cover" />
+                    ) : (
+                      <p className="text-[13px] text-[#555]">
+                        {tx("Visitors see this photo when they head to this enclosure.", "Khách thấy ảnh này khi được dẫn đường tới chuồng.")}
+                      </p>
+                    )}
+                    <div className="flex flex-wrap gap-2">
+                      <button type="button" disabled={photoBusy} onClick={() => photoRef.current?.click()} className={primaryButton}>
+                        {photoBusy
+                          ? tx("Uploading…", "Đang tải…")
+                          : enclosure.nfcPhotoUrl
+                            ? tx("Retake photo", "Chụp lại")
+                            : tx("Take / upload photo", "Chụp / tải ảnh")}
+                      </button>
+                      {enclosure.nfcPhotoUrl ? (
+                        <button type="button" onClick={() => updateEnclosure(enclosure.animalId, { nfcPhotoUrl: "" })} className={dangerButton}>
+                          {tx("Remove", "Bỏ ảnh")}
+                        </button>
+                      ) : null}
+                    </div>
+                    <input
+                      ref={photoRef}
+                      type="file"
+                      accept="image/*"
+                      capture="environment"
+                      className="sr-only"
+                      onChange={(event) => {
+                        const file = event.target.files?.[0];
+                        event.target.value = "";
+                        if (file) void onPhoto(file);
+                      }}
+                    />
+                    <label className="block">
+                      <span className="mb-1 block text-[13px] font-semibold text-[#555]">
+                        {tx("Field note (height, shade, landmark…)", "Ghi chú thực địa (độ cao, có mái che, mốc dễ thấy…)")}
+                      </span>
+                      <textarea
+                        value={noteDraft}
+                        maxLength={280}
+                        rows={2}
+                        onChange={(event) => setNoteDraft(event.target.value)}
+                        onBlur={() => {
+                          if (noteDraft !== (enclosure.nfcNote ?? "")) updateEnclosure(enclosure.animalId, { nfcNote: noteDraft.trim() });
+                        }}
+                        className="w-full rounded-2xl border-[1.5px] border-[#111] bg-white px-3 py-2 text-[15px] outline-none focus:bg-[#fffbe8]"
+                      />
+                    </label>
+                  </div>
                   <p className="text-[13px] text-[#555]">
                     {tx(
                       `Cell ${enclosure.mapX.toFixed(1)}%, ${enclosure.mapY.toFixed(1)}%`,
@@ -679,8 +977,8 @@ function calibrationLabel(
   if (fixes < 3) {
     const left = 3 - fixes;
     return tx(
-      left === 1 ? "1 more GPS anchor to fit the map" : `${left} more GPS anchors to fit the map`,
-      left === 1 ? "Cần thêm 1 mốc GPS để khớp bản đồ" : `Cần thêm ${left} mốc GPS để khớp bản đồ`
+      left === 1 ? "1 more GPS point (anchor or enclosure) to fit the map" : `${left} more GPS points (anchors or enclosures) to fit the map`,
+      left === 1 ? "Cần thêm 1 điểm GPS (mốc hoặc chuồng) để khớp bản đồ" : `Cần thêm ${left} điểm GPS (mốc hoặc chuồng) để khớp bản đồ`
     );
   }
   if (rms === null) {
@@ -704,3 +1002,52 @@ const primaryButton =
   "inline-flex min-h-11 items-center justify-center rounded-full border-[1.5px] border-[#111] bg-[#fff3a6] px-4 text-[15px] font-bold text-[#111] shadow-[2px_2px_0_#111] active:translate-x-px active:translate-y-px active:shadow-[1px_1px_0_#111]";
 const dangerButton =
   "inline-flex min-h-11 items-center justify-center rounded-full border-[1.5px] border-[#111] bg-white px-4 text-[15px] font-bold text-[#8a1c1c]";
+
+type SyncState =
+  | { kind: "idle" }
+  | { kind: "local" }
+  | { kind: "saving" }
+  | { kind: "saved"; at: string }
+  | { kind: "error"; message: string };
+
+function syncLabel(tx: (en: string, vi: string) => string, sync: SyncState) {
+  switch (sync.kind) {
+    case "idle":
+      return tx("Checking the shared map…", "Đang kiểm tra bản chung…");
+    case "local":
+      return tx("Saved on this device only", "Chỉ lưu trên máy này");
+    case "saving":
+      return tx("Saving…", "Đang lưu…");
+    case "saved": {
+      const at = new Date(sync.at);
+      const time = Number.isNaN(at.getTime()) ? "" : at.toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
+      return tx(`Shared with visitors ${time}`, `Đã lưu chung ${time}`);
+    }
+    case "error":
+      return tx(`Not saved: ${sync.message}`, `Chưa lưu: ${sync.message}`);
+  }
+}
+
+/** Phone photos are large: resize to 1600 px and re-encode as JPEG before upload. */
+async function shrinkPhoto(file: File): Promise<Blob> {
+  const url = URL.createObjectURL(file);
+  try {
+    const image = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = reject;
+      img.src = url;
+    });
+    const max = 1600;
+    const k = Math.min(1, max / Math.max(image.naturalWidth, image.naturalHeight));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(image.naturalWidth * k);
+    canvas.height = Math.round(image.naturalHeight * k);
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return file;
+    ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+    return await new Promise<Blob>((resolve) => canvas.toBlob((blob) => resolve(blob ?? file), "image/jpeg", 0.82));
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}

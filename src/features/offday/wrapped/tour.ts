@@ -3,6 +3,8 @@ import type { LocalizedText } from "@/types/domain";
 import type { OffdayState } from "@/lib/offday/state";
 import { routeThrough } from "@/features/offday/wrapped/route";
 import type { MapPoint as OffdayGraphPoint } from "@/data/offday/path-graph";
+import { latLngToMapPercent, type AffineTransform } from "@/features/offday/admin/affine";
+import { trackSegments, trackStats, type OffdayTrack } from "@/lib/offday/track";
 
 /** Metres per step, from the Summit Your Drawing demo. */
 export const STEP_METERS = 0.75;
@@ -27,7 +29,19 @@ export type OffdayTour = {
   titles: WrappedTitle[];
   route: OffdayGraphPoint[];
   order: string[];
+  /** Real elapsed time from the GPS track; null = estimated from the walking graph. */
+  seconds: number | null;
+  /** Average moving pace from the GPS track (s/km). */
+  paceSecPerKm: number | null;
+  /** "gps" when distance (and route, if the map is calibrated) come from the recorded track. */
+  source: "gps" | "graph";
 };
+
+/** Recorded walk, for a Strava-style recap. */
+export type LiveTrack = { track: OffdayTrack | null; affine: AffineTransform | null };
+
+/** Minimum real walk before the recap trusts GPS over the graph estimate. */
+const MIN_GPS_METERS = 30;
 
 export function drawingOrder(state: OffdayState): string[] {
   return state.order.filter((id) => Boolean(state.drawings[id]));
@@ -54,18 +68,40 @@ export function titlesFor(state: OffdayState): { titles: WrappedTitle[]; average
   return { titles, averageSeconds };
 }
 
-export function computeTour(state: OffdayState): OffdayTour {
+/** GPS track as map % (longest-first segments joined), or null when the map is not calibrated. */
+export function trackOnMap(track: OffdayTrack | null, affine: AffineTransform | null): OffdayGraphPoint[] | null {
+  if (!track || !affine) return null;
+  const pts: OffdayGraphPoint[] = [];
+  for (const segment of trackSegments(track)) {
+    for (const p of segment) {
+      const q = latLngToMapPercent(affine, p.lat, p.lng);
+      // Fixes far off the drawing (outside the zoo) are left out.
+      if (q.mapX < -5 || q.mapX > 105 || q.mapY < -5 || q.mapY > 105) continue;
+      pts.push({ x: Math.min(100, Math.max(0, q.mapX)), y: Math.min(100, Math.max(0, q.mapY)) });
+    }
+  }
+  return pts.length > 1 ? pts : null;
+}
+
+export function computeTour(state: OffdayState, live?: LiveTrack): OffdayTour {
   const order = drawingOrder(state);
   const routed = routeThrough(order);
   const titled = titlesFor(state);
+  const stats = live?.track ? trackStats(live.track) : null;
+  const gps = stats !== null && stats.distanceMeters >= MIN_GPS_METERS;
+  const walked = gps ? trackOnMap(live!.track, live!.affine) : null;
+  const distanceMeters = gps ? stats!.distanceMeters : routed.distanceMeters;
   return {
-    distanceMeters: routed.distanceMeters,
-    steps: Math.round(routed.distanceMeters / STEP_METERS),
+    distanceMeters,
+    steps: Math.round(distanceMeters / STEP_METERS),
     count: Object.keys(state.drawings).length,
     averageSeconds: titled.averageSeconds,
     titles: titled.titles,
-    route: routed.points,
+    route: walked ?? routed.points,
     order,
+    seconds: gps ? stats!.elapsedSec : null,
+    paceSecPerKm: gps ? stats!.paceSecPerKm : null,
+    source: gps ? "gps" : "graph",
   };
 }
 
