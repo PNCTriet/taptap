@@ -18,6 +18,8 @@ export function NavigationShell({ children }: { children: React.ReactNode }) {
     pathname === "/" ||
     isAdminRoute ||
     (pathname?.startsWith("/b2b") ?? false) ||
+    pathname === "/taptap" ||
+    pathname === "/wrapped" ||
     (pathname?.startsWith("/offday") ?? false);
 
   const navItems = [
@@ -138,7 +140,7 @@ export function NavigationShell({ children }: { children: React.ReactNode }) {
         <div className="mx-auto max-w-4xl px-4 flex items-center justify-between">
           <span>TAPTAP • Tap. Explore. Collect.</span>
           <span className="flex items-center gap-3">
-            <Link href="/offday" className="font-semibold hover:text-[#272E2B]">
+            <Link href="/" className="font-semibold hover:text-[#272E2B]">
               Off Day
             </Link>
             <Link href="/b2b" className="font-semibold hover:text-[#272E2B]">

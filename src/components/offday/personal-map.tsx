@@ -5,8 +5,9 @@ import { ANIMALS, getAnimal, type OffdayAnimal } from "@/data/offday/animals";
 import { DOODLE_SRC } from "@/data/offday/doodles";
 import { MAP_BOT_PROFILE, MAP_TOP_PROFILE } from "@/data/offday/map-profile";
 import { PATH_GRAPH, type MapPoint } from "@/data/offday/path-graph";
-import { ADMIN_MAP_STORAGE_KEY } from "@/features/offday/admin/schema";
-import { latLngToPercent, loadAdminMap, type AdminMapData } from "@/lib/offday/calibration";
+import { trackOnMap } from "@/features/offday/wrapped/tour";
+import { EMPTY_ADMIN_MAP, latLngToPercent, type AdminMapData } from "@/lib/offday/calibration";
+import { haversine, type OffdayTrack } from "@/lib/offday/track";
 import { isBlankDrawing } from "@/lib/offday/drawing";
 import { MAP_H, MAP_IMAGE, MAP_W, cellPosition } from "@/lib/offday/map";
 import { animalForTag, defaultTag, drawRoute, nearestNodeId, nearestUndrawn, nodePos, routeBetween, walkMinutes, type RouteResult } from "@/lib/offday/route";
@@ -21,7 +22,15 @@ interface PersonalMapProps {
   onDraw: (animalId: string) => void;
   onVisited?: (animalId: string) => void;
   onFinish?: () => void;
+  /** Calibration, enclosure GPS and NFC photos published from /admin/map. */
+  admin?: AdminMapData;
+  /** The visit's recorded GPS track, drawn as the walked trail. */
+  track?: OffdayTrack | null;
+  onProfile?: () => void;
 }
+
+/** Within this distance of an enclosure's surveyed GPS point the visitor has arrived (m). */
+const ARRIVE_METERS = 18;
 
 type Sheet = "none" | "list" | "directions" | "arrival" | "confirm";
 type View = { s: number; x: number; y: number };
@@ -65,10 +74,10 @@ export function PersonalMap(props: PersonalMapProps) {
   );
 }
 
-function MapScreen({ state, t, onDraw, onVisited, onFinish }: PersonalMapProps) {
+function MapScreen({ state, t, onDraw, onVisited, onFinish, admin = EMPTY_ADMIN_MAP, track = null, onProfile }: PersonalMapProps) {
   const { fix, status: geoStatus } = useGeolocation();
   const { heading, needsGesture, denied: compassDenied, request } = useHeading();
-  const [admin, setAdmin] = useState<AdminMapData>({ affine: null, pins: {} });
+  const [photoOpen, setPhotoOpen] = useState(false);
   const [sheet, setSheet] = useState<Sheet>("none");
   const [targetId, setTargetId] = useState<string | null>(null);
   const [originId, setOriginId] = useState("cong-a");
@@ -112,14 +121,8 @@ function MapScreen({ state, t, onDraw, onVisited, onFinish }: PersonalMapProps) 
     return point;
   }, [admin.affine, fix]);
 
-  useEffect(() => {
-    setAdmin(loadAdminMap());
-    const onStorage = (event: StorageEvent) => {
-      if (event.key === null || event.key === ADMIN_MAP_STORAGE_KEY) setAdmin(loadAdminMap());
-    };
-    window.addEventListener("storage", onStorage);
-    return () => window.removeEventListener("storage", onStorage);
-  }, []);
+  /** The walked GPS trail on the drawing (needs a calibrated map). */
+  const trail = useMemo(() => trackOnMap(track, admin.affine), [track, admin.affine]);
 
   /**
    * Demo-v7 applyMv: keep the map over the viewport; the vertical limits follow the drawn art in the
@@ -274,12 +277,19 @@ function MapScreen({ state, t, onDraw, onVisited, onFinish }: PersonalMapProps) 
   }, [navigating, gpsOnMap, targetId]);
 
   useEffect(() => {
-    if (!navigating || !gpsOnMap || !targetId) return;
+    if (!navigating || !targetId) return;
     const animal = getAnimal(targetId);
     if (!animal) return;
+    // Surveyed enclosure coordinates (admin, in the field) beat the drawing.
+    const pin = admin.pins[targetId];
+    if (fix && pin?.lat !== undefined && pin.lng !== undefined) {
+      if (haversine(fix, { lat: pin.lat, lng: pin.lng }) <= ARRIVE_METERS) arrive(targetId);
+      return;
+    }
+    if (!gpsOnMap) return;
     const cell = cellPosition(animal);
     if (Math.hypot(gpsOnMap.x - cell.x, gpsOnMap.y - cell.y) < 2.5) arrive(targetId);
-  }, [navigating, gpsOnMap, targetId, arrive]);
+  }, [navigating, gpsOnMap, fix, admin.pins, targetId, arrive]);
 
   const you = sim ?? gpsOnMap ?? (sheet === "arrival" && target ? nodePos(target.id) : nodePos(standId));
   const arrow = heading ?? sim?.heading ?? null;
@@ -418,6 +428,13 @@ function MapScreen({ state, t, onDraw, onVisited, onFinish }: PersonalMapProps) 
     return { l1: "Gần bạn nhất", l2: `Đã vẽ hết ${ANIMALS.length} chuồng`, go: undefined };
   })();
 
+  /** Field photo of the NFC spot for the enclosure the visitor is heading to or standing at. */
+  const nfcPhoto = (() => {
+    if (!target || !(sheet === "directions" || sheet === "arrival" || navigating)) return null;
+    const pin = admin.pins[target.id];
+    return pin?.photo ? { url: pin.photo, note: pin.note ?? "", name: t(target.short) } : null;
+  })();
+
   const inv = 1 / view.s;
 
   return (
@@ -469,6 +486,19 @@ function MapScreen({ state, t, onDraw, onVisited, onFinish }: PersonalMapProps) 
         <div className="world" style={{ width: MAP_W, height: MAP_H, transform: `translate(${view.x}px, ${view.y}px) scale(${view.s})` }}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img className="bg" src={MAP_IMAGE} alt="Bản đồ Thảo Cầm Viên" draggable={false} />
+          {trail && (
+            <svg className="od-trail" viewBox={`0 0 ${MAP_W} ${MAP_H}`} aria-hidden data-testid="od-trail">
+              <path
+                d={trail.map((p, i) => `${i ? "L" : "M"}${px(p).x.toFixed(1)} ${px(p).y.toFixed(1)}`).join("")}
+                fill="none"
+                stroke="#2d7ff9"
+                strokeOpacity={0.55}
+                strokeWidth={5}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          )}
           {showRoute && (
             <svg className="od-route" viewBox={`0 0 ${MAP_W} ${MAP_H}`} aria-hidden>
               {(
@@ -532,6 +562,18 @@ function MapScreen({ state, t, onDraw, onVisited, onFinish }: PersonalMapProps) 
       <div className="od-v2-head" aria-hidden />
       <V2Logo />
       <h1 className="sr-only">Bản đồ của bạn</h1>
+      {onProfile ? (
+        <button type="button" className="od-v2-abs od-v2-me" onClick={onProfile} aria-label="Hồ sơ" data-testid="od-profile">
+          {(state.user?.name && state.user.name !== "Guest" ? state.user.name : "?").trim().charAt(0).toUpperCase()}
+        </button>
+      ) : null}
+      {nfcPhoto && !photoOpen ? (
+        <button type="button" className="od-v2-abs od-v2-nfcph" onClick={() => setPhotoOpen(true)} aria-label="Xem ảnh chỗ đặt thẻ NFC" data-testid="od-nfc-photo">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={nfcPhoto.url} alt="" />
+          <span>Thẻ NFC ở đây</span>
+        </button>
+      ) : null}
 
       {sheet !== "directions" && (
         <>
@@ -686,6 +728,22 @@ function MapScreen({ state, t, onDraw, onVisited, onFinish }: PersonalMapProps) 
             <V2Icon name="ic_nearme.svg" size={20} />
           </V2Pill>
         </div>
+      )}
+
+      {photoOpen && nfcPhoto && (
+        <>
+          <V2Dim onClick={() => setPhotoOpen(false)} label="Đóng" />
+          <div className="od-v2-abs od-v2-photo" role="dialog" aria-modal="true" aria-labelledby="od-photo-title">
+            <button type="button" className="od-v2-x" style={box(316, 10)} aria-label="Đóng" onClick={() => setPhotoOpen(false)}>
+              <V2Bg name="lib_close_bg.svg" />
+              <V2Icon name="ic_close.svg" size={24} />
+            </button>
+            <h2 id="od-photo-title">Thẻ NFC ở chuồng {nfcPhoto.name}</h2>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={nfcPhoto.url} alt={`Chỗ đặt thẻ NFC ở chuồng ${nfcPhoto.name}`} />
+            {nfcPhoto.note ? <p>{nfcPhoto.note}</p> : null}
+          </div>
+        </>
       )}
 
       {sheet === "confirm" && (

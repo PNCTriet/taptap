@@ -4,7 +4,7 @@ import type { OffdayAnimal } from "@/data/offday/animals";
 /** Thư's v7 line-art map (demo 7), cropped to the drawing. */
 export const MAP_IMAGE = "/offday/map-v7.png";
 /** Where the map's "Finish the walk" button goes. */
-export const WRAPPED_PATH = "/offday/wrapped";
+export const WRAPPED_PATH = "/wrapped";
 export const MAP_W = 1715;
 export const MAP_H = 1085;
 export const MAP_ASPECT = MAP_W / MAP_H;

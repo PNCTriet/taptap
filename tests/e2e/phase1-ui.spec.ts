@@ -17,7 +17,7 @@ test.describe("phase 1 mobile frames", () => {
   test("landing keeps both paths in view and captures B2C frames", async ({ page }) => {
     fs.mkdirSync(outDir, { recursive: true });
 
-    await page.goto("/");
+    await page.goto("/taptap");
     const player = page.getByTestId("landing-player-cta");
     const business = page.getByTestId("landing-business-cta");
     await expect(player).toBeVisible();
@@ -56,7 +56,7 @@ test.describe("phase 1 mobile frames", () => {
 
   test("reduced motion skips the reveal", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
-    await page.goto("/");
+    await page.goto("/taptap");
     await expect(page.getByTestId("landing-demo-card")).toHaveAttribute("data-state", "settled");
     await expect(page.getByTestId("landing-player-cta")).toBeInViewport();
     await expect(page.getByTestId("landing-business-cta")).toBeInViewport();

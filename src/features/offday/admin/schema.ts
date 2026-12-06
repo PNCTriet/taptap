@@ -52,6 +52,13 @@ export const calibrationAnchorSchema = z.object({
   samples: z.number().int().nonnegative().max(20),
 });
 
+/** Photo of where the NFC tag is hung or stuck at the enclosure (Supabase Storage public URL). */
+const photoUrl = z
+  .string()
+  .trim()
+  .max(500)
+  .refine((value) => value === "" || /^https?:\/\//.test(value) || value.startsWith("/"), { message: "Photo must be a URL" });
+
 export const adminEnclosureSchema = z.object({
   animalId: z.string().trim().min(1).max(80),
   mapX: percent,
@@ -61,6 +68,10 @@ export const adminEnclosureSchema = z.object({
   lng: longitude.nullable(),
   accuracyMeters: z.number().finite().nonnegative().nullable(),
   samples: z.number().int().nonnegative().max(20),
+  /** Field photo of the NFC spot, shown to visitors on the map. Older documents have none. */
+  nfcPhotoUrl: photoUrl.default(""),
+  /** Field note for the NFC spot (height, shade, landmark…). */
+  nfcNote: z.string().max(280).default(""),
 });
 
 export const offdayAdminMapSchema = z
@@ -153,6 +164,8 @@ export function createEmptyAdminMap(now = "2026-01-01T00:00:00.000Z"): OffdayAdm
       lng: null,
       accuracyMeters: null,
       samples: 0,
+      nfcPhotoUrl: "",
+      nfcNote: "",
     })),
     updatedAt: now,
   });
@@ -173,13 +186,18 @@ export function applyCalibration(doc: OffdayAdminMapDocument): OffdayAdminMapDoc
         lng: null,
         accuracyMeters: null,
         samples: 0,
+        nfcPhotoUrl: "",
+        nfcNote: "",
       }
     );
   });
-  const samples = doc.calibration.anchors.flatMap((anchor) =>
-    anchor.lat === null || anchor.lng === null
-      ? []
-      : [{ lat: anchor.lat, lng: anchor.lng, mapX: anchor.mapX, mapY: anchor.mapY }]
+  // Anchors and enclosures that have a GPS fix both pin the drawing to the ground, so noting
+  // each enclosure's coordinates in the field also calibrates the map.
+  const samples = [
+    ...doc.calibration.anchors,
+    ...enclosures,
+  ].flatMap((point) =>
+    point.lat === null || point.lng === null ? [] : [{ lat: point.lat, lng: point.lng, mapX: point.mapX, mapY: point.mapY }]
   );
   return {
     ...doc,
@@ -191,8 +209,9 @@ export function applyCalibration(doc: OffdayAdminMapDocument): OffdayAdminMapDoc
   };
 }
 
+/** GPS points the map is fitted from: anchors and enclosures with a fix. */
 export function calibrationFixCount(doc: OffdayAdminMapDocument): number {
-  return doc.calibration.anchors.filter((anchor) => anchor.lat !== null && anchor.lng !== null).length;
+  return [...doc.calibration.anchors, ...doc.enclosures].filter((point) => point.lat !== null && point.lng !== null).length;
 }
 
 export type AdminMapParseResult =

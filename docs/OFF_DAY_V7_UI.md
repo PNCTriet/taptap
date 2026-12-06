@@ -41,3 +41,12 @@ The UI follows demo 7 in full, including Thư's v7 map. State (`taptap_offday_v1
 - Vietnamese only. `?tag=<id>` opens that enclosure's board; `?reset` clears this device.
 - Without Supabase (preview builds) the Google button continues locally, like the demo's simulated sign-in.
 - Removed: the Midnight Zoo story posters, the EN/VI switch, the photo button on the board, "Continue without signing in", the scan / choose-enclosure screens.
+
+## Họp 4/12 additions (Dec 6)
+- **Routes**: Off Day is the main domain's home. `/` = app (was `/offday`), `/wrapped` = recap, `/admin` = admin (Off Day map at `/admin/map`). `/offday` and `/offday/wrapped` redirect, keeping the query, so printed NFC tags (`/offday?tag=voi`) still work. The old TAPTAP gateway landing moved to `/taptap`.
+- **Motion intro + visual story**: every open plays the OFF DAY logo intro (`components/offday/intro.tsx`, tap to skip). The first visit then shows the four Midnight Zoo story posters (`public/offday/story/01–04`), stored as seen in `taptap_offday_story_v1`. `?reset` shows them again.
+- **Profile**: map → round button top right. Name, Google avatar, drawn/distance/time, the 12 animals, back to map, recap, sign out.
+- **Board zoom**: pinch with two fingers (wheel on desktop), up to 4×; one finger keeps drawing; "Thu nhỏ" resets.
+- **GPS track (Strava-style)**: `lib/offday/track.ts` + `use-track.ts` record every good fix from the first map visit (`taptap_offday_track_v1`), filter noise, keep the screen awake. The map draws the walked trail; the recap uses the real route, distance and time, plus pace and steps. A web page gets no GPS while the phone is locked, so long gaps are not counted as moving time.
+- **Shared admin map**: `/admin/map` publishes to Supabase Storage (public bucket `offday`, created on first save; needs `SUPABASE_SERVICE_ROLE_KEY`) via `PUT /api/offday/map`; visitors read `GET /api/offday/map`. No SQL migration.
+- **Field work** on `/admin/map`: "Ra thực địa" live GPS, "Chuồng gần nhất", per-enclosure GPS capture, NFC spot photo (camera, resized to 1600 px, `POST /api/offday/photo`) and note, coordinate table + CSV. Enclosures with GPS also calibrate the map (three spread-out ones are enough). Visitors see the photo while heading to that enclosure, and arrive when within 18 m of its surveyed point.

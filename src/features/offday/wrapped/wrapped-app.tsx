@@ -10,8 +10,10 @@ import { loadExportAssets, type ExportAssets, type WrappedKind } from "@/feature
 import { StravaScreen } from "@/features/offday/wrapped/strava-screen";
 import { TitlesScreen } from "@/features/offday/wrapped/titles-screen";
 import { demoVisitState } from "@/features/offday/wrapped/seed";
-import { computeTour } from "@/features/offday/wrapped/tour";
+import { computeTour, type LiveTrack } from "@/features/offday/wrapped/tour";
+import { useAdminMap } from "@/components/offday/use-admin-map";
 import { loadState, saveState, type OffdayState } from "@/lib/offday/state";
+import { loadTrack, saveTrack, type OffdayTrack } from "@/lib/offday/track";
 
 type ScreenId = "strava" | "collection" | "titles";
 
@@ -32,28 +34,39 @@ export function WrappedApp() {
   const [screen, setScreen] = useState<ScreenId>("strava");
   const [assets, setAssets] = useState<ExportAssets | null>(null);
   const [download, setDownload] = useState<WrappedKind | null>(null);
+  const [track, setTrack] = useState<OffdayTrack | null>(null);
+  const admin = useAdminMap();
 
   useEffect(() => {
     const saved = loadState();
     const has = Object.keys(saved.drawings).length > 0;
     setDemo(!has);
     setState(has ? saved : demoVisitState());
+    // The recorded walk ends here (the map resumes it after "Phát lại").
+    const recorded = has ? loadTrack() : null;
+    if (recorded && !recorded.finishedAt) {
+      const done = { ...recorded, finishedAt: Date.now() };
+      saveTrack(done);
+      setTrack(done);
+    } else setTrack(recorded);
   }, []);
+
+  const live = useMemo<LiveTrack>(() => ({ track, affine: admin.affine }), [track, admin.affine]);
 
   useEffect(() => {
     if (!state) return;
-    let live = true;
-    void loadExportAssets(state).then((loaded) => {
-      if (live) setAssets(loaded);
+    let alive = true;
+    void loadExportAssets(state, live).then((loaded) => {
+      if (alive) setAssets(loaded);
     });
     return () => {
-      live = false;
+      alive = false;
     };
-  }, [state]);
+  }, [state, live]);
 
-  const tour = useMemo(() => (state ? computeTour(state) : null), [state]);
+  const tour = useMemo(() => (state ? computeTour(state, live) : null), [state, live]);
   // Recap ↺ = back to the map, keeping the drawings.
-  const toMap = () => router.push("/offday?step=map");
+  const toMap = () => router.push("/?step=map");
   const openDownload = () => setDownload(KIND[screen]);
 
   const setName = (name: string) => {
@@ -82,7 +95,7 @@ export function WrappedApp() {
           <TitlesScreen tour={tour} locale={language} name={visitorName(state)} onName={setName} onReplay={toMap} onDownload={openDownload} />
         )}
         {state ? (
-          <DownloadDialog kind={download} state={state} locale={language} name={visitorName(state)} onClose={() => setDownload(null)} />
+          <DownloadDialog kind={download} state={state} live={live} locale={language} name={visitorName(state)} onClose={() => setDownload(null)} />
         ) : null}
       </V2Stage>
     </div>

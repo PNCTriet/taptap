@@ -14,6 +14,14 @@ const stockModule = stockEnabled && fs.existsSync(stockReal) ? stockReal : stock
 const nextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  // Off Day moved from /offday to the main domain. Old NFC tags and links keep working
+  // (the query string, e.g. ?tag=voi, is carried over).
+  async redirects() {
+    return [
+      { source: "/offday", destination: "/", permanent: false },
+      { source: "/offday/wrapped", destination: "/wrapped", permanent: false },
+    ];
+  },
   turbopack: {
     resolveAlias: {
       "offday-stock-guides": stockModule,

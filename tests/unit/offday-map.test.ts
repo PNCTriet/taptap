@@ -69,8 +69,9 @@ describe("Off Day path graph", () => {
   });
 
   it("sends Finish to the Wrapped page, which exists", () => {
-    expect(WRAPPED_PATH).toBe("/offday/wrapped");
-    expect(existsSync(join(process.cwd(), "src/app/offday/wrapped/page.tsx"))).toBe(true);
+    expect(WRAPPED_PATH).toBe("/wrapped");
+    expect(existsSync(join(process.cwd(), "src/app/(offday)/wrapped/page.tsx"))).toBe(true);
+    expect(existsSync(join(process.cwd(), "src/app/(offday)/page.tsx"))).toBe(true);
     const app = readFileSync(join(process.cwd(), "src/components/offday/offday-app.tsx"), "utf8");
     expect(app).toContain("router.push(WRAPPED_PATH)");
   });

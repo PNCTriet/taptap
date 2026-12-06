@@ -12,10 +12,37 @@ const seed = (drawings: string[]) =>
     onboarded: true,
   });
 
+/** Seeds progress (and marks the story as seen) before the app opens. */
+async function open(page: import("@playwright/test").Page, path: string, drawings: string[] | null) {
+  await page.goto("/taptap");
+  await page.evaluate(
+    (value) => {
+      localStorage.setItem("taptap_offday_story_v1", "1");
+      if (value) localStorage.setItem("taptap_offday_v1", value);
+    },
+    drawings ? seed(drawings) : null
+  );
+  await page.goto(path);
+}
+
+/** The OFF DAY motion intro plays on every open; a tap skips it. */
+async function skipIntro(page: import("@playwright/test").Page) {
+  await page.getByTestId("od-intro").click();
+  await expect(page.getByTestId("od-intro")).toHaveCount(0);
+}
+
 test.describe("Off Day (Thư's demo 7 / WIREFRAME v2)", () => {
-  test("first scan → coach → draw → showcase → Google → map → library", async ({ page }) => {
-    await page.goto("/offday?reset");
-    await expect(page).toHaveURL(/\/offday$/);
+  test("intro → story → first scan → coach → draw → showcase → Google → map → library", async ({ page }) => {
+    await page.goto("/?reset");
+    await expect(page).toHaveURL(/\/$/);
+
+    // OFF DAY motion intro, then the four visual story posters (first visit only).
+    await expect(page.getByRole("img", { name: "offday" })).toBeVisible();
+    await skipIntro(page);
+    for (let i = 1; i <= 4; i++) {
+      await expect(page.getByTestId("od-story")).toHaveAttribute("data-page", String(i));
+      await page.locator(".od-story-stage").click();
+    }
 
     // First scan opens the giraffe board with the six coach cards; the timer waits at 1:00.
     await expect(page.getByText(/Bạn có 60 giây để vẽ/)).toBeVisible();
@@ -55,11 +82,10 @@ test.describe("Off Day (Thư's demo 7 / WIREFRAME v2)", () => {
     await expect(page.getByRole("heading", { name: "Thư viện của bạn" })).toHaveCount(0);
   });
 
-  test("NFC tag link opens the artboard for a kept animal id", async ({ page }) => {
-    await page.goto("/offday");
-    await page.evaluate((value) => localStorage.setItem("taptap_offday_v1", value), seed([]));
-    await page.goto("/offday?tag=voi");
-    await expect(page).toHaveURL(/\/offday$/);
+  test("old /offday NFC links still open the artboard for a kept animal id", async ({ page }) => {
+    await open(page, "/offday?tag=voi", []);
+    await expect(page).toHaveURL(/\/$/);
+    await skipIntro(page);
     await expect(page.getByRole("heading", { name: "Voi châu Á" })).toBeVisible();
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await page.getByRole("button", { name: "Hoàn thành", exact: true }).click();
@@ -67,9 +93,7 @@ test.describe("Off Day (Thư's demo 7 / WIREFRAME v2)", () => {
   });
 
   test("map: nearest → directions → arrived → scan opens the board", async ({ page }) => {
-    await page.goto("/offday");
-    await page.evaluate((value) => localStorage.setItem("taptap_offday_v1", value), seed(["huou"]));
-    await page.goto("/offday?step=map");
+    await open(page, "/?step=map", ["huou"]);
     await expect(page.getByTestId("od-near")).toContainText("Gần bạn nhất");
     await page.getByTestId("od-near").click();
     await expect(page.getByRole("button", { name: /Dẫn đường/ })).toBeVisible();
@@ -82,13 +106,12 @@ test.describe("Off Day (Thư's demo 7 / WIREFRAME v2)", () => {
   });
 
   test("Finish the walk → confirm → recap, collection and badge", async ({ page }) => {
-    await page.goto("/offday");
-    await page.evaluate((value) => localStorage.setItem("taptap_offday_v1", value), seed(["voi"]));
-    await page.goto("/offday");
+    await open(page, "/", ["voi"]);
+    await skipIntro(page);
     await expect(page.getByTestId("od-map")).toBeVisible();
     await page.getByRole("button", { name: "Hoàn thành hành trình" }).click();
     await page.getByRole("button", { name: "Xác nhận" }).click();
-    await expect(page).toHaveURL(/\/offday\/wrapped$/);
+    await expect(page).toHaveURL(/\/wrapped$/);
     await expect(page.getByRole("heading", { name: "Hành trình của bạn" })).toBeVisible();
     await page.getByRole("button", { name: "Tải xuống" }).click();
     await expect(page.getByText("Định dạng tải xuống")).toBeVisible();
@@ -98,5 +121,28 @@ test.describe("Off Day (Thư's demo 7 / WIREFRAME v2)", () => {
     await page.getByRole("button", { name: "Tiếp tục" }).click();
     await expect(page.getByTestId("wrapped-titles")).toBeAttached();
     await expect(page.getByRole("textbox", { name: "Tên của bạn" })).toBeVisible();
+  });
+
+  test("profile from the map shows the collection and goes back", async ({ page }) => {
+    await open(page, "/?step=map", ["huou", "voi"]);
+    await page.getByTestId("od-profile").click();
+    await expect(page.getByRole("heading", { name: "Hồ sơ" })).toBeVisible();
+    await expect(page.getByText("2/12")).toBeVisible();
+    await page.getByTestId("od-profile-back").click();
+    await expect(page.getByTestId("od-map")).toBeVisible();
+  });
+
+  test("the drawing board zooms in and back out", async ({ page, isMobile }) => {
+    test.skip(isMobile, "The mouse wheel stands in for a pinch on desktop.");
+    await open(page, "/?tag=voi", []);
+    await skipIntro(page);
+    const canvas = page.getByTestId("od-canvas");
+    await expect(canvas).toHaveAttribute("data-zoom", "1.00");
+    const box = (await canvas.boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.wheel(0, -400);
+    await expect.poll(async () => Number(await canvas.getAttribute("data-zoom"))).toBeGreaterThan(1.5);
+    await page.getByTestId("od-zoom-reset").click();
+    await expect(canvas).toHaveAttribute("data-zoom", "1.00");
   });
 });

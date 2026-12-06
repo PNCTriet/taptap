@@ -7,12 +7,19 @@ import { ANIMALS, FIRST_ANIMAL, MEMORIAL_ANIMAL, getAnimal } from "@/data/offday
 import { WRAPPED_PATH } from "@/lib/offday/map";
 import { emptyState, loadState, resetState, saveState, withDrawing, type OffdayDrawing, type OffdayState } from "@/lib/offday/state";
 import { Artboard } from "./artboard";
+import { IntroScreen, StoryScreen, markStorySeen, storySeen } from "./intro";
 import { PersonalMap } from "./personal-map";
+import { ProfileScreen } from "./profile-screen";
 import { ResultScreen } from "./result-screen";
+import { useAdminMap } from "./use-admin-map";
+import { useTrackRecorder } from "./use-track";
 import { V2_LOGO, V2Bg, V2Pill, V2Stage, box, vi, type T } from "./v2";
 
 type Screen =
   | { name: "loading" }
+  | { name: "intro"; then: Screen }
+  | { name: "story"; then: Screen }
+  | { name: "profile" }
   | { name: "draw"; animalId: string; runId: number }
   | { name: "result"; animalId: string }
   | { name: "login" }
@@ -22,12 +29,13 @@ type Screen =
 const GUEST = { name: "Guest", email: "" };
 
 /**
- * Off Day, WIREFRAME v2 flow (Thư, demo 7): first scan → coach → draw 60 s → showcase →
+ * Off Day, WIREFRAME v2 flow (Thư, demo 7), with the 4/12 meeting additions: OFF DAY motion
+ * intro → visual story (first visit) → first scan → coach → draw 60 s → showcase →
  * Google sign-in (first time) → map → directions → arrive → scan → draw … → recap.
  * Vietnamese only, like the demo. `?tag=<id>` opens that enclosure; `?reset` clears this device.
  */
 export function OffDayApp() {
-  const { isAuthenticated, isSupabaseConfigured, signInWithGoogle, user, authError, hydrated } = useExplorer();
+  const { isAuthenticated, isSupabaseConfigured, signInWithGoogle, signOut, user, authError, hydrated } = useExplorer();
   const t: T = vi;
   const router = useRouter();
   const [state, setState] = useState<OffdayState>(emptyState);
@@ -38,21 +46,40 @@ export function OffDayApp() {
   const startDraw = (animalId: string) => setScreen({ name: "draw", animalId, runId: Date.now() });
 
   // Load local progress; handle NFC tag links (?tag=huou), ?reset and the OAuth return (?step=map).
+  const admin = useAdminMap();
+  const recording = Boolean(state.user) && (screen.name === "map" || screen.name === "draw" || screen.name === "result" || screen.name === "profile");
+  const { track, reset: resetTrack } = useTrackRecorder(recording);
+
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    const loaded = params.has("reset") ? resetState() : loadState();
+    const resetting = params.has("reset");
+    const loaded = resetting ? resetState() : loadState();
+    if (resetting) {
+      markStorySeen(false);
+      resetTrack();
+    }
     setState(loaded);
     const tag = getAnimal(params.get("tag"));
-    if (tag) setScreen({ name: "draw", animalId: tag.id, runId: Date.now() });
+    let next: Screen;
+    if (tag) next = { name: "draw", animalId: tag.id, runId: Date.now() };
     else if (params.get("auth_error")) {
-      setScreen({ name: "login" });
+      next = { name: "login" };
       setSignInError("callback_failed");
+    } else if (params.get("step") === "profile" && loaded.user) {
+      next = { name: "profile" };
     } else if (params.get("step") === "map" || loaded.order.length > 0) {
-      setScreen(loaded.user ? { name: "map" } : { name: "login" });
-    } else setScreen({ name: "draw", animalId: FIRST_ANIMAL, runId: Date.now() });
+      next = loaded.user ? { name: "map" } : { name: "login" };
+    } else next = { name: "draw", animalId: FIRST_ANIMAL, runId: Date.now() };
+    // OFF DAY motion intro on every fresh open, then the visual story the first time
+    // (not on the Google sign-in return, which lands back in the middle of the flow).
+    const returning = params.get("step") === "map" || params.get("step") === "profile" || params.has("auth_error");
+    const withStory: Screen = storySeen() || loaded.order.length > 0 ? next : { name: "story", then: next };
+    setScreen(returning ? next : { name: "intro", then: withStory });
     if (params.has("tag") || params.has("step") || params.has("auth_error") || params.has("reset")) {
       window.history.replaceState(null, "", window.location.pathname);
     }
+    // Runs once on open.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const update = useCallback((fn: (s: OffdayState) => OffdayState) => {
@@ -105,7 +132,7 @@ export function OffDayApp() {
       setScreen({ name: "map" });
       return;
     }
-    const res = await signInWithGoogle("/offday?step=map");
+    const res = await signInWithGoogle("/?step=map");
     if (!res.ok) setSignInError(res.error ?? "error");
   };
 
@@ -119,6 +146,46 @@ export function OffDayApp() {
   switch (screen.name) {
     case "loading":
       content = null;
+      break;
+    case "intro": {
+      const then = screen.then;
+      content = <IntroScreen onDone={() => setScreen(then)} />;
+      break;
+    }
+    case "story": {
+      const then = screen.then;
+      content = (
+        <StoryScreen
+          onDone={() => {
+            markStorySeen();
+            setScreen(then);
+          }}
+        />
+      );
+      break;
+    }
+    case "profile":
+      content = (
+        <ProfileScreen
+          state={state}
+          track={track}
+          avatarUrl={isAuthenticated ? user?.avatarUrl ?? null : null}
+          t={t}
+          onBack={() => setScreen(state.user ? { name: "map" } : { name: "login" })}
+          onRecap={() => router.push(WRAPPED_PATH)}
+          onSignOut={
+            state.user
+              ? () => {
+                  void (async () => {
+                    if (isAuthenticated) await signOut();
+                    update((s) => ({ ...s, user: null }));
+                    setScreen({ name: "login" });
+                  })();
+                }
+              : undefined
+          }
+        />
+      );
       break;
     case "draw": {
       const animal = getAnimal(screen.animalId)!;
@@ -165,6 +232,9 @@ export function OffDayApp() {
           state={state}
           t={t}
           onDraw={startDraw}
+          admin={admin}
+          track={track}
+          onProfile={() => setScreen({ name: "profile" })}
           onVisited={(id) => update((s) => ({ ...s, visited: { ...s.visited, [id]: new Date().toISOString() } }))}
           onFinish={() => router.push(WRAPPED_PATH)}
         />

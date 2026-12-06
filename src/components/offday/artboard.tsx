@@ -21,6 +21,22 @@ import { V2Bg, V2Dim, V2Icon, V2Logo, V2Pill, V2Stage, box } from "./v2";
 
 type Tool = "pen" | "eraser";
 
+type ZoomView = { s: number; x: number; y: number };
+const NO_ZOOM: ZoomView = { s: 1, x: 0, y: 0 };
+const MAX_ZOOM = 4;
+/** Drawing viewport inside the board (.od-v2-canvas: 361×469). */
+const VIEW_H = 469;
+
+function clampZoom(v: ZoomView): ZoomView {
+  const s = Math.min(MAX_ZOOM, Math.max(1, v.s));
+  if (s <= 1.001) return NO_ZOOM;
+  return {
+    s,
+    x: Math.min(0, Math.max(BOARD_W - BOARD_W * s, v.x)),
+    y: Math.min(0, Math.max(VIEW_H - VIEW_H * s, v.y)),
+  };
+}
+
 /**
  * "Quét mã lần đầu" + Hướng dẫn 2–6 from WIREFRAME v2. card / blob / icon are
  * Figma positions in the 402×874 frame; the highlighted tool is redrawn above the dim.
@@ -63,6 +79,15 @@ export function Artboard({ animal, count, showOnboarding, t, onOnboarded, onSubm
   const [remaining, setRemaining] = useState(OFFDAY_DRAW_SECONDS);
 
   const canvasRef = useRef<HTMLDivElement>(null);
+  const boardRef = useRef<HTMLDivElement>(null);
+  // Board zoom (họp 4/12: "phần vẽ phải zoom to hơn"): pinch with two fingers or use the wheel;
+  // one finger keeps drawing. The view is in board px (361×469), origin top-left.
+  const [zoom, setZoom] = useState<ZoomView>(NO_ZOOM);
+  const zoomRef = useRef<ZoomView>(NO_ZOOM);
+  zoomRef.current = zoom;
+  const touches = useRef(new Map<number, { x: number; y: number }>());
+  const pinch = useRef<{ d0: number; mid0: { x: number; y: number }; view0: ZoomView } | null>(null);
+  const blockDraw = useRef(false);
   const drawingRef = useRef<{ active: boolean; stroke: Stroke | null; erased: boolean }>({ active: false, stroke: null, erased: false });
   const strokesRef = useRef<Stroke[]>([]);
   strokesRef.current = strokes;
@@ -121,9 +146,52 @@ export function Artboard({ animal, count, showOnboarding, t, onOnboarded, onSubm
     setStrokes(next);
   };
 
+  /** Pointer position inside the board viewport, in board px. */
+  const local = (e: { clientX: number; clientY: number }) => {
+    const r = boardRef.current!.getBoundingClientRect();
+    const k = r.width / BOARD_W;
+    return { x: (e.clientX - r.left) / k, y: (e.clientY - r.top) / k };
+  };
+
+  const setView = (next: ZoomView) => {
+    const v = clampZoom(next);
+    zoomRef.current = v;
+    setZoom(v);
+  };
+
+  const startPinch = () => {
+    const pts = [...touches.current.values()];
+    if (pts.length < 2) return;
+    const [a, b] = pts as [{ x: number; y: number }, { x: number; y: number }];
+    // The first finger may have begun a stroke a moment before the second landed: drop it.
+    const d = drawingRef.current;
+    if (d.active && d.stroke && d.stroke.points.length < 12) {
+      setHistory((h) => {
+        if (h.length === 0) return h;
+        const prev = h[h.length - 1]!;
+        strokesRef.current = prev;
+        setStrokes(prev);
+        return h.slice(0, -1);
+      });
+    }
+    drawingRef.current = { active: false, stroke: null, erased: false };
+    blockDraw.current = true;
+    pinch.current = {
+      d0: Math.max(10, Math.hypot(a.x - b.x, a.y - b.y)),
+      mid0: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 },
+      view0: zoomRef.current,
+    };
+  };
+
   const onPointerDown = (e: React.PointerEvent) => {
     if (coach !== null || submitted.current) return;
     e.currentTarget.setPointerCapture(e.pointerId);
+    touches.current.set(e.pointerId, local(e));
+    if (touches.current.size >= 2) {
+      startPinch();
+      return;
+    }
+    if (blockDraw.current) return;
     const p = toPoint(e);
     drawingRef.current = { active: true, stroke: null, erased: false };
     if (tool === "eraser") {
@@ -139,6 +207,17 @@ export function Artboard({ animal, count, showOnboarding, t, onOnboarded, onSubm
   };
 
   const onPointerMove = (e: React.PointerEvent) => {
+    if (touches.current.has(e.pointerId)) touches.current.set(e.pointerId, local(e));
+    const pz = pinch.current;
+    if (pz && touches.current.size >= 2) {
+      const [a, b] = [...touches.current.values()] as [{ x: number; y: number }, { x: number; y: number }];
+      const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+      const ns = Math.min(MAX_ZOOM, Math.max(1, (pz.view0.s * Math.hypot(a.x - b.x, a.y - b.y)) / pz.d0));
+      const cx = (pz.mid0.x - pz.view0.x) / pz.view0.s;
+      const cy = (pz.mid0.y - pz.view0.y) / pz.view0.s;
+      setView({ s: ns, x: mid.x - cx * ns, y: mid.y - cy * ns });
+      return;
+    }
     const d = drawingRef.current;
     if (!d.active) return;
     const p = toPoint(e);
@@ -149,7 +228,7 @@ export function Artboard({ animal, count, showOnboarding, t, onOnboarded, onSubm
     const s = d.stroke;
     if (!s) return;
     const last = s.points[s.points.length - 1]!;
-    if (Math.hypot(p[0] - last[0], p[1] - last[1]) < 0.004) return;
+    if (Math.hypot(p[0] - last[0], p[1] - last[1]) < 0.004 / zoomRef.current.s) return;
     const updated: Stroke = { points: [...s.points, p] };
     d.stroke = updated;
     const next = [...strokesRef.current.slice(0, -1), updated];
@@ -157,8 +236,21 @@ export function Artboard({ animal, count, showOnboarding, t, onOnboarded, onSubm
     setStrokes(next);
   };
 
-  const onPointerUp = () => {
+  const onPointerUp = (e: React.PointerEvent) => {
+    touches.current.delete(e.pointerId);
+    if (touches.current.size < 2) pinch.current = null;
+    // After a pinch, wait for every finger to lift before drawing again.
+    if (touches.current.size === 0) blockDraw.current = false;
     drawingRef.current = { active: false, stroke: null, erased: false };
+  };
+
+  const onWheel = (e: React.WheelEvent) => {
+    if (coach !== null) return;
+    const p = local(e);
+    const v = zoomRef.current;
+    const ns = Math.min(MAX_ZOOM, Math.max(1, v.s * Math.exp(-e.deltaY * 0.0025)));
+    const k = ns / v.s;
+    setView({ s: ns, x: p.x - (p.x - v.x) * k, y: p.y - (p.y - v.y) * k });
   };
 
   const undo = () => {
@@ -205,26 +297,39 @@ export function Artboard({ animal, count, showOnboarding, t, onOnboarded, onSubm
           </button>
         ) : null}
         <div
-          ref={canvasRef}
+          ref={boardRef}
           className={`od-v2-canvas${tool === "eraser" ? " erasing" : ""}`}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
           onPointerCancel={onPointerUp}
+          onWheel={onWheel}
           data-testid="od-canvas"
+          data-zoom={zoom.s.toFixed(2)}
         >
-          {hint && hintSrc ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img className="hint" src={hintSrc} alt="" aria-hidden />
-          ) : null}
-          <svg className="ink" viewBox={`0 0 1 ${aspect}`} preserveAspectRatio="xMidYMid meet" aria-hidden>
-            <g fill="none" stroke="#111" strokeWidth={BRUSH_PX / BOARD_W} strokeLinecap="round" strokeLinejoin="round">
-              {strokes.map((s, i) => (
-                <path key={i} d={strokeToPath(s)} />
-              ))}
-            </g>
-          </svg>
+          <div
+            ref={canvasRef}
+            className="od-v2-zoom"
+            style={{ transform: zoom.s === 1 ? undefined : `translate(${zoom.x}px, ${zoom.y}px) scale(${zoom.s})` }}
+          >
+            {hint && hintSrc ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img className="hint" src={hintSrc} alt="" aria-hidden />
+            ) : null}
+            <svg className="ink" viewBox={`0 0 1 ${aspect}`} preserveAspectRatio="xMidYMid meet" aria-hidden>
+              <g fill="none" stroke="#111" strokeWidth={BRUSH_PX / BOARD_W} strokeLinecap="round" strokeLinejoin="round">
+                {strokes.map((s, i) => (
+                  <path key={i} d={strokeToPath(s)} />
+                ))}
+              </g>
+            </svg>
+          </div>
         </div>
+        {zoom.s > 1.02 ? (
+          <button type="button" className="od-v2-zoomreset" onClick={() => setView(NO_ZOOM)} data-testid="od-zoom-reset">
+            {`${zoom.s.toFixed(1)}× · Thu nhỏ`}
+          </button>
+        ) : null}
         <button type="button" className="tool" style={{ left: 63 }} aria-label={t({ en: "Undo", vi: "Hoàn tác" })} onClick={undo} disabled={coach === null && history.length === 0}>
           <V2Icon name="undo.svg" size={40} />
         </button>

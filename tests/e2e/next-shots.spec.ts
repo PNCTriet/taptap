@@ -12,7 +12,7 @@ test.describe("next review frames", () => {
 
   test("mobile 390x844: landing, card open, card screen, passport", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto("/");
+    await page.goto("/taptap");
     await page.waitForLoadState("networkidle");
     await page.screenshot({ path: `${shots}/next-landing.png` });
 
