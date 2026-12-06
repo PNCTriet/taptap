@@ -97,7 +97,8 @@ export function OffdayMapAdmin() {
     const id = navigator.geolocation.watchPosition(
       (position) => setLiveFix({ lat: position.coords.latitude, lng: position.coords.longitude, acc: position.coords.accuracy }),
       (error) => {
-        setNotice(gpsErrorText(tx, error.code === 1 ? "denied" : error.code === 3 ? "timeout" : "unavailable"));
+        if (error.code === 3) return; // still waiting for a fix; the watch keeps running
+        setNotice(gpsErrorText(tx, error.code === 1 ? "denied" : "unavailable"));
         setFollowGps(false);
       },
       { enableHighAccuracy: true, maximumAge: 2000, timeout: 20000 }
@@ -552,6 +553,27 @@ export function OffdayMapAdmin() {
             aria-pressed={followGps}
             data-testid="offday-follow"
             onClick={() => {
+              if (!followGps && navigator.geolocation) {
+                // Ask from the tap itself: iOS Safari shows the permission prompt reliably only here.
+                setNotice(tx("Finding your position…", "Đang tìm vị trí…"));
+                navigator.geolocation.getCurrentPosition(
+                  (position) => {
+                    setLiveFix({ lat: position.coords.latitude, lng: position.coords.longitude, acc: position.coords.accuracy });
+                    setNotice(
+                      doc?.calibration.transform
+                        ? null
+                        : tx(
+                            "GPS is on. The dot shows on the map once 3 points have GPS.",
+                            "Đã có GPS. Chấm vị trí sẽ hiện trên bản đồ khi có đủ 3 điểm GPS (mốc hoặc chuồng)."
+                          )
+                    );
+                  },
+                  (error) => {
+                    setNotice(gpsErrorText(tx, error.code === 1 ? "denied" : error.code === 3 ? "timeout" : "unavailable"));
+                  },
+                  { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 }
+                );
+              }
               setFollowGps((on) => !on);
               if (followGps) setLiveFix(null);
             }}
