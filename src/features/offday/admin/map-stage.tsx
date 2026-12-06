@@ -36,6 +36,9 @@ export function IllustratedMap({
   you,
   others = [],
   tracks = [],
+  youOutside = false,
+  onYouDrop,
+  youDragLabel,
   onTap,
   onPinMove,
   onPinSelect,
@@ -52,7 +55,12 @@ export function IllustratedMap({
   ghost: Point | null;
   you: Point | null;
   /** Other phones on the live channel. */
-  others?: Array<Point & { id: string; name: string; trail?: Point[] }>;
+  others?: Array<Point & { id: string; name: string; trail?: Point[]; outside?: boolean }>;
+  /** Your GPS fell outside the drawing and is shown pinned to the edge. */
+  youOutside?: boolean;
+  /** Drag "you" to where you really stand: the page turns that into a calibration anchor. */
+  onYouDrop?: (point: Point) => void;
+  youDragLabel?: string;
   /** Saved tracklogs drawn under everything (admin "Tracklog" view). */
   tracks?: Array<{ id: string; color: string; points: Point[] }>;
   onTap: (point: Point) => void;
@@ -73,6 +81,7 @@ export function IllustratedMap({
   const touchedRef = useRef(false);
   const [view, setView] = useState<View>(viewRef.current);
   const [fitWidth, setFitWidth] = useState(320);
+  const [youDrag, setYouDrag] = useState<Point | null>(null);
   const pointers = useRef(new Map<number, { x: number; y: number }>());
   const gesture = useRef<{
     moved: boolean;
@@ -266,7 +275,41 @@ export function IllustratedMap({
             style={{ left: `${ghost.mapX}%`, top: `${ghost.mapY}%` }}
           />
         ) : null}
-        {you ? (
+        {you && onYouDrop ? (
+          <button
+            type="button"
+            data-testid="offday-you"
+            aria-label={youDragLabel}
+            title={youDragLabel}
+            onPointerDown={(event) => {
+              event.stopPropagation();
+              touchedRef.current = true;
+              event.currentTarget.setPointerCapture(event.pointerId);
+              setYouDrag({ mapX: you.mapX, mapY: you.mapY });
+            }}
+            onPointerMove={(event) => {
+              if (!youDrag) return;
+              const point = percentFromClient(event.clientX, event.clientY);
+              if (point) setYouDrag(point);
+            }}
+            onPointerUp={() => {
+              const dropped = youDrag;
+              setYouDrag(null);
+              if (dropped && Math.hypot(dropped.mapX - you.mapX, dropped.mapY - you.mapY) > 0.3) onYouDrop(dropped);
+            }}
+            className="absolute z-40 flex min-h-11 min-w-11 -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center"
+            style={{ left: `${(youDrag ?? you).mapX}%`, top: `${(youDrag ?? you).mapY}%` }}
+          >
+            <span
+              className={`h-5 w-5 rounded-full border-[2px] border-[#111] ${youOutside ? "animate-pulse bg-[#ff8787]" : "bg-[#fff3a6]"}`}
+            />
+            {youOutside || youDrag ? (
+              <span className="absolute top-full mt-0.5 whitespace-nowrap rounded-full border-[1.5px] border-[#111] bg-white px-2 py-0.5 text-[11px] font-semibold">
+                {youDragLabel}
+              </span>
+            ) : null}
+          </button>
+        ) : you ? (
           <span
             aria-hidden="true"
             className="pointer-events-none absolute z-30 h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-[1.5px] border-[#111] bg-[#fff3a6]"
@@ -329,7 +372,9 @@ export function IllustratedMap({
             className="pointer-events-none absolute z-30 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center"
             style={{ left: `${other.mapX}%`, top: `${other.mapY}%` }}
           >
-            <span className="grid h-6 w-6 place-items-center rounded-full border-2 border-white bg-[#e8590c] text-[11px] font-bold text-white shadow">
+            <span
+              className={`grid h-6 w-6 place-items-center rounded-full border-2 bg-[#e8590c] text-[11px] font-bold text-white shadow ${other.outside ? "border-dashed border-[#111] opacity-70" : "border-white"}`}
+            >
               {other.name.trim().charAt(0).toUpperCase() || "?"}
             </span>
             <span className="mt-0.5 max-w-24 truncate rounded bg-white/90 px-1 text-[11px] font-semibold">{other.name}</span>
