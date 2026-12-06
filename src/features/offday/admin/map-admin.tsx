@@ -917,6 +917,15 @@ export function OffdayMapAdmin() {
               {tx("Nearest enclosure", "Chuồng gần nhất")}
             </button>
           ) : null}
+          <a
+            href="/api/offday/report"
+            target="_blank"
+            rel="noreferrer"
+            data-testid="offday-report"
+            className={quietButton}
+          >
+            {tx("Today's report (PDF)", "Báo cáo hôm nay (PDF)")}
+          </a>
           <button
             type="button"
             data-testid="offday-tracklog"

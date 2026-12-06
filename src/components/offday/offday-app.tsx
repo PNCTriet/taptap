@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useExplorer } from "@/context/explorer-context";
 import { ANIMALS, FIRST_ANIMAL, MEMORIAL_ANIMAL, getAnimal } from "@/data/offday/animals";
 import { WRAPPED_PATH } from "@/lib/offday/map";
+import { syncMedia } from "@/lib/offday/media-sync";
 import { emptyState, loadState, resetState, saveState, withDrawing, type OffdayDrawing, type OffdayState } from "@/lib/offday/state";
 import { Artboard } from "./artboard";
 import { IntroScreen, StoryScreen, markStorySeen, storySeen } from "./intro";
@@ -98,6 +99,14 @@ export function OffDayApp() {
     if (state.user && state.user.email === email && email) return;
     update((s) => ({ ...s, user: { name: user.displayName || user.name || email, email } }));
   }, [screen.name, hydrated, isAuthenticated, user, state.user, update]);
+
+  // Signed-in visitors: keep a copy of drawings / photos on the server for the organisers
+  // (also sends drawings made before this existed, the next time the app is opened).
+  useEffect(() => {
+    if (!hydrated || !isAuthenticated || screen.name === "loading") return;
+    const timer = window.setTimeout(() => void syncMedia(state), 1500);
+    return () => window.clearTimeout(timer);
+  }, [hydrated, isAuthenticated, state, screen.name]);
 
   // The OAuth return lands on the map; the sign-in screen moves on once the account is known.
   useEffect(() => {
