@@ -26,6 +26,8 @@ import { fetchSharedMapDocument } from "@/lib/offday/calibration";
 import { haversine, type TrackPoint } from "@/lib/offday/track";
 import { toCsv, toGpx, uploadTrack, type OffdayTrackLog } from "@/lib/offday/tracklog";
 import { useLivePeers } from "@/components/offday/use-live";
+import { createClientSupabaseClient } from "@/lib/supabase/client";
+import { isSupabasePublicEnvConfigured } from "@/lib/env";
 
 type Mode = "calibrate" | "enclosures";
 
@@ -234,7 +236,24 @@ export function OffdayMapAdmin() {
   }
 
   // Everyone on the visitor map right now (team testing): watch only, the admin page does not share.
-  const { peers, connected: liveConnected } = useLivePeers(null);
+  // In field mode the admin phone also shares its position, so admins in the field see each other.
+  const [myName, setMyName] = useState("Admin");
+  useEffect(() => {
+    if (!isSupabasePublicEnvConfigured()) return;
+    void createClientSupabaseClient()
+      .auth.getUser()
+      .then(({ data }) => {
+        const meta = (data.user?.user_metadata ?? {}) as { full_name?: string; name?: string };
+        const name = meta.full_name || meta.name || data.user?.email?.split("@")[0];
+        if (name) setMyName(`${name} (admin)`);
+      })
+      .catch(() => undefined);
+  }, []);
+  const meLive = useMemo(
+    () => (followGps && liveFix ? { name: myName, lat: liveFix.lat, lng: liveFix.lng, acc: liveFix.acc } : null),
+    [followGps, liveFix, myName]
+  );
+  const { peers, connected: liveConnected } = useLivePeers(meLive);
 
   /** Publish to the shared store a moment after the last edit, so visitors' phones get it. */
   function schedulePush(delay = 900) {
@@ -702,8 +721,8 @@ export function OffdayMapAdmin() {
     }
     if (!projection) return [];
     return peers.flatMap((peer) => {
-      const p = clampToMap(projectLatLng(projection, peer.lat, peer.lng));
-      if (!p) return [];
+      const raw = projectLatLng(projection, peer.lat, peer.lng);
+      const p = { ...pinToEdge(raw), outside: isOutside(raw) };
       const trail = (peerTrails.current.get(peer.id) ?? []).flatMap((q) => {
         const at = clampToMap(projectLatLng(projection, q.lat, q.lng));
         return at ? [at] : [];
@@ -754,11 +773,54 @@ export function OffdayMapAdmin() {
     return latLngToMapPercent(projection, enclosure.lat, enclosure.lng);
   }, [projection, enclosure]);
 
-  const you = useMemo(() => {
+  /** Your dot: pinned to the edge when the fit puts it off the drawing (or in the middle before any fit). */
+  const youAt = useMemo(() => {
     const at = liveFix ?? lastFix;
-    if (!projection || !at) return null;
-    return clampToMap(projectLatLng(projection, at.lat, at.lng));
+    if (!at) return null;
+    if (!projection) return { point: { mapX: 50, mapY: 50 }, outside: true };
+    const raw = projectLatLng(projection, at.lat, at.lng);
+    return { point: pinToEdge(raw), outside: isOutside(raw) };
   }, [projection, lastFix, liveFix]);
+  const you = youAt?.point ?? null;
+
+  /** Dragged "you" to the right spot: that spot + this GPS fix becomes a new calibration anchor. */
+  function onYouDrop(point: { mapX: number; mapY: number }) {
+    const at = liveFix ?? (lastFix ? { lat: lastFix.lat, lng: lastFix.lng, acc: lastFix.accuracyMeters } : null);
+    if (!doc || !at) return;
+    if (doc.calibration.anchors.length >= MAX_ANCHORS) {
+      setNotice(tx(`${MAX_ANCHORS} anchors is the limit.`, `Tối đa ${MAX_ANCHORS} mốc.`));
+      return;
+    }
+    const id = `anchor-${crypto.randomUUID()}`;
+    commitFrom((current) => ({
+      ...current,
+      calibration: {
+        ...current.calibration,
+        anchors: [
+          ...current.calibration.anchors,
+          {
+            id,
+            mapX: Math.min(100, Math.max(0, point.mapX)),
+            mapY: Math.min(100, Math.max(0, point.mapY)),
+            lat: at.lat,
+            lng: at.lng,
+            accuracyMeters: Math.round(at.acc),
+            samples: 1,
+            editedAt: new Date().toISOString(),
+          },
+        ],
+      },
+    }));
+    setMode("calibrate");
+    setAnchorId(id);
+    setPlacingAnchor(false);
+    setNotice(
+      tx(
+        `Anchor added where you dropped yourself (GPS ±${Math.round(at.acc)} m). The map refits around it.`,
+        `Đã thêm mốc tại chỗ anh kéo tới (GPS ±${Math.round(at.acc)} m). Bản đồ tự căn lại quanh mốc này.`
+      )
+    );
+  }
 
   if (!doc || !enclosure) {
     return <p className="font-be text-[17px] text-[#111]">{tx("Opening the map…", "Đang mở bản đồ…")}</p>;
@@ -1058,6 +1120,13 @@ export function OffdayMapAdmin() {
                   : null
               }
               you={you}
+              youOutside={youAt?.outside ?? false}
+              onYouDrop={onYouDrop}
+              youDragLabel={
+                youAt?.outside
+                  ? tx("Off the map: drag me to where I stand", "Ngoài bản đồ: kéo tôi về đúng chỗ")
+                  : tx("Drag me to where I really stand", "Kéo tôi về đúng chỗ đang đứng")
+              }
               others={others}
               tracks={trackLines}
               onTap={onTap}
@@ -1442,6 +1511,15 @@ function calibrationLabel(
 function fitText(tx: (en: string, vi: string) => string, fit: ControlFit) {
   const m = Math.round(fit.errorMeters);
   return fit.ignored ? tx(`left out · ${m} m off`, `bị bỏ qua · lệch ${m} m`) : tx(`${m} m off`, `lệch ${m} m`);
+}
+
+function isOutside(point: { mapX: number; mapY: number }) {
+  return point.mapX < 0 || point.mapX > 100 || point.mapY < 0 || point.mapY > 100;
+}
+
+/** Admin view: never hide a phone, pin it to the edge so it can be found (and dragged back). */
+function pinToEdge(point: { mapX: number; mapY: number }) {
+  return { mapX: Math.min(99, Math.max(1, point.mapX)), mapY: Math.min(99, Math.max(1, point.mapY)) };
 }
 
 /** Inside the drawing: clamp to the edge; far outside (left the zoo or a bad fix): hide. */

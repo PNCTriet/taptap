@@ -25,6 +25,8 @@ interface PhotoStudioProps {
   onConfirm: (backdrop: PhotoBackdrop) => void;
 }
 
+const MAX_ZOOM = 5;
+
 export function PhotoStudio({ initial, onCancel, onConfirm }: PhotoStudioProps) {
   const [step, setStep] = useState<"capture" | "filter">(initial ? "filter" : "capture");
   const [photoSrc, setPhotoSrc] = useState<string>(initial?.src ?? "");
@@ -36,6 +38,15 @@ export function PhotoStudio({ initial, onCancel, onConfirm }: PhotoStudioProps) 
   const [camReady, setCamReady] = useState(false);
   const [busy, setBusy] = useState(false);
 
+  /** Pinch zoom on the live camera: 1× to MAX_ZOOM×. Uses the camera's own zoom when it has one. */
+  const [zoom, setZoom] = useState(1);
+  const zoomRef = useRef(1);
+  const pinch = useRef<{ pointers: Map<number, { x: number; y: number }>; startDist: number; startZoom: number }>({
+    pointers: new Map(),
+    startDist: 0,
+    startZoom: 1,
+  });
+  const hwZoom = useRef<{ min: number; max: number } | null>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -59,6 +70,11 @@ export function PhotoStudio({ initial, onCancel, onConfirm }: PhotoStudioProps) 
           return;
         }
         streamRef.current = stream;
+        zoomRef.current = 1;
+        setZoom(1);
+        const track = stream.getVideoTracks()[0];
+        const caps = (track?.getCapabilities?.() ?? {}) as { zoom?: { min: number; max: number } };
+        hwZoom.current = caps.zoom && caps.zoom.max > caps.zoom.min ? { min: caps.zoom.min, max: caps.zoom.max } : null;
         if (videoRef.current) {
           videoRef.current.srcObject = stream;
           videoRef.current.play().catch(() => {});
@@ -111,15 +127,62 @@ export function PhotoStudio({ initial, onCancel, onConfirm }: PhotoStudioProps) 
     };
   }, [step, photoSrc, filterId]);
 
+  /** Camera zoom when the phone exposes it (sharper), otherwise a digital crop. */
+  const applyZoom = (next: number) => {
+    const z = Math.min(MAX_ZOOM, Math.max(1, next));
+    zoomRef.current = z;
+    setZoom(z);
+    const hw = hwZoom.current;
+    const track = streamRef.current?.getVideoTracks()[0];
+    if (hw && track) {
+      const value = Math.min(hw.max, Math.max(hw.min, hw.min * z));
+      void track.applyConstraints({ advanced: [{ zoom: value } as MediaTrackConstraintSet] }).catch(() => {
+        hwZoom.current = null;
+      });
+    }
+  };
+  /** Part of the zoom the camera could not do itself, applied as a centre crop. */
+  const digitalZoom = () => {
+    const hw = hwZoom.current;
+    if (!hw) return zoom;
+    return Math.max(1, (hw.min * zoom) / hw.max);
+  };
+
+  const onPinchDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    const p = pinch.current;
+    p.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    e.currentTarget.setPointerCapture(e.pointerId);
+    if (p.pointers.size === 2) {
+      const [a, b] = [...p.pointers.values()];
+      p.startDist = Math.hypot(a!.x - b!.x, a!.y - b!.y) || 1;
+      p.startZoom = zoomRef.current;
+    }
+  };
+  const onPinchMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const p = pinch.current;
+    if (!p.pointers.has(e.pointerId)) return;
+    p.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (p.pointers.size !== 2) return;
+    const [a, b] = [...p.pointers.values()];
+    applyZoom(p.startZoom * (Math.hypot(a!.x - b!.x, a!.y - b!.y) / p.startDist));
+  };
+  const onPinchUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    pinch.current.pointers.delete(e.pointerId);
+  };
+
   const snapPhoto = async () => {
     const v = videoRef.current;
     if (!v || !v.videoWidth || !v.videoHeight || busy) return;
     setBusy(true);
     try {
       const c = document.createElement("canvas");
-      c.width = v.videoWidth;
-      c.height = v.videoHeight;
-      c.getContext("2d")?.drawImage(v, 0, 0, c.width, c.height);
+      // Keep what the zoomed viewfinder shows: a centre crop of the frame.
+      const crop = digitalZoom();
+      const sw = v.videoWidth / crop;
+      const sh = v.videoHeight / crop;
+      c.width = Math.round(sw);
+      c.height = Math.round(sh);
+      c.getContext("2d")?.drawImage(v, (v.videoWidth - sw) / 2, (v.videoHeight - sh) / 2, sw, sh, 0, 0, c.width, c.height);
       const blob = await new Promise<Blob | null>((resolve) => c.toBlob(resolve, "image/jpeg", 0.92));
       const compressed = blob ? await compressPhotoBlob(blob) : c.toDataURL("image/jpeg", 0.88);
       if (compressed) {
@@ -200,15 +263,28 @@ export function PhotoStudio({ initial, onCancel, onConfirm }: PhotoStudioProps) 
 
   const renderLiveViewfinder = () => {
     const videoEl = (
-      <div className="od-v2-ps-live-wrap">
+      <div
+        className="od-v2-ps-live-wrap"
+        style={{ touchAction: "none" }}
+        data-testid="od-photo-live"
+        onPointerDown={onPinchDown}
+        onPointerMove={onPinchMove}
+        onPointerUp={onPinchUp}
+        onPointerCancel={onPinchUp}
+      >
         <video
           ref={videoRef}
           playsInline
           muted
           autoPlay
           className="od-v2-ps-video"
-          style={{ filter: activeSpec.previewCss }}
+          style={{ filter: activeSpec.previewCss, transform: `scale(${digitalZoom()})` }}
         />
+        {zoom > 1.05 ? (
+          <span className="od-v2-ps-zoom" aria-live="polite">
+            {zoom.toFixed(1)}×
+          </span>
+        ) : null}
         {activeSpec.leak ? <span className={`od-v2-ps-leak ${activeSpec.leak}`} aria-hidden /> : null}
         {activeSpec.vignette > 0 ? (
           <span
