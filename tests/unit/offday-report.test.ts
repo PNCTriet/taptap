@@ -47,4 +47,27 @@ describe("testflight report", () => {
     expect(html.match(/<polyline /g)?.length).toBeGreaterThanOrEqual(2);
     expect(html).toContain("Ngọc Hải Đông");
   });
+
+  it("ignores GPS fixes outside the zoo (sign-in at home) in the distance", () => {
+    const doc = createEmptyAdminMap();
+    doc.calibration.anchors = [
+      { id: "a1", mapX: 10, mapY: 15, ...ground(10, 15), accuracyMeters: 5, samples: 3 },
+      { id: "a2", mapX: 85, mapY: 20, ...ground(85, 20), accuracyMeters: 5, samples: 3 },
+      { id: "a3", mapX: 20, mapY: 85, ...ground(20, 85), accuracyMeters: 5, samples: 3 },
+    ];
+    const start = Date.parse("2026-12-06T08:00:00+07:00");
+    const inZoo = walk(start + 3600_000, [[60, 90], [64, 27]]);
+    const home = [0, 1, 2].map((i) => ({ lat: 10.85, lng: 106.77, t: start + i * 60_000, acc: 10 }));
+    const render = (points: typeof inZoo) =>
+      renderReportHtml({
+        date: "2026-12-06",
+        doc: applyCalibration(doc),
+        logs: [{ userId: "u1", name: "A", email: null, source: "visitor", startedAt: start, finishedAt: null, updatedAt: "", points }],
+        drawings: [],
+        states: [],
+      });
+    const km = (html: string) => html.match(/Tổng quãng đường<\/small><em>([\d.]+)/)?.[1];
+    expect(km(render([...home, ...inZoo]))).toBe(km(render(inZoo)));
+    expect(render([...home, ...inZoo])).toContain("đã bỏ 3 điểm");
+  });
 });

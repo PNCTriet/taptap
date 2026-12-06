@@ -26,6 +26,12 @@ describe("Off Day GPS track", () => {
     expect(paceLabel(stats.paceSecPerKm)).toMatch(/^\d+:\d\d \/km$/);
   });
 
+  it("does not count the jump from home to the zoo after a GPS gap", () => {
+    const zoo = walk(11);
+    const withHome: OffdayTrack = { ...zoo, points: [{ lat: 10.85, lng: 106.77, t: T0 - 3600_000, acc: 10 }, ...zoo.points] };
+    expect(trackStats(withHome).distanceMeters).toBeCloseTo(trackStats(zoo).distanceMeters, 5);
+  });
+
   it("drops inaccurate fixes, jitter while standing, and GPS jumps", () => {
     let track = walk(2);
     const n = track.points.length;
