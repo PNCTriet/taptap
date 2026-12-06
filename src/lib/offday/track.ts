@@ -22,6 +22,8 @@ const MAX_SPEED = 4.5;
 /** Below this the visitor is standing (drawing, looking at animals). */
 const MOVING_SPEED = 0.35;
 export const GAP_SEC = 120;
+/** m/s; faster hops are GPS jumps (or a vehicle), not part of the walk. */
+const MAX_WALK_SPEED = 4;
 const MAX_POINTS = 6000;
 
 export function emptyTrack(now = Date.now()): OffdayTrack {
@@ -107,6 +109,8 @@ export function trackStats(track: OffdayTrack | null): TrackStats {
     const b = pts[i]!;
     const d = haversine(a, b);
     const dt = (b.t - a.t) / 1000;
+    // A jump after a GPS gap (phone asleep / app closed) or faster than a run is not walked distance.
+    if ((dt > GAP_SEC && d > 60) || (dt > 0 && d / dt > MAX_WALK_SPEED) || (dt <= 0 && d > 30)) continue;
     distance += d;
     if (dt > 0 && dt <= GAP_SEC && d / dt >= MOVING_SPEED) moving += dt;
   }

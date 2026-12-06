@@ -19,6 +19,8 @@ export type ReportInput = {
 };
 
 const VN_OFFSET = 7 * 3600_000;
+/** Thảo Cầm Viên, used only when the map has no GPS fit yet. */
+const ZOO_CENTER = { lat: 10.7876, lng: 106.7058 };
 export function vnDay(t: number) {
   return new Date(t + VN_OFFSET).toISOString().slice(0, 10);
 }
@@ -27,12 +29,26 @@ export function renderReportHtml(input: ReportInput): string {
   const { date, doc } = input;
   const DATE = date.split("-").reverse().join("/");
   const projection = doc ? projectionFor(doc) : null;
+  // Only fixes inside the zoo count: signing in at home or on the way must not add kilometres.
+  const onMap = (p: { lat: number; lng: number }) => {
+    if (projection) {
+      const q = projectLatLng(projection, p.lat, p.lng);
+      return q.mapX >= -4 && q.mapX <= 104 && q.mapY >= -4 && q.mapY <= 104;
+    }
+    return haversine(p, ZOO_CENTER) <= 900;
+  };
+  let droppedOff = 0;
   const dayLogs = input.logs
-    .map((l) => ({ ...l, points: l.points.filter((p) => vnDay(p.t) === date).sort((a, b) => a.t - b.t) }))
+    .map((l) => {
+      const today = l.points.filter((p) => vnDay(p.t) === date);
+      const kept = today.filter(onMap);
+      droppedOff += today.length - kept.length;
+      return { ...l, points: kept.sort((a, b) => a.t - b.t) };
+    })
     .filter((l) => l.points.length > 1);
   const logs = dayLogs.map((l) => ({ name: l.name || l.email || "?", userId: l.userId, source: l.source, startedAt: l.startedAt, points: l.points as TrackPoint[] }));
   const dayDrawings = input.drawings.filter((d) => vnDay(Date.parse(d.createdAt)) === date);
-const COLORS = ["#ff5a36", "#2f6bff", "#12a150", "#b23bd6", "#f2a900", "#00a3b4"];
+const COLORS = ["#FF9500", "#007AFF", "#34C759", "#AF52DE", "#FF2D55", "#32ADE6"];
 const fmtTime = (t: number) => new Date(t).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Ho_Chi_Minh" });
 const hours = (s: number) => (s >= 3600 ? `${Math.floor(s / 3600)}h${String(Math.round((s % 3600) / 60)).padStart(2, "0")}` : `${Math.round(s / 60)}′`);
 const esc = (s: string) => s.replace(/[<>&"]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;" })[c]!);
@@ -140,10 +156,10 @@ const recs = [
 ];
 
 const card = (p: (typeof people)[number]) => {
-  const v = [...p.visited.keys()].map((id) => enclosures.find((e) => e.id === id)!.emoji).join(" ") || "—";
+  const v = [...p.visited.keys()].map((id) => `<span>${enclosures.find((e) => e.id === id)!.emoji}</span>`).join("") || "—";
   const pics = (drawingsBy[p.userId] ?? []).slice(0, 5).map((d) => `<span class="pic">${d.photoDataUrl ? `<img src="${d.photoDataUrl}">` : ""}<img src="${d.dataUrl}"></span>`).join("");
   return `<div class="person" style="--c:${p.color}">
-    <div class="ph"><i></i><b>${esc(p.name)}</b>${p.source === "admin" ? '<span class="tag">admin · thực địa</span>' : ""}<span class="time">${fmtTime(p.first)}–${fmtTime(p.last)}</span></div>
+    <div class="ph"><i></i><b>${esc(p.name)}</b>${p.source === "admin" ? '<span class="tag">admin</span>' : ""}<span class="time">${fmtTime(p.first)}–${fmtTime(p.last)}</span></div>
     <div class="nums"><div><em>${(p.st.distanceMeters / 1000).toFixed(2)}</em><small>km</small></div><div><em>${hours(p.st.movingSec)}</em><small>di chuyển</small></div><div><em>${p.sp.length}</em><small>điểm dừng</small></div><div><em>${p.passed.size}</em><small>chuồng đi qua</small></div></div>
     <div class="row"><span>Dừng lại ở</span><span class="emo">${v}</span></div>
     <div class="row"><span>Tranh đã vẽ</span><span>${(drawingsBy[p.userId] ?? []).length}${(drawingsBy[p.userId] ?? []).length ? ` · TB ${Math.round((drawingsBy[p.userId] ?? []).reduce((s, d) => s + d.durationSec, 0) / (drawingsBy[p.userId] ?? []).length)}s/tranh` : ""}</span></div>
@@ -182,64 +198,76 @@ const hotMax = Math.max(1, ...hot.map((h) => h.min));
 const hotHtml = hot.length
   ? hot.map((h) => `<div class="hot"><label>${h.e.emoji} ${esc(h.e.name)}</label><div class="hb"><i style="width:${(h.min / hotMax) * 100}%"></i></div><span>${h.min}′ · ${h.people} người</span></div>`).join("")
   : '<p class="muted">Chưa có ai dừng ở chuồng nào (cần GPS chuồng trên bản đồ admin).</p>';
+const ICON = {
+  map: '<svg viewBox="0 0 24 24"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14M15 6v14"/></svg>',
+  people: '<svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c.6-3.4 3-5 6-5s5.4 1.6 6 5"/><path d="M16 4.6a3 3 0 0 1 0 6M17.5 15c2 .5 3.2 2 3.5 5"/></svg>',
+  spark: '<svg viewBox="0 0 24 24"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6"/></svg>',
+  flag: '<svg viewBox="0 0 24 24"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg>',
+};
+const weekday = new Date(`${date}T12:00:00+07:00`).toLocaleDateString("vi-VN", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Ho_Chi_Minh" });
 const html = `<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"><title>Off Day · Testflight ${DATE}</title>
-<link href="https://fonts.googleapis.com/css2?family=Quicksand:wght@500;600;700&display=swap" rel="stylesheet">
 <style>
 @page{size:A4;margin:0}*{box-sizing:border-box;margin:0;padding:0}
-body{width:210mm;height:297mm;font-family:Quicksand,system-ui,sans-serif;color:#1d1b20;background:#f6f3ee;padding:9mm 9mm 7mm;display:flex;flex-direction:column;gap:3.2mm;font-size:8.6pt;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+body{width:210mm;height:297mm;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",Helvetica,Arial,sans-serif;color:#1D1D1F;background:#F2F2F7;padding:10mm 9mm 7mm;display:flex;flex-direction:column;gap:3.4mm;font-size:8.4pt;line-height:1.35;-webkit-font-smoothing:antialiased;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 header{display:flex;justify-content:space-between;align-items:flex-end}
-.k{font-size:7pt;letter-spacing:.18em;text-transform:uppercase;color:#8a8478;font-weight:700}
-h1{font-size:21pt;line-height:1;font-weight:700;letter-spacing:-.01em}h1 span{color:#ff5a36}
-.sub{color:#6b665e;font-size:8.4pt;margin-top:1mm}
-.kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:2.4mm}
-.kpi{background:#fff;border-radius:3.5mm;padding:2.6mm 3mm;border:1px solid #ebe5da}
-.kpi em{display:block;font-style:normal;font-size:16pt;font-weight:700;line-height:1.05}.kpi small{color:#8a8478;font-weight:600}
+.k{font-size:7.2pt;letter-spacing:.04em;text-transform:uppercase;color:#6E6E73;font-weight:600}
+h1{font-size:22pt;line-height:1.05;font-weight:700;letter-spacing:-.02em;margin-top:.6mm}
+.sub{color:#6E6E73;font-size:8pt;text-align:right}
+.card{background:#fff;border-radius:4.5mm;padding:3.6mm 4mm;display:flex;flex-direction:column;min-height:0}
+.ct{display:flex;align-items:center;gap:1.6mm;font-size:9.4pt;font-weight:600;color:var(--t,#0071E3);margin-bottom:2mm}.ct svg{width:3.8mm;height:3.8mm;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.ct small{margin-left:auto;color:#6E6E73;font-weight:500;font-size:7.2pt}
+.kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:2.6mm}
+.kpi{background:#fff;border-radius:4.5mm;padding:3mm 3.4mm}
+.kpi small{display:block;font-weight:600;font-size:7.6pt;color:#1D1D1F}
+.kpi em{display:block;font-style:normal;font-size:17pt;font-weight:700;letter-spacing:-.02em;line-height:1.1;color:var(--t)}.kpi em span{font-size:8.5pt;font-weight:600;margin-left:.6mm}
 .grid{display:grid;grid-template-columns:1.55fr 1fr;gap:3mm;flex:1;min-height:0}
-.panel{background:#fff;border-radius:4mm;border:1px solid #ebe5da;padding:3mm;display:flex;flex-direction:column;min-height:0}
-.panel h2{font-size:9.5pt;font-weight:700;margin-bottom:1.6mm;display:flex;justify-content:space-between;align-items:baseline}.panel h2 small{color:#8a8478;font-weight:600;font-size:7pt}
-.map{position:relative;border-radius:2.5mm;overflow:hidden;background:#fff}
-.map img{display:block;width:100%;opacity:.55}.map svg{position:absolute;inset:0;width:100%;height:100%}
-.map polyline{fill:none;stroke-width:13;stroke-linecap:round;stroke-linejoin:round;stroke-opacity:.9}
-.legend{display:flex;gap:3mm;flex-wrap:wrap;margin-top:1.6mm;color:#6b665e;font-weight:600;font-size:7.4pt}.legend i{display:inline-block;width:5mm;height:1.6mm;border-radius:1mm;margin-right:1mm;vertical-align:middle}
-.tlw{margin-top:2.4mm}.ticks{position:relative;height:3.4mm;margin-left:14mm;color:#8a8478;font-size:6.6pt;font-weight:700}.ticks span{position:absolute;transform:translateX(-50%)}
-.tl{display:flex;align-items:center;gap:1.5mm;margin-top:1.1mm}.tl label{width:12.5mm;font-weight:700;font-size:7.4pt;text-align:right;color:var(--c)}
-.bar{position:relative;flex:1;height:3mm;background:#f3efe8;border-radius:1.5mm;overflow:hidden}.bar i{position:absolute;top:0;bottom:0}.bar i.m{background:var(--c)}.bar i.s{background:var(--c);opacity:.28}
-.people{display:flex;flex-direction:column;gap:2mm;overflow:hidden}
-.person{border-left:1.4mm solid var(--c);background:#fbf9f6;border-radius:2.5mm;padding:2mm 2.6mm}
-.ph{display:flex;align-items:center;gap:1.6mm;flex-wrap:wrap}.ph i{width:2.4mm;height:2.4mm;border-radius:50%;background:var(--c)}.ph b{font-size:9pt}.ph .time{margin-left:auto;color:#8a8478;font-weight:600;font-size:7.4pt}
-.tag{font-size:6.4pt;font-weight:700;background:#1d1b20;color:#fff;border-radius:2mm;padding:.2mm 1.4mm}
-.nums{display:grid;grid-template-columns:repeat(4,1fr);gap:1mm;margin-top:1.2mm}.nums em{display:block;font-style:normal;font-weight:700;font-size:11pt;line-height:1.05}.nums small{color:#8a8478;font-weight:600;font-size:6.6pt}
-.row{display:flex;justify-content:space-between;margin-top:1mm;color:#6b665e;font-weight:600;font-size:7.4pt}.emo{font-size:9pt;letter-spacing:.5mm}
-.pics{display:flex;gap:1.2mm;margin-top:1.4mm}.pic{position:relative;width:13mm;height:13mm;border-radius:1.6mm;border:1px solid #e3ddd2;overflow:hidden;background:#fff}.pic img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.map{position:relative;border-radius:3mm;overflow:hidden;background:#fff;border:.3mm solid #E3E3E8}
+.map img{display:block;width:100%;opacity:.5;filter:grayscale(1)}.map svg{position:absolute;inset:0;width:100%;height:100%}
+.map polyline{fill:none;stroke-width:13;stroke-linecap:round;stroke-linejoin:round;stroke-opacity:.92}
+.legend{display:flex;gap:3.4mm;flex-wrap:wrap;margin-top:1.8mm;color:#6E6E73;font-size:7.2pt}.legend i{display:inline-block;width:2.2mm;height:2.2mm;border-radius:50%;margin-right:1mm;vertical-align:-.2mm}.legend b{color:#1D1D1F;font-weight:600}
+.sep{height:.3mm;background:#E3E3E8;margin:2.6mm 0 2.2mm}
+.h3{font-size:8.6pt;font-weight:600;display:flex;justify-content:space-between;align-items:baseline;margin-bottom:1mm}.h3 small{color:#6E6E73;font-weight:400;font-size:7pt}
+.ticks{position:relative;height:3.4mm;margin-left:14mm;color:#6E6E73;font-size:6.6pt}.ticks span{position:absolute;transform:translateX(-50%)}
+.tl{display:flex;align-items:center;gap:1.5mm;margin-top:1.1mm}.tl label{width:12.5mm;font-weight:600;font-size:7.2pt;text-align:right;color:var(--c)}
+.bar{position:relative;flex:1;height:3mm;background:#F2F2F7;border-radius:1.5mm;overflow:hidden}.bar i{position:absolute;top:0;bottom:0}.bar i.m{background:var(--c)}.bar i.s{background:var(--c);opacity:.3}
+.people{display:flex;flex-direction:column;overflow:hidden}
+.person+.person{border-top:.3mm solid #E3E3E8;margin-top:2.2mm;padding-top:2.2mm}
+.ph{display:flex;align-items:center;gap:1.6mm}.ph i{width:2.4mm;height:2.4mm;border-radius:50%;background:var(--c);flex:none}.ph b{font-size:9.2pt;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ph .time{margin-left:auto;color:#6E6E73;font-size:7.2pt;white-space:nowrap}
+.tag{font-size:6.2pt;font-weight:600;background:#E6E6EB;color:#1D1D1F;border-radius:1.2mm;padding:.2mm 1.2mm;white-space:nowrap}
+.nums{display:grid;grid-template-columns:repeat(4,1fr);gap:1mm;margin-top:1.2mm}.nums em{display:block;font-style:normal;font-weight:700;font-size:12pt;letter-spacing:-.02em;line-height:1.1}.nums em:first-child{color:var(--c)}.nums small{color:#6E6E73;font-size:6.6pt}
+.row{display:flex;gap:2mm;align-items:center;margin-top:1mm;color:#6E6E73;font-size:7.2pt}.row>span:first-child{flex:none}.row>span:last-child{margin-left:auto;text-align:right}.emo{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:.6mm;font-size:8.6pt;color:#1D1D1F}
+.pics{display:grid;grid-template-columns:repeat(5,1fr);gap:1.2mm;margin-top:1.4mm}.pic{position:relative;aspect-ratio:1;border-radius:2mm;overflow:hidden;background:#F2F2F7}.pic img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .bottom{display:grid;grid-template-columns:1.55fr 1fr;gap:3mm}
-ul{padding-left:3.6mm}li{margin:.8mm 0;line-height:1.35}
-.print{position:fixed;right:6mm;top:6mm;font:700 9pt Quicksand,sans-serif;background:#1d1b20;color:#fff;border:0;border-radius:4mm;padding:2mm 4mm;cursor:pointer}@media print{.print{display:none}}
-.hot{display:flex;align-items:center;gap:2mm;margin-top:1mm;font-size:7.6pt}.hot label{width:30mm;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.hb{flex:1;height:2.6mm;background:#f3efe8;border-radius:1.3mm;overflow:hidden}.hb i{display:block;height:100%;background:linear-gradient(90deg,#ff5a36,#f2a900);border-radius:1.3mm}.hot span{width:20mm;text-align:right;color:#6b665e;font-weight:600}.muted{color:#8a8478}
-.note{color:#8a8478;font-size:6.8pt;display:flex;justify-content:space-between}
+ul{list-style:none}li{position:relative;padding-left:3mm;margin:.9mm 0;line-height:1.4}li:before{content:"";position:absolute;left:0;top:1.5mm;width:1.2mm;height:1.2mm;border-radius:50%;background:var(--t,#0071E3)}
+.print{position:fixed;right:6mm;bottom:6mm;font:600 9pt -apple-system,"Helvetica Neue",Arial,sans-serif;background:#0071E3;color:#fff;border:0;border-radius:99px;padding:2mm 4.4mm;cursor:pointer}@media print{.print{display:none}}
+.hot{display:flex;align-items:center;gap:2mm;margin-top:1mm;font-size:7.4pt}.hot label{width:30mm;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.hb{flex:1;height:2.4mm;background:#F2F2F7;border-radius:1.2mm;overflow:hidden}.hb i{display:block;height:100%;background:#0071E3;border-radius:1.2mm}.hot span{width:20mm;text-align:right;color:#6E6E73}.muted{color:#6E6E73}
+.note{color:#8E8E93;font-size:6.6pt;display:flex;justify-content:space-between;gap:4mm}
 </style></head><body>
-<header><div><p class="k">Off Day · Thảo Cầm Viên · Testflight</p><h1>Báo cáo buổi test <span>${DATE}</span></h1><button class="print" onclick="window.print()">In / Lưu PDF</button><p class="sub">${uniqueNames} người thử · ${fmtTime(dayStart)}–${fmtTime(dayEnd)} · dữ liệu GPS ghi tự động từ app</p></div>
-<div style="text-align:right"><p class="k">offday.howlslab.com</p></div></header>
+<button class="print" onclick="window.print()">In / Lưu PDF</button>
+<header><div><p class="k">${esc(weekday)}</p><h1>Báo cáo buổi test Off Day</h1></div>
+<div class="sub">Thảo Cầm Viên · ${fmtTime(dayStart)}–${fmtTime(dayEnd)}<br>offday.howlslab.com · GPS ghi tự động</div></header>
 <section class="kpis">
-<div class="kpi"><em>${uniqueNames}</em><small>người tham gia</small></div>
-<div class="kpi"><em>${totalKm.toFixed(2)}<span style="font-size:9pt"> km</span></em><small>tổng quãng đường</small></div>
-<div class="kpi"><em>${hours(totalMoving)}</em><small>tổng thời gian di chuyển</small></div>
-<div class="kpi"><em>${dayDrawings.length}</em><small>tranh vẽ / ảnh lưu lại</small></div>
-<div class="kpi"><em>${new Set(people.flatMap((p) => [...p.passed])).size}<span style="font-size:9pt">/${ANIMALS.length}</span></em><small>chuồng có người ghé</small></div>
+<div class="kpi" style="--t:#FF9500"><small>Người tham gia</small><em>${uniqueNames}</em></div>
+<div class="kpi" style="--t:#248A3D"><small>Tổng quãng đường</small><em>${totalKm.toFixed(2)}<span>km</span></em></div>
+<div class="kpi" style="--t:#0071E3"><small>Thời gian di chuyển</small><em>${hours(totalMoving)}</em></div>
+<div class="kpi" style="--t:#AF52DE"><small>Tranh vẽ / ảnh</small><em>${dayDrawings.length}</em></div>
+<div class="kpi" style="--t:#FF2D55"><small>Chuồng có người ghé</small><em>${new Set(people.flatMap((p) => [...p.passed])).size}<span>/${ANIMALS.length}</span></em></div>
 </section>
 <section class="grid">
-<div class="panel"><h2>Lộ trình trên bản đồ Off Day <small>○ bắt đầu · ● kết thúc · vòng tròn = điểm dừng</small></h2>
+<div class="card"><div class="ct" style="--t:#0071E3">${ICON.map}Lộ trình trên bản đồ<small>○ bắt đầu · ● kết thúc · vòng = điểm dừng</small></div>
 <div class="map"><img src="/offday/map-v7.png"><svg viewBox="0 0 1715 1085">${routes}${stopDots}${ends}</svg></div>
-<div class="legend">${people.map((p) => `<span><i style="background:${p.color}"></i>${esc(p.name)}${p.source === "admin" ? " (admin)" : ""}</span>`).join("")}</div>
-<div class="tlw"><h2 style="margin:0">Dòng thời gian <small>đậm = đang đi · nhạt = đứng lại · trống = mất GPS</small></h2><div class="ticks">${ticks.join("")}</div>${timeline}</div>
-<div class="tlw"><h2 style="margin:0 0 1mm">Chuồng được ghé <small>phút dừng lại · số người đi qua</small></h2>${hotHtml}</div>
+<div class="legend">${people.map((p) => `<span><i style="background:${p.color}"></i><b>${esc(p.name)}</b>${p.source === "admin" ? " · admin" : ""}</span>`).join("")}</div>
+<div class="sep"></div>
+<div class="h3">Dòng thời gian <small>đậm = đang đi · nhạt = đứng lại · trống = mất GPS</small></div><div class="ticks">${ticks.join("")}</div>${timeline}
+<div class="sep"></div>
+<div class="h3">Chuồng được ghé <small>phút dừng lại · số người đi qua</small></div>${hotHtml}
 </div>
-<div class="panel"><h2>Từng người <small>quãng đường · thời gian · điểm dừng</small></h2><div class="people">${people.map(card).join("")}</div></div>
+<div class="card"><div class="ct" style="--t:#FF9500">${ICON.people}Từng người<small>km · di chuyển · điểm dừng</small></div><div class="people">${people.map(card).join("")}</div></div>
 </section>
 <section class="bottom">
-<div class="panel"><h2>Hành vi ghi nhận</h2><ul>${insights.map((i) => `<li>${i}</li>`).join("")}</ul></div>
-<div class="panel"><h2>Đề xuất</h2><ul>${recs.map((r) => `<li>${r}</li>`).join("")}</ul></div>
+<div class="card" style="--t:#AF52DE"><div class="ct">${ICON.spark}Hành vi ghi nhận</div><ul>${insights.map((i) => `<li>${i}</li>`).join("")}</ul></div>
+<div class="card" style="--t:#248A3D"><div class="ct">${ICON.flag}Đề xuất</div><ul>${recs.map((r) => `<li>${r}</li>`).join("")}</ul></div>
 </section>
-<p class="note"><span>Nguồn: tracklog (offday-tracks), tranh/ảnh (offday-media), bản đồ admin-map.json. Quãng đường theo GPS đã lọc nhiễu; điểm dừng = ở trong 25 m ≥ 2 phút.</span><span>Generated with Claude</span></p>
+<p class="note"><span>Nguồn: tracklog (offday-tracks), tranh/ảnh (offday-media), bản đồ admin-map.json. Chỉ tính điểm GPS trong sở thú${droppedOff ? ` (đã bỏ ${droppedOff} điểm ở ngoài)` : ""}; bỏ các cú nhảy GPS. Điểm dừng = ở trong 25 m ≥ 2 phút.</span><span>Generated with Claude</span></p>
 </body></html>`;
   return html;
 }
