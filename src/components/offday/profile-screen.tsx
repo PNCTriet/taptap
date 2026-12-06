@@ -73,8 +73,8 @@ export function ProfileScreen({
       <ul className="od-v2-abs od-v2-pgrid" aria-label="Bộ sưu tập">
         {ANIMALS.map((animal) => {
           const stored = state.drawings[animal.id];
-          const done = Boolean(stored && !isBlankDrawing(stored.dataUrl));
-          const src = done ? stored!.dataUrl : DOODLE_SRC[animal.id];
+          const done = Boolean(stored && (stored.photoDataUrl || !isBlankDrawing(stored.dataUrl)));
+          const src = stored?.photoDataUrl ?? (done ? stored!.dataUrl : DOODLE_SRC[animal.id]);
           return (
             <li key={animal.id} className={done ? "drawn" : "undrawn"}>
               <span className="th">

@@ -132,9 +132,13 @@ export function ResultScreen({ animal, drawing, count, t, onContinue, notice }: 
         {t(animal.name)}
       </h1>
       <span className="od-v2-text" style={{ left: 91, top: 191, width: 220, lineHeight: "20px", fontSize: 14 }}>{count}</span>
-      <div className="od-v2-abs od-v2-res-art">
+      <div className={`od-v2-abs od-v2-res-art${drawing.photoDataUrl ? " has-photo" : ""}`}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={drawing.dataUrl} alt={t(animal.name)} className={revealed ? `od-m-${pickMotion(animal.id)}` : undefined} />
+        <img
+          src={drawing.photoDataUrl ?? drawing.dataUrl}
+          alt={t(animal.name)}
+          className={revealed ? `od-m-${pickMotion(animal.id)}` : undefined}
+        />
       </div>
       {revealed && !memorial ? <Confetti /> : null}
       {revealed ? (

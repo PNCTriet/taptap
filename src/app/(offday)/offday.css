@@ -81,6 +81,7 @@
 .od-v2-board .count { position: absolute; left: 39px; top: 37px; height: 23px; line-height: 23px; font-size: 16px; z-index: 2; }
 .od-v2-board .name { position: absolute; left: 86px; top: 37px; width: 208px; height: 23px; line-height: 23px; font-size: 16px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; z-index: 2; }
 .od-v2-board .bulb { position: absolute; left: 306px; top: 36px; width: 24px; height: 24px; padding: 0; border: 0; background: none; cursor: pointer; z-index: 3; }
+.od-v2-board .bulb::before { content: ""; position: absolute; inset: -10px; }
 .od-v2-canvas {
   position: absolute; left: 9px; top: 54px; width: 361px; height: 469px; z-index: 1;
   touch-action: none; -webkit-user-select: none; user-select: none; overflow: hidden;
@@ -107,7 +108,8 @@
 @keyframes od-v2-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 .od-v2.is-dark { background: #000; color: #fff; }
 .od-v2.is-dark .od-v2-text, .od-v2.is-dark .od-v2-fact { color: #fff; }
-.od-v2.is-dark .od-v2-logo, .od-v2.is-dark .od-v2-res-art img { filter: invert(1); }
+.od-v2.is-dark .od-v2-logo, .od-v2.is-dark .od-v2-res-art:not(.has-photo) img { filter: invert(1); }
+.od-v2-res-art.has-photo img { border-radius: 16px; box-shadow: 0 10px 26px rgba(0,0,0,.14); }
 .od-v2.is-dark .od-v2-pill { background: #fff; color: #000; }
 
 /* Map */
@@ -253,3 +255,107 @@
 .od-v2-pgrid li.undrawn .th img { opacity: .15; }
 .od-v2-pgrid b { font-size: 12px; line-height: 16px; margin-top: 4px; white-space: nowrap; }
 .od-v2-canvas .od-v2-zoom { position: absolute; left: 0; top: 0; width: 100%; height: 100%; transform-origin: 0 0; will-change: transform; }
+
+/* Photo + Filter + B&W Ink */
+.od-v2-board-photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 1; pointer-events: none; border-radius: 16px; }
+.od-v2-photo-frame { position: relative; width: 100%; height: 100%; background: #fff; padding: 48px 12px 14px; border-radius: 18px; box-sizing: border-box; pointer-events: none; }
+.od-v2-photo-frame.is-board { position: absolute; inset: 0; z-index: 1; }
+.od-v2-photo-frame-head { position: absolute; left: 0; right: 0; top: 10px; height: 28px; display: grid; place-items: center; }
+.od-v2-photo-frame-head img { height: 26px; width: auto; object-fit: contain; }
+.od-v2-photo-frame-win { width: 100%; height: 100%; border-radius: 20px; overflow: hidden; background: #1d1b20; border: 2px solid #fff; box-shadow: inset 0 0 0 1px rgba(0,0,0,.06); }
+.od-v2-photo-frame-win img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+.od-v2-board-tip {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  padding: 8px 14px; border-radius: 999px; background: rgba(29,27,32,.06); color: #6c6872;
+  font-size: 13px; line-height: 18px; white-space: nowrap; pointer-events: none; z-index: 1;
+}
+.od-v2-photo-actions { position: absolute; left: 12px; bottom: 12px; display: flex; gap: 6px; z-index: 4; }
+.od-v2-photo-chip {
+  height: 30px; padding: 0 11px; border: 1.5px solid rgba(29,27,32,.2); border-radius: 999px;
+  background: rgba(255,255,255,.92); color: #1d1b20; font: 700 12px/1 "Quicksand", system-ui, sans-serif;
+  cursor: pointer; backdrop-filter: blur(4px);
+}
+.od-v2-ink-switch {
+  position: absolute; right: 12px; bottom: 12px; display: flex; align-items: center; gap: 8px;
+  padding: 5px 8px; border-radius: 999px; background: rgba(255,255,255,.92);
+  border: 1.5px solid rgba(29,27,32,.18); z-index: 4; backdrop-filter: blur(4px);
+}
+.od-v2-ink-switch .swatch {
+  position: relative; width: 22px; height: 22px; border-radius: 50%; padding: 0; cursor: pointer;
+  border: 2px solid #1d1b20; transition: transform .12s ease;
+}
+.od-v2-ink-switch .swatch::before { content: ""; position: absolute; inset: -10px; }
+.od-v2-ink-switch .swatch.white { background: #ffffff; }
+.od-v2-ink-switch .swatch.black { background: #111111; }
+.od-v2-ink-switch .swatch.is-on { transform: scale(1.16); box-shadow: 0 0 0 2px #fff, 0 0 0 4px #1d1b20; }
+
+.od-v2-photo-studio {
+  position: absolute; inset: 0; z-index: 42; background: #fff;
+  display: flex; flex-direction: column; padding: 62px 20px 24px; box-sizing: border-box;
+}
+.od-v2-ps-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.od-v2-ps-title { font-size: 18px; line-height: 24px; font-weight: 700; color: #1d1b20; }
+.od-v2-ps-close {
+  position: relative; width: 36px; height: 36px; border: 0; border-radius: 50%;
+  background: #f2f0f5; display: grid; place-items: center; cursor: pointer;
+}
+.od-v2-ps-close::before { content: ""; position: absolute; inset: -4px; }
+.od-v2-ps-stage {
+  position: relative; width: 361px; height: 469px; border-radius: 20px; overflow: hidden;
+  background: #1d1b20; flex-shrink: 0; box-shadow: 0 10px 28px rgba(0,0,0,.12);
+}
+.od-v2-ps-stage.has-frame { background: #fff; border: 1.5px solid #e6e3ea; }
+.od-v2-ps-video, .od-v2-ps-preview { width: 100%; height: 100%; object-fit: cover; display: block; }
+.od-v2-ps-live-wrap { position: relative; width: 100%; height: 100%; overflow: hidden; }
+.od-v2-ps-leak { position: absolute; inset: 0; pointer-events: none; mix-blend-mode: screen; }
+.od-v2-ps-leak.warm-left { background: radial-gradient(circle at 0% 35%, rgba(255,132,64,.32), rgba(255,178,96,.1) 50%, transparent 72%); }
+.od-v2-ps-leak.warm-corner { background: radial-gradient(circle at 95% 10%, rgba(255,168,76,.36), rgba(255,118,62,.12) 48%, transparent 78%); }
+.od-v2-ps-leak.cool-edge { background: radial-gradient(circle at 10% 15%, rgba(120,210,255,.22), transparent 72%); }
+.od-v2-ps-vig { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(circle at 50% 50%, transparent 45%, rgba(12,10,14,.55) 105%); }
+.od-v2-ps-empty {
+  position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 14px; padding: 24px; text-align: center; color: #fff; font-size: 14px; line-height: 20px;
+}
+.od-v2-ps-filters {
+  display: flex; gap: 10px; overflow-x: auto; padding: 14px 2px 6px; scrollbar-width: none;
+}
+.od-v2-ps-filters::-webkit-scrollbar { display: none; }
+.od-v2-ps-filter {
+  flex: 0 0 auto; display: flex; flex-direction: column; align-items: center; gap: 5px;
+  padding: 4px; border: 2px solid transparent; border-radius: 14px; background: none; cursor: pointer;
+  color: #6c6872; font: 700 12px/16px "Quicksand", system-ui, sans-serif;
+}
+.od-v2-ps-filter .thumb { position: relative; width: 54px; height: 54px; border-radius: 10px; overflow: hidden; display: block; background: #eee; }
+.od-v2-ps-filter .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.od-v2-ps-filter .thumb .tag {
+  position: absolute; left: 3px; bottom: 3px; padding: 1px 4px; border-radius: 4px;
+  background: rgba(17,17,17,.72); color: #fff; font-size: 8px; line-height: 11px; letter-spacing: .04em;
+}
+.od-v2-ps-filter .swatch-preview {
+  width: 100%; height: 100%; display: block;
+  background: linear-gradient(135deg, #f3a183 0%, #7ec8a3 50%, #4d73cf 100%);
+}
+.od-v2-ps-filter.is-on { border-color: #1d1b20; color: #1d1b20; }
+.od-v2-ps-row { display: flex; justify-content: center; margin-top: 6px; }
+.od-v2-ps-chip {
+  height: 34px; padding: 0 14px; border-radius: 999px; border: 1.5px solid #1d1b20;
+  background: #fff; color: #1d1b20; font: 700 13px/1 "Quicksand", system-ui, sans-serif; cursor: pointer;
+}
+.od-v2-ps-chip.is-on { background: #1d1b20; color: #fff; }
+.od-v2-ps-actions {
+  margin-top: auto; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 12px;
+}
+.od-v2-ps-btn {
+  height: 46px; padding: 0 20px; border-radius: 23px; border: 0; cursor: pointer;
+  font: 700 15px/1 "Quicksand", system-ui, sans-serif;
+}
+.od-v2-ps-btn.primary { flex: 1; background: #1d1b20; color: #fff; }
+.od-v2-ps-btn.secondary { background: #f2f0f5; color: #1d1b20; }
+.od-v2-ps-btn:disabled { opacity: .45; cursor: default; }
+.od-v2-ps-shutter {
+  width: 68px; height: 68px; border-radius: 50%; border: 4px solid #1d1b20;
+  background: #fff; padding: 4px; cursor: pointer; display: grid; place-items: center;
+}
+.od-v2-ps-shutter span { width: 100%; height: 100%; border-radius: 50%; background: #1d1b20; display: block; }
+.od-v2-ps-shutter:disabled { opacity: .35; cursor: default; }

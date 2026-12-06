@@ -145,4 +145,52 @@ test.describe("Off Day (Thư's demo 7 / WIREFRAME v2)", () => {
     await page.getByTestId("od-zoom-reset").click();
     await expect(canvas).toHaveAttribute("data-zoom", "1.00");
   });
+
+  test("photo studio: live filter strip + gallery upload + B&W ink drawing", async ({ page }) => {
+    await open(page, "/?tag=voi", []);
+    await skipIntro(page);
+    await expect(page.getByRole("heading", { name: "Voi châu Á" })).toBeVisible();
+
+    await page.getByRole("button", { name: "Chụp ảnh" }).click();
+    const dialog = page.getByRole("dialog", { name: "Chụp ảnh và chọn filter" });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole("option", { name: /Nắng Trưa/ })).toBeVisible();
+    await expect(dialog.getByRole("option", { name: /Dazz CPM/ })).toBeVisible();
+
+    await dialog.locator('input[type="file"]').setInputFiles({
+      name: "zoo.png",
+      mimeType: "image/png",
+      buffer: Buffer.from(
+        "iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAYAAACp8Z5+AAAAEklEQVR42mP8z8BQz0AEYBxVSF+FABJADveWkH6oAAAAAElFTkSuQmCC",
+        "base64"
+      ),
+    });
+
+    await expect(dialog.getByText("Chỉnh lại & vẽ lên ảnh")).toBeVisible();
+    await dialog.getByRole("option", { name: /Picnic/ }).click();
+    await dialog.getByRole("button", { name: "Vẽ lên ảnh" }).click();
+    await expect(dialog).toHaveCount(0);
+
+    const whiteBtn = page.getByRole("button", { name: "Bút màu trắng" });
+    const blackBtn = page.getByRole("button", { name: "Bút màu đen" });
+    await expect(whiteBtn).toHaveAttribute("aria-pressed", "true");
+    await expect(blackBtn).toHaveAttribute("aria-pressed", "false");
+
+    const box = (await page.getByTestId("od-canvas").boundingBox())!;
+    await page.mouse.move(box.x + box.width * 0.3, box.y + box.height * 0.4);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width * 0.7, box.y + box.height * 0.4, { steps: 6 });
+    await page.mouse.up();
+
+    await blackBtn.click();
+    await expect(blackBtn).toHaveAttribute("aria-pressed", "true");
+
+    await page.getByRole("button", { name: "Hoàn thành", exact: true }).click();
+    await expect(page.getByText(/Cụ voi Chuông/)).toBeVisible();
+
+    const stored = await page.evaluate(() => JSON.parse(localStorage.getItem("taptap_offday_v1") ?? "{}"));
+    expect(stored.drawings.voi.photoDataUrl).toMatch(/^data:image\/jpeg;base64,/);
+    expect(stored.drawings.voi.filterId).toBe("picnic");
+    expect(stored.drawings.voi.frame).toBe(true);
+  });
 });

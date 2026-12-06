@@ -1,0 +1,348 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import {
+  BOARD_H,
+  BOARD_W,
+  compressPhotoBlob,
+  getPhotoFilter,
+  PHOTO_FILTERS,
+  type PhotoFilterId,
+} from "@/lib/offday/drawing";
+import { renderFilteredDataUrl } from "@/lib/offday/photo-filters";
+import { V2_LOGO, V2Icon } from "./v2";
+
+export interface PhotoBackdrop {
+  src: string;
+  gradedSrc: string;
+  filterId: PhotoFilterId;
+  frame: boolean;
+}
+
+interface PhotoStudioProps {
+  initial?: PhotoBackdrop | null;
+  onCancel: () => void;
+  onConfirm: (backdrop: PhotoBackdrop) => void;
+}
+
+export function PhotoStudio({ initial, onCancel, onConfirm }: PhotoStudioProps) {
+  const [step, setStep] = useState<"capture" | "filter">(initial ? "filter" : "capture");
+  const [photoSrc, setPhotoSrc] = useState<string>(initial?.src ?? "");
+  const [filterId, setFilterId] = useState<PhotoFilterId>(initial?.filterId ?? "daylight");
+  const [frame, setFrame] = useState<boolean>(initial?.frame ?? true);
+  const [previewSrc, setPreviewSrc] = useState<string>(initial?.gradedSrc ?? initial?.src ?? "");
+  const [thumbs, setThumbs] = useState<Partial<Record<PhotoFilterId, string>>>({});
+  const [camError, setCamError] = useState<string | null>(null);
+  const [camReady, setCamReady] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (step !== "capture") return;
+    let active = true;
+    setCamError(null);
+    setCamReady(false);
+
+    if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) {
+      setCamError("Thiết bị không hỗ trợ camera trực tiếp. Bạn chọn ảnh từ thư viện nhé!");
+      return;
+    }
+
+    navigator.mediaDevices
+      .getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false })
+      .then((stream) => {
+        if (!active) {
+          stream.getTracks().forEach((t) => t.stop());
+          return;
+        }
+        streamRef.current = stream;
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream;
+          videoRef.current.play().catch(() => {});
+        }
+        setCamReady(true);
+      })
+      .catch(() => {
+        if (!active) return;
+        setCamError("Chưa mở được camera. Bạn bấm Thư viện để chọn ảnh có sẵn nhé!");
+      });
+
+    return () => {
+      active = false;
+      streamRef.current?.getTracks().forEach((t) => t.stop());
+      streamRef.current = null;
+    };
+  }, [step]);
+
+  // Generate mini Dazz/IG filter thumbnails once per captured/picked photo
+  useEffect(() => {
+    if (step !== "filter" || !photoSrc) return;
+    let cancelled = false;
+    setThumbs({});
+    Promise.all(
+      PHOTO_FILTERS.map(async (f) => [f.id, await renderFilteredDataUrl(photoSrc, f.id, 108, 108)] as const)
+    ).then((entries) => {
+      if (cancelled) return;
+      const map: Partial<Record<PhotoFilterId, string>> = {};
+      for (const [id, url] of entries) map[id] = url;
+      setThumbs(map);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [step, photoSrc]);
+
+  // Render full-resolution Dazz/IG graded preview when filterId changes
+  useEffect(() => {
+    if (step !== "filter" || !photoSrc) return;
+    let cancelled = false;
+    if (filterId === "original") {
+      setPreviewSrc(photoSrc);
+      return;
+    }
+    renderFilteredDataUrl(photoSrc, filterId, BOARD_W * 2, BOARD_H * 2).then((url) => {
+      if (!cancelled) setPreviewSrc(url);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [step, photoSrc, filterId]);
+
+  const snapPhoto = async () => {
+    const v = videoRef.current;
+    if (!v || !v.videoWidth || !v.videoHeight || busy) return;
+    setBusy(true);
+    try {
+      const c = document.createElement("canvas");
+      c.width = v.videoWidth;
+      c.height = v.videoHeight;
+      c.getContext("2d")?.drawImage(v, 0, 0, c.width, c.height);
+      const blob = await new Promise<Blob | null>((resolve) => c.toBlob(resolve, "image/jpeg", 0.92));
+      const compressed = blob ? await compressPhotoBlob(blob) : c.toDataURL("image/jpeg", 0.88);
+      if (compressed) {
+        setPhotoSrc(compressed);
+        setPreviewSrc(compressed);
+        setStep("filter");
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const onPickFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file || busy) return;
+    setBusy(true);
+    try {
+      const compressed = await compressPhotoBlob(file);
+      if (compressed) {
+        setPhotoSrc(compressed);
+        setPreviewSrc(compressed);
+        setStep("filter");
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const activeSpec = getPhotoFilter(filterId);
+
+  const renderFilterStrip = () => (
+    <>
+      <div className="od-v2-ps-filters" role="listbox" aria-label="Filter màu">
+        {PHOTO_FILTERS.map((f) => {
+          const selected = f.id === filterId;
+          const thumbSrc = step === "filter" && thumbs[f.id] ? thumbs[f.id] : photoSrc || undefined;
+          return (
+            <button
+              key={f.id}
+              type="button"
+              role="option"
+              aria-selected={selected}
+              className={`od-v2-ps-filter${selected ? " is-on" : ""}`}
+              onClick={() => setFilterId(f.id)}
+            >
+              <span className="thumb">
+                {thumbSrc ? (
+                  /* eslint-disable-next-line @next/next/no-img-element */
+                  <img src={thumbSrc} alt="" />
+                ) : (
+                  <span
+                    className="swatch-preview"
+                    style={{ filter: f.previewCss }}
+                  />
+                )}
+                <span className="tag">{f.tag}</span>
+              </span>
+              <span className="lbl">{f.label}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="od-v2-ps-row">
+        <button
+          type="button"
+          role="switch"
+          aria-checked={frame}
+          className={`od-v2-ps-chip${frame ? " is-on" : ""}`}
+          onClick={() => setFrame((v) => !v)}
+        >
+          Khung &ldquo;off đây&rdquo;: {frame ? "Bật" : "Tắt"}
+        </button>
+      </div>
+    </>
+  );
+
+  const renderLiveViewfinder = () => {
+    const videoEl = (
+      <div className="od-v2-ps-live-wrap">
+        <video
+          ref={videoRef}
+          playsInline
+          muted
+          autoPlay
+          className="od-v2-ps-video"
+          style={{ filter: activeSpec.previewCss }}
+        />
+        {activeSpec.leak ? <span className={`od-v2-ps-leak ${activeSpec.leak}`} aria-hidden /> : null}
+        {activeSpec.vignette > 0 ? (
+          <span
+            className="od-v2-ps-vig"
+            style={{ opacity: Math.min(1, activeSpec.vignette * 1.6) }}
+            aria-hidden
+          />
+        ) : null}
+      </div>
+    );
+
+    if (frame) {
+      return (
+        <div className="od-v2-photo-frame">
+          <div className="od-v2-photo-frame-head">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={V2_LOGO} alt="off đây" />
+          </div>
+          <div className="od-v2-photo-frame-win">{videoEl}</div>
+        </div>
+      );
+    }
+    return videoEl;
+  };
+
+  return (
+    <div className="od-v2-photo-studio" role="dialog" aria-modal="true" aria-label="Chụp ảnh và chọn filter">
+      <div className="od-v2-ps-head">
+        <span className="od-v2-ps-title">
+          {step === "capture" ? "Chụp ảnh & chọn filter" : "Chỉnh lại & vẽ lên ảnh"}
+        </span>
+        <button type="button" className="od-v2-ps-close" aria-label="Đóng" onClick={onCancel}>
+          <V2Icon name="ic_close.svg" size={20} />
+        </button>
+      </div>
+
+      <input
+        ref={fileRef}
+        type="file"
+        accept="image/*"
+        className="sr-only"
+        onChange={(e) => void onPickFile(e)}
+      />
+
+      {step === "capture" ? (
+        <>
+          <div className={`od-v2-ps-stage${frame ? " has-frame" : ""}`}>
+            {renderLiveViewfinder()}
+            {!camReady ? (
+              <div className="od-v2-ps-empty">
+                <p>{camError ?? "Đang bật camera..."}</p>
+                <button
+                  type="button"
+                  className="od-v2-ps-btn secondary"
+                  onClick={() => fileRef.current?.click()}
+                >
+                  Chọn ảnh từ thư viện
+                </button>
+              </div>
+            ) : null}
+          </div>
+
+          {renderFilterStrip()}
+
+          <div className="od-v2-ps-actions">
+            <button
+              type="button"
+              className="od-v2-ps-btn secondary"
+              onClick={() => fileRef.current?.click()}
+              disabled={busy}
+            >
+              Thư viện
+            </button>
+            <button
+              type="button"
+              className="od-v2-ps-shutter"
+              aria-label="Chụp ảnh"
+              onClick={() => void snapPhoto()}
+              disabled={!camReady || busy}
+            >
+              <span />
+            </button>
+            <button type="button" className="od-v2-ps-btn secondary" onClick={onCancel}>
+              Hủy
+            </button>
+          </div>
+        </>
+      ) : (
+        <>
+          <div className={`od-v2-ps-stage${frame ? " has-frame" : ""}`}>
+            {frame ? (
+              <div className="od-v2-photo-frame">
+                <div className="od-v2-photo-frame-head">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={V2_LOGO} alt="off đây" />
+                </div>
+                <div className="od-v2-photo-frame-win">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={previewSrc || photoSrc} alt="Ảnh vừa chụp" />
+                </div>
+              </div>
+            ) : (
+              /* eslint-disable-next-line @next/next/no-img-element */
+              <img className="od-v2-ps-preview" src={previewSrc || photoSrc} alt="Ảnh vừa chụp" />
+            )}
+          </div>
+
+          {renderFilterStrip()}
+
+          <div className="od-v2-ps-actions">
+            <button
+              type="button"
+              className="od-v2-ps-btn secondary"
+              onClick={() => setStep("capture")}
+            >
+              Chụp lại
+            </button>
+            <button
+              type="button"
+              className="od-v2-ps-btn primary"
+              onClick={() =>
+                onConfirm({
+                  src: photoSrc,
+                  gradedSrc: previewSrc || photoSrc,
+                  filterId,
+                  frame,
+                })
+              }
+            >
+              Vẽ lên ảnh
+            </button>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}

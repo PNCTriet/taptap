@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ANIMALS, FIRST_ANIMAL, FREE_GUIDE_IDS, STOCK_GUIDE_IDS, STOCK_GUIDES_ENABLED, TITLES, getAnimal } from "@/data/offday/animals";
-import { BLANK_PNG, formatClock, hasInk, isBlankDrawing, strokeToPath, strokesHitAt } from "@/lib/offday/drawing";
+import { BLANK_PNG, PHOTO_FILTERS, formatClock, getPhotoFilter, hasInk, isBlankDrawing, strokeToPath, strokesHitAt } from "@/lib/offday/drawing";
 import { cellPosition, pickMotion } from "@/lib/offday/map";
 import { STORAGE_KEY, emptyState, parseState, saveState, withDrawing, type OffdayDrawing } from "@/lib/offday/state";
 import { DOODLE_SRC } from "@/data/offday/doodles";
@@ -125,5 +125,38 @@ describe("Off Day drawing + map helpers", () => {
     expect(antelope).toEqual({ x: 12.172, y: 49.24 });
     expect(["bob", "sway", "bounce"]).toContain(pickMotion("huou"));
     expect(pickMotion("huou")).toBe(pickMotion("huou"));
+  });
+
+  it("provides modern & outdoor photo filters and preserves photo metadata in state", () => {
+    expect(PHOTO_FILTERS.length).toBeGreaterThanOrEqual(10);
+    expect(getPhotoFilter("unknown").id).toBe("original");
+    for (const id of ["daylight", "picnic", "safari", "breeze"] as const) {
+      const f = getPhotoFilter(id);
+      expect(f.id).toBe(id);
+      expect(f.gamma ?? 1).toBeGreaterThan(1);
+      expect(f.previewCss).toBeTruthy();
+    }
+    const strokes = [
+      { points: [[0.2, 0.2], [0.8, 0.2]] as [number, number][], color: "#ffffff" as const },
+      { points: [[0.2, 0.4], [0.8, 0.4]] as [number, number][], color: "#111111" as const },
+    ];
+    expect(strokesHitAt(strokes, [0.5, 0.21], 0.03)).toEqual([0]);
+
+    const raw = JSON.stringify({
+      ...emptyState(),
+      drawings: {
+        voi: {
+          ...d(),
+          photoDataUrl: "data:image/jpeg;base64,BBBB",
+          filterId: "daylight",
+          frame: true,
+        },
+      },
+      order: ["voi"],
+    });
+    const parsed = parseState(raw);
+    expect(parsed.drawings.voi?.photoDataUrl).toBe("data:image/jpeg;base64,BBBB");
+    expect(parsed.drawings.voi?.filterId).toBe("daylight");
+    expect(parsed.drawings.voi?.frame).toBe(true);
   });
 });

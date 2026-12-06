@@ -8,7 +8,15 @@ import { getAnimal } from "@/data/offday/animals";
 
 export const STORAGE_KEY = "taptap_offday_v1";
 
-export type OffdayDrawing = { dataUrl: string; durationSec: number; autoSubmit: boolean; createdAt: string };
+export type OffdayDrawing = {
+  dataUrl: string;
+  photoDataUrl?: string;
+  filterId?: string;
+  frame?: boolean;
+  durationSec: number;
+  autoSubmit: boolean;
+  createdAt: string;
+};
 export type OffdayState = {
   user: { name: string; email: string } | null;
   drawings: Record<string, OffdayDrawing>;
@@ -32,6 +40,9 @@ export function parseState(raw: string | null | undefined): OffdayState {
       if (!getAnimal(id) || !d || typeof d.dataUrl !== "string") continue;
       drawings[id] = {
         dataUrl: d.dataUrl,
+        ...(typeof d.photoDataUrl === "string" ? { photoDataUrl: d.photoDataUrl } : {}),
+        ...(typeof d.filterId === "string" ? { filterId: d.filterId } : {}),
+        ...(typeof d.frame === "boolean" ? { frame: d.frame } : {}),
         durationSec: Number.isFinite(d.durationSec) ? d.durationSec : 0,
         autoSubmit: Boolean(d.autoSubmit),
         createdAt: typeof d.createdAt === "string" ? d.createdAt : new Date(0).toISOString(),
