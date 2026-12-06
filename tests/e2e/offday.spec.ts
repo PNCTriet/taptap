@@ -199,6 +199,6 @@ test.describe("Off Day (Thư's demo 7 / WIREFRAME v2)", () => {
     await context.setGeolocation({ latitude: 10.7875, longitude: 106.7055 });
     await open(page, "/?step=map", ["huou"]);
     await page.getByRole("button", { name: "Vị trí của tôi" }).click();
-    await expect(page.getByRole("status")).toContainText(/chưa được căn toạ độ|Đang tìm vị trí/);
+    await expect(page.getByRole("status")).toContainText(/chưa căn toạ độ bản đồ|Đang tìm vị trí/);
   });
 });

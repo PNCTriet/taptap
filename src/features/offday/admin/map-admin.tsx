@@ -130,6 +130,10 @@ export function OffdayMapAdmin() {
         setSync({ kind: "local" });
         return;
       }
+      if (res.status === 403) {
+        setSync({ kind: "error", message: tx("this account is not the admin", "tài khoản này không phải admin") });
+        return;
+      }
       if (!res.ok) {
         const body = (await res.json().catch(() => ({}))) as { error?: string; detail?: string };
         setSync({ kind: "error", message: body.detail || body.error || String(res.status) });
@@ -608,6 +612,15 @@ export function OffdayMapAdmin() {
           />
         </div>
       </header>
+
+      {sync.kind === "local" || sync.kind === "error" ? (
+        <p role="alert" data-testid="offday-not-shared" className="mb-3 rounded-2xl border-[1.5px] border-[#8a1c1c] bg-[#fff0f0] px-3 py-2 text-[15px] font-semibold text-[#8a1c1c]">
+          {tx(
+            "Visitors do not see this map yet: it is only on this device. Saving needs a platform admin account and SUPABASE_SERVICE_ROLE_KEY on the deployment.",
+            "Khách CHƯA thấy bản này: nó chỉ đang lưu trên máy này. Lưu chung cần đăng nhập đúng tài khoản admin và có SUPABASE_SERVICE_ROLE_KEY trên Vercel."
+          )}
+        </p>
+      ) : null}
 
       {notice ? (
         <p role="status" className="mb-3 rounded-2xl border-[1.5px] border-[#111] bg-[#fffbe8] px-3 py-2 text-[15px]">
