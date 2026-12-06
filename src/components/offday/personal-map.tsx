@@ -317,7 +317,7 @@ function MapScreen({ state, t, onDraw, onVisited, onFinish, admin = EMPTY_ADMIN_
         : geoStatus === "pending"
           ? "Đang tìm vị trí của bạn…"
           : !admin.affine
-            ? "Đã có vị trí, nhưng bản đồ chưa được căn toạ độ (cần ít nhất 3 chuồng có GPS ở trang admin), nên chấm xanh đi theo lối."
+            ? "Đã có vị trí, nhưng ban tổ chức chưa căn toạ độ bản đồ, nên chấm xanh tạm đi theo lối. Bản đồ sẽ tự cập nhật khi được căn."
             : !gpsOnMap
               ? "Bạn đang ở ngoài khu vực bản đồ Thảo Cầm Viên."
               : "";

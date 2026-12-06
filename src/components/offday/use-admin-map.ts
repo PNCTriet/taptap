@@ -1,35 +1,38 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ADMIN_MAP_STORAGE_KEY } from "@/features/offday/admin/schema";
-import { EMPTY_ADMIN_MAP, adminMapData, fetchSharedMapDocument, loadAdminMap, type AdminMapData } from "@/lib/offday/calibration";
+import { EMPTY_ADMIN_MAP, adminMapData, fetchSharedMapDocument, type AdminMapData } from "@/lib/offday/calibration";
 
 /**
- * Calibration, enclosure GPS and NFC photos for the visitor map. The shared document the admin
- * published wins; a copy in this browser (the admin's own phone) is used until it arrives.
+ * Calibration, enclosure GPS and NFC photos for the visitor map: only the shared document the
+ * admin published (GET /api/offday/map). Visitors never calibrate and never read a copy kept in
+ * their own browser, so every phone uses the admin's points. `ready` is false while loading.
  */
-export function useAdminMap(): AdminMapData {
+export function useAdminMap(): AdminMapData & { ready: boolean } {
   const [admin, setAdmin] = useState<AdminMapData>(EMPTY_ADMIN_MAP);
+  const [ready, setReady] = useState(false);
 
   useEffect(() => {
     let live = true;
-    let shared = false;
-    setAdmin(loadAdminMap());
-    void fetchSharedMapDocument().then((doc) => {
-      if (!live || !doc) return;
-      shared = true;
-      setAdmin(adminMapData(doc));
-    });
-    const onStorage = (event: StorageEvent) => {
-      if (shared) return;
-      if (event.key === null || event.key === ADMIN_MAP_STORAGE_KEY) setAdmin(loadAdminMap());
+    const load = () =>
+      fetchSharedMapDocument().then((doc) => {
+        if (!live) return;
+        setAdmin(doc ? adminMapData(doc) : EMPTY_ADMIN_MAP);
+        setReady(true);
+      });
+    void load();
+    // Pick up the admin's field edits without a reload (they calibrate on the same day).
+    const id = window.setInterval(() => void load(), 60_000);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void load();
     };
-    window.addEventListener("storage", onStorage);
+    document.addEventListener("visibilitychange", onVisible);
     return () => {
       live = false;
-      window.removeEventListener("storage", onStorage);
+      window.clearInterval(id);
+      document.removeEventListener("visibilitychange", onVisible);
     };
   }, []);
 
-  return admin;
+  return { ...admin, ready };
 }
