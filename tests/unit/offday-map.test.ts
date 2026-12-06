@@ -44,6 +44,8 @@ describe("Off Day path graph", () => {
       anchor("a", 0, 0, 10, 106),
       anchor("b", 100, 0, 11, 106),
       anchor("c", 0, 100, 10, 107),
+      anchor("d", 100, 100, 11, 107),
+      anchor("e", 100, 50, 11, 106.5),
     ];
     doc.enclosures = doc.enclosures.map((e) => (e.animalId === "voi" ? { ...e, nfcTagCode: "elephant-01" } : e));
     const store = new Map<string, string>();

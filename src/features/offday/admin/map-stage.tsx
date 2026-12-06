@@ -51,7 +51,7 @@ export function IllustratedMap({
   ghost: Point | null;
   you: Point | null;
   /** Other phones on the live channel. */
-  others?: Array<Point & { id: string; name: string }>;
+  others?: Array<Point & { id: string; name: string; trail?: Point[] }>;
   onTap: (point: Point) => void;
   onPinMove: (id: string, point: Point) => void;
   onPinSelect: (id: string) => void;
@@ -269,6 +269,31 @@ export function IllustratedMap({
             className="pointer-events-none absolute z-30 h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-[1.5px] border-[#111] bg-[#fff3a6]"
             style={{ left: `${you.mapX}%`, top: `${you.mapY}%` }}
           />
+        ) : null}
+        {others.some((other) => (other.trail?.length ?? 0) > 1) ? (
+          <svg
+            aria-hidden="true"
+            data-testid="offday-peer-trails"
+            className="pointer-events-none absolute inset-0 z-20 h-full w-full"
+            viewBox="0 0 100 100"
+            preserveAspectRatio="none"
+          >
+            {others.map((other) =>
+              (other.trail?.length ?? 0) > 1 ? (
+                <polyline
+                  key={other.id}
+                  points={other.trail!.map((p) => `${p.mapX.toFixed(2)},${p.mapY.toFixed(2)}`).join(" ")}
+                  fill="none"
+                  stroke="#e8590c"
+                  strokeOpacity={0.55}
+                  strokeWidth={3}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  vectorEffect="non-scaling-stroke"
+                />
+              ) : null
+            )}
+          </svg>
         ) : null}
         {others.map((other) => (
           <span

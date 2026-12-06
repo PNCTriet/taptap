@@ -3,9 +3,9 @@
  * (localStorage `taptap_offday_admin_map_v1`, schema in `features/offday/admin/schema.ts`)
  * and turns a GPS fix into a point on the v7 map. There is no second storage key or format.
  */
-import { latLngToMapPercent, type AffineTransform } from "@/features/offday/admin/affine";
+import { projectLatLng, type AffineTransform } from "@/features/offday/admin/affine";
 import { loadAdminMap as loadAdminDocument } from "@/features/offday/admin/storage";
-import { parseAdminMapJson, type OffdayAdminMapDocument } from "@/features/offday/admin/schema";
+import { parseAdminMapJson, projectionFor, type OffdayAdminMapDocument } from "@/features/offday/admin/schema";
 
 export type EnclosurePin = {
   id: string;
@@ -20,7 +20,7 @@ export type EnclosurePin = {
 };
 
 export type AdminMapData = {
-  /** Fitted from the admin anchors that have a GPS fix; null until there are 3. */
+  /** Fitted from the admin points that have a GPS fix (a MapProjection, with local bending); null until there are 3. */
   affine: AffineTransform | null;
   pins: Record<string, EnclosurePin>;
 };
@@ -41,7 +41,7 @@ export function adminMapData(doc: OffdayAdminMapDocument): AdminMapData {
       note: enclosure.nfcNote?.trim() || undefined,
     };
   }
-  return { affine: doc.calibration.transform, pins };
+  return { affine: projectionFor(doc), pins };
 }
 
 /** Parses the admin storage value; anything unreadable yields no calibration. */
@@ -65,7 +65,7 @@ export function loadAdminMap(): AdminMapData {
 }
 
 export function latLngToPercent(affine: AffineTransform, lat: number, lng: number): { x: number; y: number } {
-  const point = latLngToMapPercent(affine, lat, lng);
+  const point = projectLatLng(affine, lat, lng);
   return { x: point.mapX, y: point.mapY };
 }
 
