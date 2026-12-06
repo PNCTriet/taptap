@@ -46,6 +46,8 @@ export const affineTransformSchema = z.object({
 
 export const calibrationAnchorSchema = z.object({
   id: z.string().trim().min(1).max(80),
+  /** Optional name. A named point is also shown on every visitor's map (gate, toilet, café…). */
+  name: z.string().trim().max(60).optional(),
   mapX: percent,
   mapY: percent,
   lat: latitude.nullable(),

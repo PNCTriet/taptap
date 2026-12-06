@@ -89,6 +89,7 @@ export function OffdayMapAdmin() {
   const [lngDraft, setLngDraft] = useState("");
   const [nfcDraft, setNfcDraft] = useState("");
   const [noteDraft, setNoteDraft] = useState("");
+  const [nameDraft, setNameDraft] = useState("");
   const [sync, setSync] = useState<SyncState>({ kind: "idle" });
   const [photoBusy, setPhotoBusy] = useState(false);
   const [followGps, setFollowGps] = useState(false);
@@ -319,6 +320,12 @@ export function OffdayMapAdmin() {
   }, [mode, anchorId, animalId, active?.lat, active?.lng]);
 
   useEffect(() => {
+    setNameDraft(anchor?.name ?? "");
+    // Reload the name field when another point is selected.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [anchorId]);
+
+  useEffect(() => {
     if (!enclosure) return;
     setNfcDraft(enclosure.nfcTagCode);
     setNoteDraft(enclosure.nfcNote ?? "");
@@ -335,6 +342,9 @@ export function OffdayMapAdmin() {
         saveAdminMap(window.localStorage, parsed.data);
         pendingDoc.current = parsed.data;
         schedulePush();
+      } else {
+        const issue = parsed.error.issues[0];
+        setSync({ kind: "error", message: issue ? `${issue.path.join(".")}: ${issue.message}` : "invalid" });
       }
       return stamped;
     });
@@ -688,7 +698,7 @@ export function OffdayMapAdmin() {
       id: item.id,
       mapX: item.mapX,
       mapY: item.mapY,
-      name: tx(`Anchor ${index + 1}`, `Mốc ${index + 1}`),
+      name: item.name || tx(`Anchor ${index + 1}`, `Mốc ${index + 1}`),
       badge: String(index + 1),
       kind: "anchor",
       selected: mode === "calibrate" && item.id === anchorId,
@@ -1212,7 +1222,10 @@ export function OffdayMapAdmin() {
                         onClick={() => { setAnchorId(item.id); setPlacingAnchor(false); }}
                         className={`flex min-h-11 w-full items-center justify-between gap-2 rounded-2xl border-[1.5px] border-[#111] px-3 text-left text-[15px] font-semibold ${selected ? "bg-[#fff3a6]" : "bg-white"}`}
                       >
-                        <span>{tx(`Anchor ${index + 1}`, `Mốc ${index + 1}`)}</span>
+                        <span className="truncate">
+                          {tx(`Anchor ${index + 1}`, `Mốc ${index + 1}`)}
+                          {item.name ? ` · ${item.name}` : ""}
+                        </span>
                         <span className={`text-[13px] font-medium ${fitById.get(item.id)?.ignored ? "text-[#8a1c1c]" : "text-[#555]"}`}>
                           {fitById.get(item.id)
                             ? fitText(tx, fitById.get(item.id)!)
@@ -1227,6 +1240,28 @@ export function OffdayMapAdmin() {
                   );
                 })}
               </ul>
+              {anchor ? (
+                <label className="block">
+                  <span className="mb-1 block text-[13px] font-semibold text-[#555]">
+                    {tx("Name (shown on every visitor's map)", "Tên điểm (hiện trên bản đồ của mọi khách)")}
+                  </span>
+                  <input
+                    data-testid="offday-anchor-name"
+                    value={nameDraft}
+                    maxLength={60}
+                    placeholder={tx("e.g. Gate 2, Toilet, Café — empty = hidden", "vd. Cổng 2, Nhà vệ sinh, Quán nước. Để trống = không hiện")}
+                    onChange={(event) => setNameDraft(event.target.value)}
+                    onBlur={() => {
+                      const value = nameDraft.trim();
+                      if (value !== (anchor.name ?? "")) updateAnchor(anchor.id, { name: value || undefined });
+                    }}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter") (event.target as HTMLInputElement).blur();
+                    }}
+                    className={inputClass}
+                  />
+                </label>
+              ) : null}
               {anchor ? (
                 <CoordinateFields
                   title={tx(`Anchor ${anchorIndex}`, `Mốc ${anchorIndex}`)}

@@ -19,10 +19,14 @@ export type EnclosurePin = {
   note?: string;
 };
 
+/** A named point the admin added, shown on the visitor map. */
+export type MapPlace = { id: string; name: string; x: number; y: number };
+
 export type AdminMapData = {
   /** Fitted from the admin points that have a GPS fix (a MapProjection, with local bending); null until there are 3. */
   affine: AffineTransform | null;
   pins: Record<string, EnclosurePin>;
+  places?: MapPlace[];
 };
 
 export const EMPTY_ADMIN_MAP: AdminMapData = { affine: null, pins: {} };
@@ -41,7 +45,10 @@ export function adminMapData(doc: OffdayAdminMapDocument): AdminMapData {
       note: enclosure.nfcNote?.trim() || undefined,
     };
   }
-  return { affine: projectionFor(doc), pins };
+  const places = doc.calibration.anchors.flatMap((anchor) =>
+    anchor.name?.trim() ? [{ id: anchor.id, name: anchor.name.trim(), x: anchor.mapX, y: anchor.mapY }] : []
+  );
+  return { affine: projectionFor(doc), pins, places };
 }
 
 /** Parses the admin storage value; anything unreadable yields no calibration. */

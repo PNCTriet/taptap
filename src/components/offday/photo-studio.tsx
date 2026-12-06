@@ -41,11 +41,7 @@ export function PhotoStudio({ initial, onCancel, onConfirm }: PhotoStudioProps) 
   /** Pinch zoom on the live camera: 1× to MAX_ZOOM×. Uses the camera's own zoom when it has one. */
   const [zoom, setZoom] = useState(1);
   const zoomRef = useRef(1);
-  const pinch = useRef<{ pointers: Map<number, { x: number; y: number }>; startDist: number; startZoom: number }>({
-    pointers: new Map(),
-    startDist: 0,
-    startZoom: 1,
-  });
+  const pinch = useRef<{ startDist: number; startZoom: number }>({ startDist: 0, startZoom: 1 });
   const hwZoom = useRef<{ min: number; max: number } | null>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -148,27 +144,45 @@ export function PhotoStudio({ initial, onCancel, onConfirm }: PhotoStudioProps) 
     return Math.max(1, (hw.min * zoom) / hw.max);
   };
 
-  const onPinchDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    const p = pinch.current;
-    p.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    e.currentTarget.setPointerCapture(e.pointerId);
-    if (p.pointers.size === 2) {
-      const [a, b] = [...p.pointers.values()];
-      p.startDist = Math.hypot(a!.x - b!.x, a!.y - b!.y) || 1;
-      p.startZoom = zoomRef.current;
-    }
-  };
-  const onPinchMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    const p = pinch.current;
-    if (!p.pointers.has(e.pointerId)) return;
-    p.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (p.pointers.size !== 2) return;
-    const [a, b] = [...p.pointers.values()];
-    applyZoom(p.startZoom * (Math.hypot(a!.x - b!.x, a!.y - b!.y) / p.startDist));
-  };
-  const onPinchUp = (e: React.PointerEvent<HTMLDivElement>) => {
-    pinch.current.pointers.delete(e.pointerId);
-  };
+  // Pinch with two fingers on the viewfinder. Native touch listeners (not passive) so iOS Safari
+  // does not zoom the whole page instead.
+  const liveRef = useRef<HTMLDivElement | null>(null);
+  const applyZoomRef = useRef(applyZoom);
+  applyZoomRef.current = applyZoom;
+  useEffect(() => {
+    const el = liveRef.current;
+    if (!el || step !== "capture") return;
+    const dist = (t: TouchList) => Math.hypot(t[0]!.clientX - t[1]!.clientX, t[0]!.clientY - t[1]!.clientY) || 1;
+    const start = (e: TouchEvent) => {
+      if (e.touches.length !== 2) return;
+      e.preventDefault();
+      pinch.current.startDist = dist(e.touches);
+      pinch.current.startZoom = zoomRef.current;
+    };
+    const move = (e: TouchEvent) => {
+      if (e.touches.length !== 2 || !pinch.current.startDist) return;
+      e.preventDefault();
+      applyZoomRef.current(pinch.current.startZoom * (dist(e.touches) / pinch.current.startDist));
+    };
+    const end = (e: TouchEvent) => {
+      if (e.touches.length < 2) pinch.current.startDist = 0;
+    };
+    const stopGesture = (e: Event) => e.preventDefault();
+    el.addEventListener("touchstart", start, { passive: false });
+    el.addEventListener("touchmove", move, { passive: false });
+    el.addEventListener("touchend", end);
+    el.addEventListener("touchcancel", end);
+    el.addEventListener("gesturestart", stopGesture);
+    el.addEventListener("gesturechange", stopGesture);
+    return () => {
+      el.removeEventListener("touchstart", start);
+      el.removeEventListener("touchmove", move);
+      el.removeEventListener("touchend", end);
+      el.removeEventListener("touchcancel", end);
+      el.removeEventListener("gesturestart", stopGesture);
+      el.removeEventListener("gesturechange", stopGesture);
+    };
+  }, [step, frame, camReady]);
 
   const snapPhoto = async () => {
     const v = videoRef.current;
@@ -265,12 +279,9 @@ export function PhotoStudio({ initial, onCancel, onConfirm }: PhotoStudioProps) 
     const videoEl = (
       <div
         className="od-v2-ps-live-wrap"
+        ref={liveRef}
         style={{ touchAction: "none" }}
         data-testid="od-photo-live"
-        onPointerDown={onPinchDown}
-        onPointerMove={onPinchMove}
-        onPointerUp={onPinchUp}
-        onPointerCancel={onPinchUp}
       >
         <video
           ref={videoRef}
@@ -280,10 +291,17 @@ export function PhotoStudio({ initial, onCancel, onConfirm }: PhotoStudioProps) 
           className="od-v2-ps-video"
           style={{ filter: activeSpec.previewCss, transform: `scale(${digitalZoom()})` }}
         />
-        {zoom > 1.05 ? (
-          <span className="od-v2-ps-zoom" aria-live="polite">
-            {zoom.toFixed(1)}×
-          </span>
+        {camReady ? (
+          <div className="od-v2-ps-zooms" role="group" aria-label="Zoom">
+            {[1, 2, 3].map((z) => {
+              const on = (zoom < 1.5 ? 1 : zoom < 2.5 ? 2 : 3) === z;
+              return (
+                <button key={z} type="button" aria-pressed={on} className={on ? "on" : ""} onClick={() => applyZoom(z)}>
+                  {on ? `${zoom.toFixed(1)}×` : `${z}×`}
+                </button>
+              );
+            })}
+          </div>
         ) : null}
         {activeSpec.leak ? <span className={`od-v2-ps-leak ${activeSpec.leak}`} aria-hidden /> : null}
         {activeSpec.vignette > 0 ? (

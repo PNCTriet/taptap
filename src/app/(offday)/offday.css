@@ -308,10 +308,15 @@
 .od-v2-ps-stage.has-frame { background: #fff; border: 1.5px solid #e6e3ea; }
 .od-v2-ps-video, .od-v2-ps-preview { width: 100%; height: 100%; object-fit: cover; display: block; }
 .od-v2-ps-live-wrap { position: relative; width: 100%; height: 100%; overflow: hidden; }
-.od-v2-ps-zoom {
-  position: absolute; top: 10px; left: 50%; transform: translateX(-50%); z-index: 2; pointer-events: none;
-  padding: 2px 10px; border-radius: 999px; background: rgba(0,0,0,.55); color: #fff; font-size: 13px; font-weight: 700;
+.od-v2-ps-zooms {
+  position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%); z-index: 2; display: flex; gap: 6px;
+  padding: 4px; border-radius: 999px; background: rgba(0,0,0,.4);
 }
+.od-v2-ps-zooms button {
+  min-width: 40px; height: 32px; padding: 0 8px; border: 0; border-radius: 999px; background: transparent; color: #fff;
+  font: normal 700 12px/32px "Quicksand", system-ui, sans-serif;
+}
+.od-v2-ps-zooms button.on { background: rgba(255,255,255,.9); color: #1d1b20; }
 .od-v2-ps-leak { position: absolute; inset: 0; pointer-events: none; mix-blend-mode: screen; }
 .od-v2-ps-leak.warm-left { background: radial-gradient(circle at 0% 35%, rgba(255,132,64,.32), rgba(255,178,96,.1) 50%, transparent 72%); }
 .od-v2-ps-leak.warm-corner { background: radial-gradient(circle at 95% 10%, rgba(255,168,76,.36), rgba(255,118,62,.12) 48%, transparent 78%); }
@@ -365,6 +370,9 @@
 .od-v2-ps-shutter:disabled { opacity: .35; cursor: default; }
 
 /* Other visitors, live (Supabase Realtime presence). */
+.od-v2-place { position: absolute; width: 0; height: 0; z-index: 2; pointer-events: none; }
+.od-v2-place i { position: absolute; left: -6px; top: -6px; width: 12px; height: 12px; border-radius: 50%; background: #fff; border: 2.5px solid #1d1b20; }
+.od-v2-place em { position: absolute; left: 50%; top: 9px; transform: translateX(-50%); max-width: 110px; padding: 0 5px; border-radius: 8px; background: rgba(255,255,255,.92); color: #1d1b20; font: normal 700 11px/16px "Quicksand", system-ui, sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .od-v2-peer { position: absolute; width: 0; height: 0; z-index: 3; pointer-events: none; }
 .od-v2-peer i { position: absolute; left: -11px; top: -11px; width: 22px; height: 22px; border-radius: 50%; background: #1d1b20; border: 2.5px solid #fff; color: #fff; font: normal 700 11px/17px "Quicksand", system-ui, sans-serif; text-align: center; box-shadow: 0 0 0 1.5px #1d1b20; }
 .od-v2-peer em { position: absolute; left: 50%; top: 14px; transform: translateX(-50%); max-width: 90px; padding: 0 5px; border-radius: 8px; background: rgba(255,255,255,.92); color: #1d1b20; font: normal 700 11px/16px "Quicksand", system-ui, sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

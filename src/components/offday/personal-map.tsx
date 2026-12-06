@@ -581,6 +581,18 @@ function MapScreen({ state, t, onDraw, onVisited, onFinish, admin = EMPTY_ADMIN_
               </button>
             );
           })}
+          {(admin.places ?? []).map((place) => (
+            <span
+              key={place.id}
+              className="od-v2-place"
+              style={{ left: px(place).x, top: px(place).y, transform: `scale(${inv})` }}
+              data-testid="od-place"
+              title={place.name}
+            >
+              <i />
+              <em>{place.name}</em>
+            </span>
+          ))}
           {peersOnMap.map((peer) => (
             <span
               key={peer.id}
