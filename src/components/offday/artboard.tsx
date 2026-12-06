@@ -3,21 +3,25 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { DRAW_SECONDS as OFFDAY_DRAW_SECONDS, type OffdayAnimal } from "@/data/offday/animals";
 import {
+  BRUSH_COLOR,
   BRUSH_PX,
   BOARD_H,
   BOARD_W,
+  composePhotoDrawingDataUrl,
   formatClock,
   roundPoint,
   strokeToPath,
   strokesHitAt,
   strokesToPng,
+  type InkColor,
   type Point,
   type Stroke,
 } from "@/lib/offday/drawing";
 import type { OffdayDrawing } from "@/lib/offday/state";
 import { DOODLE_SRC } from "@/data/offday/doodles";
 import type { LocalizedText } from "@/types/domain";
-import { V2Bg, V2Dim, V2Icon, V2Logo, V2Pill, V2Stage, box } from "./v2";
+import { PhotoStudio, type PhotoBackdrop } from "./photo-studio";
+import { V2_LOGO, V2Bg, V2Dim, V2Icon, V2Logo, V2Pill, V2Stage, box } from "./v2";
 
 type Tool = "pen" | "eraser";
 
@@ -51,9 +55,9 @@ const COACH_STEPS: {
 }[] = [
   { card: [45, 350], text: { en: "You have 60 seconds to draw\nthe animal at each enclosure", vi: "Bạn có 60 giây để vẽ\ncon vật ở mỗi chuồng" } },
   { card: [45, 197], lift: "timebar", text: { en: "Countdown:\nthe time you have left", vi: "Thanh đếm ngược:\nThời gian còn lại của bạn" } },
-  { card: [42, 515], blob: [164, 690], icon: ["pen_coach.svg", 180, 698, 40], text: { en: "Pen:\nthe tool you draw with", vi: "Bút vẽ:\nVật phẩm giúp bạn vẽ" } },
-  { card: [42, 515], blob: [266, 690], icon: ["eraser_coach.svg", 282, 698, 40], text: { en: "Eraser:\nremoves one stroke at a time", vi: "Tẩy xóa:\nXóa theo từng nét" } },
-  { card: [42, 515], blob: [62, 690], icon: ["undo_coach.svg", 78, 698, 40], text: { en: "Undo\nGo back one step", vi: "Hoàn tác\nQuay lại thao tác trước" } },
+  { card: [42, 515], blob: [117, 690], icon: ["pen_coach.svg", 133, 698, 40], text: { en: "Pen:\nthe tool you draw with", vi: "Bút vẽ:\nVật phẩm giúp bạn vẽ" } },
+  { card: [42, 515], blob: [197, 690], icon: ["eraser_coach.svg", 213, 698, 40], text: { en: "Eraser:\nremoves one stroke at a time", vi: "Tẩy xóa:\nXóa theo từng nét" } },
+  { card: [42, 515], blob: [37, 690], icon: ["undo_coach.svg", 53, 698, 40], text: { en: "Undo\nGo back one step", vi: "Hoàn tác\nQuay lại thao tác trước" } },
   { card: [43, 273], blob: [297, 195], icon: ["bulb_coach.svg", 321, 211, 24], hint: true, text: { en: "Hint\nThe outline of each animal", vi: "Gợi ý\nNét vẽ các con vật" } },
 ];
 
@@ -71,6 +75,9 @@ export function Artboard({ animal, count, showOnboarding, t, onOnboarded, onSubm
   const [strokes, setStrokes] = useState<Stroke[]>([]);
   const [history, setHistory] = useState<Stroke[][]>([]);
   const [tool, setTool] = useState<Tool>("pen");
+  const [inkColor, setInkColor] = useState<InkColor>(BRUSH_COLOR);
+  const [backdrop, setBackdrop] = useState<PhotoBackdrop | null>(null);
+  const [studioOpen, setStudioOpen] = useState(false);
   const [hint, setHint] = useState(false);
   const hintSrc = DOODLE_SRC[animal.id];
   const steps = hintSrc ? COACH_STEPS : COACH_STEPS.filter((step) => !step.hint);
@@ -91,43 +98,78 @@ export function Artboard({ animal, count, showOnboarding, t, onOnboarded, onSubm
   const drawingRef = useRef<{ active: boolean; stroke: Stroke | null; erased: boolean }>({ active: false, stroke: null, erased: false });
   const strokesRef = useRef<Stroke[]>([]);
   strokesRef.current = strokes;
-  const startedAt = useRef<number | null>(null);
+  const backdropRef = useRef<PhotoBackdrop | null>(null);
+  backdropRef.current = backdrop;
+  const elapsedMsRef = useRef(0);
+  const lastTickRef = useRef<number | null>(null);
   const submitted = useRef(false);
 
   const submit = useCallback(
-    (auto: boolean) => {
+    async (auto: boolean) => {
       if (submitted.current) return;
       submitted.current = true;
-      const used = startedAt.current ? (Date.now() - startedAt.current) / 1000 : 0;
+      if (lastTickRef.current !== null && !studioOpen) {
+        elapsedMsRef.current += Date.now() - lastTickRef.current;
+        lastTickRef.current = null;
+      }
+      const used = elapsedMsRef.current / 1000;
       // Strokes are rasterised at the v2 board size, so the 12px brush keeps its weight.
       const width = BOARD_W;
       const height = BOARD_H;
-      const dataUrl = strokesToPng(strokesRef.current, width, height, Math.min(2, window.devicePixelRatio || 1));
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const dataUrl = strokesToPng(strokesRef.current, width, height, dpr);
+      const activeBackdrop = backdropRef.current;
+      const photoDataUrl = activeBackdrop
+        ? await composePhotoDrawingDataUrl({
+            photoSrc: activeBackdrop.src,
+            filterId: activeBackdrop.filterId,
+            frame: activeBackdrop.frame,
+            strokes: strokesRef.current,
+            widthPx: width,
+            heightPx: height,
+            dpr,
+          })
+        : undefined;
       onSubmit(animal.id, {
         dataUrl,
+        ...(photoDataUrl ? { photoDataUrl, filterId: activeBackdrop!.filterId, frame: activeBackdrop!.frame } : {}),
         // Same rule as demo-v5: at least 1s; a timeout counts as the full 60s.
         durationSec: auto ? OFFDAY_DRAW_SECONDS : Math.max(1, Math.round(used)),
         autoSubmit: auto,
         createdAt: new Date().toISOString(),
       });
     },
-    [animal.id, onSubmit]
+    [animal.id, onSubmit, studioOpen]
   );
 
-  // Timer runs only once onboarding is over.
+  // Timer runs only once onboarding is over and pauses while camera/filter studio is open.
   useEffect(() => {
-    if (coach !== null) return;
-    startedAt.current = Date.now();
+    if (coach !== null || studioOpen) {
+      if (lastTickRef.current !== null) {
+        elapsedMsRef.current += Date.now() - lastTickRef.current;
+        lastTickRef.current = null;
+      }
+      return;
+    }
+    lastTickRef.current = Date.now();
     const id = window.setInterval(() => {
-      const left = OFFDAY_DRAW_SECONDS - (Date.now() - (startedAt.current ?? Date.now())) / 1000;
+      const now = Date.now();
+      const totalElapsed = elapsedMsRef.current + (lastTickRef.current ? now - lastTickRef.current : 0);
+      const left = OFFDAY_DRAW_SECONDS - totalElapsed / 1000;
       setRemaining(Math.max(0, left));
       if (left <= 0) {
         window.clearInterval(id);
-        submit(true);
+        void submit(true);
       }
     }, 200);
-    return () => window.clearInterval(id);
-  }, [coach, submit]);
+    return () => {
+      if (lastTickRef.current !== null) {
+        elapsedMsRef.current += Date.now() - lastTickRef.current;
+        lastTickRef.current = null;
+      }
+      window.clearInterval(id);
+    };
+  }, [coach, studioOpen, submit]);
 
   const toPoint = (e: React.PointerEvent): Point => {
     const r = canvasRef.current!.getBoundingClientRect();
@@ -198,7 +240,7 @@ export function Artboard({ animal, count, showOnboarding, t, onOnboarded, onSubm
       eraseAt(p);
       return;
     }
-    const stroke: Stroke = { points: [p] };
+    const stroke: Stroke = { points: [p], color: inkColor };
     drawingRef.current.stroke = stroke;
     setHistory((h) => [...h, strokesRef.current]);
     const next = [...strokesRef.current, stroke];
@@ -229,7 +271,7 @@ export function Artboard({ animal, count, showOnboarding, t, onOnboarded, onSubm
     if (!s) return;
     const last = s.points[s.points.length - 1]!;
     if (Math.hypot(p[0] - last[0], p[1] - last[1]) < 0.004 / zoomRef.current.s) return;
-    const updated: Stroke = { points: [...s.points, p] };
+    const updated: Stroke = { points: [...s.points, p], color: s.color };
     d.stroke = updated;
     const next = [...strokesRef.current.slice(0, -1), updated];
     strokesRef.current = next;
@@ -298,7 +340,7 @@ export function Artboard({ animal, count, showOnboarding, t, onOnboarded, onSubm
         ) : null}
         <div
           ref={boardRef}
-          className={`od-v2-canvas${tool === "eraser" ? " erasing" : ""}`}
+          className={`od-v2-canvas${tool === "eraser" ? " erasing" : ""}${backdrop ? " has-photo" : ""}`}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
@@ -312,17 +354,84 @@ export function Artboard({ animal, count, showOnboarding, t, onOnboarded, onSubm
             className="od-v2-zoom"
             style={{ transform: zoom.s === 1 ? undefined : `translate(${zoom.x}px, ${zoom.y}px) scale(${zoom.s})` }}
           >
-            {hint && hintSrc ? (
+            {backdrop ? (
+              backdrop.frame ? (
+                <div className="od-v2-photo-frame is-board" aria-hidden>
+                  <div className="od-v2-photo-frame-head">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={V2_LOGO} alt="" />
+                  </div>
+                  <div className="od-v2-photo-frame-win">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={backdrop.gradedSrc} alt="" />
+                  </div>
+                </div>
+              ) : (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img className="od-v2-board-photo" src={backdrop.gradedSrc} alt="" aria-hidden />
+              )
+            ) : null}
+            {!backdrop && hint && hintSrc ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img className="hint" src={hintSrc} alt="" aria-hidden />
             ) : null}
+            {!backdrop && strokes.length === 0 && coach === null ? (
+              <div className="od-v2-board-tip" aria-hidden>
+                Vẽ tay hoặc bấm 📷 chụp ảnh con vật
+              </div>
+            ) : null}
             <svg className="ink" viewBox={`0 0 1 ${aspect}`} preserveAspectRatio="xMidYMid meet" aria-hidden>
-              <g fill="none" stroke="#111" strokeWidth={BRUSH_PX / BOARD_W} strokeLinecap="round" strokeLinejoin="round">
+              <g fill="none" strokeWidth={BRUSH_PX / BOARD_W} strokeLinecap="round" strokeLinejoin="round">
                 {strokes.map((s, i) => (
-                  <path key={i} d={strokeToPath(s)} />
+                  <path key={i} d={strokeToPath(s)} stroke={s.color ?? BRUSH_COLOR} />
                 ))}
               </g>
             </svg>
+          </div>
+          {backdrop ? (
+            <div className="od-v2-photo-actions" onPointerDown={(e) => e.stopPropagation()}>
+              <button type="button" className="od-v2-photo-chip" onClick={() => setStudioOpen(true)}>
+                Đổi ảnh / Filter
+              </button>
+              <button
+                type="button"
+                className="od-v2-photo-chip"
+                aria-label="Xóa ảnh nền"
+                onClick={() => {
+                  setBackdrop(null);
+                  setInkColor("#111111");
+                }}
+              >
+                ×
+              </button>
+            </div>
+          ) : null}
+          <div
+            className="od-v2-ink-switch"
+            role="group"
+            aria-label="Màu bút vẽ"
+            onPointerDown={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              className={`swatch white${inkColor === "#ffffff" ? " is-on" : ""}`}
+              aria-label="Bút màu trắng"
+              aria-pressed={inkColor === "#ffffff"}
+              onClick={() => {
+                setTool("pen");
+                setInkColor("#ffffff");
+              }}
+            />
+            <button
+              type="button"
+              className={`swatch black${inkColor === "#111111" ? " is-on" : ""}`}
+              aria-label="Bút màu đen"
+              aria-pressed={inkColor === "#111111"}
+              onClick={() => {
+                setTool("pen");
+                setInkColor("#111111");
+              }}
+            />
           </div>
         </div>
         {zoom.s > 1.02 ? (
@@ -330,20 +439,42 @@ export function Artboard({ animal, count, showOnboarding, t, onOnboarded, onSubm
             {`${zoom.s.toFixed(1)}× · Thu nhỏ`}
           </button>
         ) : null}
-        <button type="button" className="tool" style={{ left: 63 }} aria-label={t({ en: "Undo", vi: "Hoàn tác" })} onClick={undo} disabled={coach === null && history.length === 0}>
+        <button type="button" className="tool" style={{ left: 38 }} aria-label={t({ en: "Undo", vi: "Hoàn tác" })} onClick={undo} disabled={coach === null && history.length === 0}>
           <V2Icon name="undo.svg" size={40} />
         </button>
-        <button type="button" className="tool" style={{ left: 165 }} aria-pressed={tool === "pen"} aria-label={t({ en: "Pen", vi: "Bút vẽ" })} onClick={() => setTool("pen")}>
+        <button type="button" className="tool" style={{ left: 118 }} aria-pressed={tool === "pen"} aria-label={t({ en: "Pen", vi: "Bút vẽ" })} onClick={() => setTool("pen")}>
           <V2Icon name={tool === "pen" ? "pen_sel.svg" : "pen.svg"} size={40} />
         </button>
-        <button type="button" className="tool" style={{ left: 267 }} aria-pressed={tool === "eraser"} aria-label={t({ en: "Eraser", vi: "Tẩy" })} onClick={() => setTool("eraser")}>
+        <button type="button" className="tool" style={{ left: 198 }} aria-pressed={tool === "eraser"} aria-label={t({ en: "Eraser", vi: "Tẩy" })} onClick={() => setTool("eraser")}>
           <V2Icon name={tool === "eraser" ? "eraser_sel.svg" : "eraser.svg"} size={40} />
+        </button>
+        <button
+          type="button"
+          className="tool"
+          style={{ left: 278 }}
+          aria-label="Chụp ảnh"
+          onClick={() => setStudioOpen(true)}
+        >
+          <CameraToolIcon active={Boolean(backdrop)} />
         </button>
       </div>
 
-      <V2Pill x={91} y={782} onClick={() => submit(false)}>
+      <V2Pill x={91} y={782} onClick={() => void submit(false)}>
         {t({ en: "Finish", vi: "Hoàn thành" })}
       </V2Pill>
+
+      {studioOpen ? (
+        <PhotoStudio
+          initial={backdrop}
+          onCancel={() => setStudioOpen(false)}
+          onConfirm={(next) => {
+            setBackdrop(next);
+            setTool("pen");
+            setInkColor("#ffffff");
+            setStudioOpen(false);
+          }}
+        />
+      ) : null}
 
       {step && coach !== null ? (
         <CoachMark
@@ -423,5 +554,21 @@ function CoachMark({
         </V2Pill>
       </div>
     </>
+  );
+}
+
+function CameraToolIcon({ active }: { active: boolean }) {
+  return (
+    <svg width="40" height="40" viewBox="0 0 40 40" fill="none" aria-hidden>
+      {active ? <circle cx="20" cy="20" r="18" fill="#1d1b20" fillOpacity="0.1" /> : null}
+      <path
+        d="M9.5 14.5C9.5 13.12 10.62 12 12 12H14.5L16.1 9.8C16.48 9.3 17.07 9 17.7 9H22.3C22.93 9 23.52 9.3 23.9 9.8L25.5 12H28C29.38 12 30.5 13.12 30.5 14.5V27.5C30.5 28.88 29.38 30 28 30H12C10.62 30 9.5 28.88 9.5 27.5V14.5Z"
+        stroke="#1d1b20"
+        strokeWidth="2.3"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <circle cx="20" cy="20.5" r="4.8" stroke="#1d1b20" strokeWidth="2.3" />
+    </svg>
   );
 }

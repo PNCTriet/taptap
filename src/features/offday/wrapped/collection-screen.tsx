@@ -35,7 +35,7 @@ export function CollectionScreen({
     .map((id) => {
       const animal = getAnimal(id);
       const drawing = state.drawings[id];
-      if (!animal || !drawing || isBlankDrawing(drawing.dataUrl)) return null;
+      if (!animal || !drawing || (!drawing.photoDataUrl && isBlankDrawing(drawing.dataUrl))) return null;
       return { animal, drawing };
     })
     .filter((item): item is { animal: OffdayAnimal; drawing: OffdayDrawing } => item !== null);
@@ -114,7 +114,12 @@ export function CollectionScreen({
                 aria-hidden={slide.phase === "leave"}
               >
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={item.drawing.dataUrl} alt={item.animal.name[locale]} className={slide.phase === "enter" ? `od-m-${pickMotion(item.animal.id)}` : undefined} />
+                <img
+                  src={item.drawing.photoDataUrl ?? item.drawing.dataUrl}
+                  alt={item.animal.name[locale]}
+                  className={slide.phase === "enter" ? `od-m-${pickMotion(item.animal.id)}` : undefined}
+                  style={item.drawing.photoDataUrl ? { borderRadius: 16, boxShadow: "0 8px 24px rgba(0,0,0,0.14)" } : undefined}
+                />
               </div>
             );
           })

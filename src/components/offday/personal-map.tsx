@@ -521,9 +521,9 @@ function MapScreen({ state, t, onDraw, onVisited, onFinish, admin = EMPTY_ADMIN_
           )}
           {ANIMALS.map((animal) => {
             const stored = state.drawings[animal.id];
-            const ink = Boolean(stored && !isBlankDrawing(stored.dataUrl));
+            const ink = Boolean(stored && (stored.photoDataUrl || !isBlankDrawing(stored.dataUrl)));
             const slot = slotOf(animal);
-            const src = ink ? stored!.dataUrl : DOODLE_SRC[animal.id];
+            const src = stored?.photoDataUrl ?? (ink ? stored!.dataUrl : DOODLE_SRC[animal.id]);
             const isTarget = animal.id === targetId && (sheet === "directions" || navigating || sheet === "arrival");
             const dim = Boolean(targetId) && !isTarget && (sheet === "directions" || navigating);
             return (
@@ -666,10 +666,10 @@ function MapScreen({ state, t, onDraw, onVisited, onFinish, admin = EMPTY_ADMIN_
             <ul className="grid">
               {ANIMALS.map((animal) => {
                 const stored = state.drawings[animal.id];
-                const done = Boolean(stored && !isBlankDrawing(stored.dataUrl));
+                const done = Boolean(stored && (stored.photoDataUrl || !isBlankDrawing(stored.dataUrl)));
                 const here = animal.id === standId;
                 const leg = here ? null : routeBetween(standId, animal.id);
-                const src = done ? stored!.dataUrl : DOODLE_SRC[animal.id];
+                const src = stored?.photoDataUrl ?? (done ? stored!.dataUrl : DOODLE_SRC[animal.id]);
                 return (
                   <li key={animal.id}>
                     <button
