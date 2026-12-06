@@ -13,6 +13,7 @@ import { MAP_H, MAP_IMAGE, MAP_W, cellPosition } from "@/lib/offday/map";
 import { animalForTag, defaultTag, drawRoute, nearestNodeId, nearestUndrawn, nodePos, routeBetween, walkMinutes, type RouteResult } from "@/lib/offday/route";
 import type { OffdayState } from "@/lib/offday/state";
 import { readNfcTag, webNfcSupported } from "./nfc";
+import { useLivePeers } from "./use-live";
 import { useGeolocation, useHeading } from "./use-sensors";
 import { V2Bg, V2Dim, V2Icon, V2Logo, V2Pill, V2Stage, box, stageBox, useFit, type T } from "./v2";
 
@@ -120,6 +121,19 @@ function MapScreen({ state, t, onDraw, onVisited, onFinish, admin = EMPTY_ADMIN_
     if (point.x < -8 || point.x > 108 || point.y < -8 || point.y > 108) return null;
     return point;
   }, [admin.affine, fix]);
+
+  // Realtime: share this phone's position and show the other visitors (team) on the map.
+  const meName = state.user && state.user.name !== "Guest" ? state.user.name : "Khách";
+  const meLive = useMemo(() => (fix ? { name: meName, lat: fix.lat, lng: fix.lng } : null), [fix, meName]);
+  const { peers } = useLivePeers(meLive);
+  const peersOnMap = useMemo(() => {
+    if (!admin.affine) return [];
+    return peers.flatMap((peer) => {
+      const p = latLngToPercent(admin.affine!, peer.lat, peer.lng);
+      if (p.x < -2 || p.x > 102 || p.y < -2 || p.y > 102) return [];
+      return [{ ...peer, x: Math.min(100, Math.max(0, p.x)), y: Math.min(100, Math.max(0, p.y)) }];
+    });
+  }, [peers, admin.affine]);
 
   /** The walked GPS trail on the drawing (needs a calibrated map). */
   const trail = useMemo(() => trackOnMap(track, admin.affine), [track, admin.affine]);
@@ -550,6 +564,18 @@ function MapScreen({ state, t, onDraw, onVisited, onFinish, admin = EMPTY_ADMIN_
               </button>
             );
           })}
+          {peersOnMap.map((peer) => (
+            <span
+              key={peer.id}
+              className="od-v2-peer"
+              style={{ left: px(peer).x, top: px(peer).y, transform: `scale(${inv})` }}
+              data-testid="od-peer"
+              title={peer.name}
+            >
+              <i>{peer.name.trim().charAt(0).toUpperCase() || "?"}</i>
+              <em>{peer.name}</em>
+            </span>
+          ))}
           {you && (
             <span className="od-v2-you" style={{ left: px(you).x, top: px(you).y, transform: `scale(${inv})` }} aria-hidden>
               <i />

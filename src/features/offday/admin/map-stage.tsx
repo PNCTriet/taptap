@@ -34,6 +34,7 @@ export function IllustratedMap({
   pins,
   ghost,
   you,
+  others = [],
   onTap,
   onPinMove,
   onPinSelect,
@@ -49,6 +50,8 @@ export function IllustratedMap({
   pins: IllustratedPin[];
   ghost: Point | null;
   you: Point | null;
+  /** Other phones on the live channel. */
+  others?: Array<Point & { id: string; name: string }>;
   onTap: (point: Point) => void;
   onPinMove: (id: string, point: Point) => void;
   onPinSelect: (id: string) => void;
@@ -267,6 +270,20 @@ export function IllustratedMap({
             style={{ left: `${you.mapX}%`, top: `${you.mapY}%` }}
           />
         ) : null}
+        {others.map((other) => (
+          <span
+            key={other.id}
+            aria-label={other.name}
+            title={other.name}
+            className="pointer-events-none absolute z-30 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center"
+            style={{ left: `${other.mapX}%`, top: `${other.mapY}%` }}
+          >
+            <span className="grid h-6 w-6 place-items-center rounded-full border-2 border-white bg-[#e8590c] text-[11px] font-bold text-white shadow">
+              {other.name.trim().charAt(0).toUpperCase() || "?"}
+            </span>
+            <span className="mt-0.5 max-w-24 truncate rounded bg-white/90 px-1 text-[11px] font-semibold">{other.name}</span>
+          </span>
+        ))}
         {pins.map((pin) => (
           <button
             key={pin.id}

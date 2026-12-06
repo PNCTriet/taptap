@@ -19,6 +19,7 @@ import {
 import { loadAdminMap, saveAdminMap } from "@/features/offday/admin/storage";
 import { fetchSharedMapDocument } from "@/lib/offday/calibration";
 import { haversine } from "@/lib/offday/track";
+import { useLivePeers } from "@/components/offday/use-live";
 
 type Mode = "calibrate" | "enclosures";
 
@@ -103,6 +104,9 @@ export function OffdayMapAdmin() {
     );
     return () => navigator.geolocation.clearWatch(id);
   }, [followGps, tx]);
+
+  // Everyone on the visitor map right now (team testing): watch only, the admin page does not share.
+  const { peers, connected: liveConnected } = useLivePeers(null);
 
   /** Publish to the shared store a moment after the last edit, so visitors' phones get it. */
   function schedulePush(delay = 900) {
@@ -467,6 +471,16 @@ export function OffdayMapAdmin() {
     return mode === "calibrate" ? [...enclosures, ...anchors] : [...anchors, ...enclosures];
   }, [doc, mode, anchorId, animalId, tx]);
 
+  const others = useMemo(() => {
+    const transform = doc?.calibration.transform;
+    if (!transform) return [];
+    return peers.flatMap((peer) => {
+      const p = latLngToMapPercent(transform, peer.lat, peer.lng);
+      if (p.mapX < -2 || p.mapX > 102 || p.mapY < -2 || p.mapY > 102) return [];
+      return [{ id: peer.id, name: peer.name, mapX: Math.min(100, Math.max(0, p.mapX)), mapY: Math.min(100, Math.max(0, p.mapY)) }];
+    });
+  }, [peers, doc?.calibration.transform]);
+
   const predicted = useMemo(() => {
     if (!doc?.calibration.transform || !enclosure || enclosure.lat === null || enclosure.lng === null) return null;
     return latLngToMapPercent(doc.calibration.transform, enclosure.lat, enclosure.lng);
@@ -524,6 +538,12 @@ export function OffdayMapAdmin() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {liveConnected ? (
+            <span data-testid="offday-live" className="rounded-full border-[1.5px] border-[#111] px-3 py-1 text-[13px] font-semibold">
+              {tx(`${peers.length} live`, `${peers.length} người đang online`)}
+              {peers.length > others.length ? tx(" (map not fitted)", " (bản đồ chưa căn)") : ""}
+            </span>
+          ) : null}
           <span data-testid="offday-sync" className={`rounded-full border-[1.5px] px-3 py-1 text-[13px] font-semibold ${sync.kind === "error" ? "border-[#8a1c1c] text-[#8a1c1c]" : "border-[#111]"}`}>
             {syncLabel(tx, sync)}
           </span>
@@ -637,6 +657,7 @@ export function OffdayMapAdmin() {
                   : null
               }
               you={you}
+              others={others}
               onTap={onTap}
               onPinMove={onPinMove}
               onPinSelect={onPinSelect}
