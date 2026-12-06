@@ -92,3 +92,16 @@ describe("mergeAdminMaps", () => {
     expect(mergeAdminMaps(shared, mine).calibration.anchors).toHaveLength(0);
   });
 });
+
+import { adminMapData } from "@/lib/offday/calibration";
+
+describe("named admin points", () => {
+  it("are shown on the visitor map; unnamed anchors stay hidden", () => {
+    const doc = createEmptyAdminMap();
+    doc.calibration.anchors = [
+      { id: "anchor-a", name: "Cổng 2", mapX: 10, mapY: 20, lat: null, lng: null, accuracyMeters: null, samples: 0 },
+      { id: "anchor-b", mapX: 30, mapY: 40, lat: null, lng: null, accuracyMeters: null, samples: 0 },
+    ];
+    expect(adminMapData(doc).places).toEqual([{ id: "anchor-a", name: "Cổng 2", x: 10, y: 20 }]);
+  });
+});
