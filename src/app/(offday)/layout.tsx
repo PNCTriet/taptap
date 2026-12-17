@@ -4,8 +4,8 @@ import "@fontsource/quicksand/700.css";
 import "./offday.css";
 
 export const metadata: Metadata = {
-  title: "Off Day · Submit Your Drawing",
-  description: "Tap the NFC tag at each Saigon Zoo enclosure, draw the animal in 60 seconds, and collect them all.",
+  title: "Off Day",
+  description: "Tap the NFC tag at each enclosure, take a photo, and collect them all.",
 };
 
 export const viewport: Viewport = {

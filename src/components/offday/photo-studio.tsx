@@ -13,9 +13,13 @@ export interface PhotoShot {
   dataUrl: string;
 }
 
+type Lang = "en" | "vi";
+
 interface PhotoStudioProps {
   animalId: string;
   animalName: LocalizedText;
+  lang: Lang;
+  onLang: (lang: Lang) => void;
   onCancel: () => void;
   onConfirm: (shot: PhotoShot) => void;
 }
@@ -67,10 +71,7 @@ const COPY = {
   },
 } as const;
 
-type Lang = keyof typeof COPY;
-
-export function PhotoStudio({ animalId, animalName, onCancel, onConfirm }: PhotoStudioProps) {
-  const [lang, setLang] = useState<Lang>("en");
+export function PhotoStudio({ animalId, animalName, lang, onLang, onCancel, onConfirm }: PhotoStudioProps) {
   const [mode, setMode] = useState<PhotoMode>("pose");
   const [step, setStep] = useState<"capture" | "result">("capture");
   const [facing, setFacing] = useState<"user" | "environment">("user");
@@ -209,7 +210,7 @@ export function PhotoStudio({ animalId, animalName, onCancel, onConfirm }: Photo
             className="od-v2-ps-lang"
             data-testid="od-photo-lang"
             aria-label={lang === "en" ? "Tiếng Việt" : "English"}
-            onClick={() => setLang((v) => (v === "en" ? "vi" : "en"))}
+            onClick={() => onLang(lang === "en" ? "vi" : "en")}
           >
             {lang === "en" ? "VI" : "EN"}
           </button>

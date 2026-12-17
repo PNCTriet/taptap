@@ -26,7 +26,7 @@ describe("Off Day path graph", () => {
     expect(animalForTag("https://taptap.example/offday?tag=sutu")).toBeUndefined();
     expect(animalForTag("https://taptap.example/offday?tag=huou")?.id).toBe("huou");
     expect(animalForTag("nope")).toBeUndefined();
-    expect(animalForTag("gate-deer", { nai: "gate-deer" })?.id).toBe("nai");
+    expect(animalForTag("gate-deer", { nai: "gate-deer" })?.id).toBe("huousao");
   });
 
   it("reads GPS calibration and NFC codes from the admin map document", () => {

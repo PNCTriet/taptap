@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { MEMORIAL_ANIMAL, type OffdayAnimal } from "@/data/offday/animals";
+import type { OffdaySpot } from "@/data/offday/animals";
 import { CONFETTI_PIECES } from "@/data/offday/confetti";
 import { pickMotion } from "@/lib/offday/map";
 import { downloadDataUrl, shareImage } from "@/lib/offday/share-image";
@@ -10,7 +10,7 @@ import type { LocalizedText } from "@/types/domain";
 import { V2Logo, V2Pill, V2Stage } from "./v2";
 
 interface ResultScreenProps {
-  animal: OffdayAnimal;
+  animal: OffdaySpot;
   drawing: OffdayDrawing;
   /** "1/12" */
   count: string;
@@ -111,9 +111,8 @@ function Confetti() {
   );
 }
 
-/** Showcase (WIREFRAME v2): name, count, the drawing 20% larger than v1, confetti, "Tin tức lớn" fact. */
+/** Showcase: the photo, confetti, and the enclosure fact. */
 export function ResultScreen({ animal, drawing, count, t, onContinue, notice }: ResultScreenProps) {
-  const memorial = animal.id === MEMORIAL_ANIMAL;
   const btnRef = useRef<HTMLButtonElement>(null);
   const [revealed, setRevealed] = useState(false);
   const [note, setNote] = useState<string | null>(null);
@@ -130,7 +129,7 @@ export function ResultScreen({ animal, drawing, count, t, onContinue, notice }: 
   }, []);
 
   return (
-    <V2Stage label={t(animal.name)} className={memorial ? "is-dark" : ""}>
+    <V2Stage label={t(animal.name)}>
       <V2Logo />
       <h1 id="od-result-name" className="od-v2-text" style={{ left: 41, top: 161, width: 320, height: 30, lineHeight: "30px", fontSize: 24 }}>
         {t(animal.name)}
@@ -178,7 +177,7 @@ export function ResultScreen({ animal, drawing, count, t, onContinue, notice }: 
           </button>
         </div>
       ) : null}
-      {revealed && !memorial ? <Confetti /> : null}
+      {revealed ? <Confetti /> : null}
       {revealed ? (
         <div className="od-v2-abs od-v2-fact">
           <span className="t">{t({ en: "Big news!!!", vi: "Tin tức lớn!!!" })}</span>

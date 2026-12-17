@@ -44,73 +44,76 @@ test.describe("Off Day (Thư's demo 7 / WIREFRAME v2)", () => {
       await page.locator(".od-story-stage").click();
     }
 
-    // First scan opens the giraffe board with the six coach cards; the timer waits at 1:00.
-    await expect(page.getByText(/Bạn có 60 giây để vẽ/)).toBeVisible();
-    await expect(page.getByRole("timer")).toContainText("1:00");
-    for (let i = 0; i < 5; i++) await page.getByRole("button", { name: "Tiếp tục", exact: true }).click();
-    await page.getByRole("button", { name: "Bắt đầu", exact: true }).click();
-    await expect(page.getByRole("dialog")).toHaveCount(0);
-    await expect(page.getByRole("heading", { name: "Hươu cao cổ" })).toBeVisible();
-    await expect(page.getByRole("switch", { name: "Gợi ý" })).toBeVisible();
-    await expect(page.getByText("1/12")).toBeVisible();
+    const dialog = page.getByRole("dialog", { name: "Take a photo" });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByTestId("od-pose-frame")).toHaveAttribute("data-animal", "huou");
+    await dialog.locator('input[type="file"]').setInputFiles({
+      name: "zoo.png",
+      mimeType: "image/png",
+      buffer: Buffer.from(
+        "iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAYAAACp8Z5+AAAAEklEQVR42mP8z8BQz0AEYBxVSF+FABJADveWkH6oAAAAAElFTkSuQmCC",
+        "base64"
+      ),
+    });
+    await expect(dialog.getByTestId("od-photo-save")).toBeEnabled();
+    await dialog.getByRole("button", { name: "Use this photo" }).click();
 
-    const box = (await page.getByTestId("od-canvas").boundingBox())!;
-    await page.mouse.move(box.x + box.width * 0.3, box.y + box.height * 0.5);
-    await page.mouse.down();
-    await page.mouse.move(box.x + box.width * 0.7, box.y + box.height * 0.5, { steps: 8 });
-    await page.mouse.up();
-    await page.getByRole("button", { name: "Hoàn thành", exact: true }).click();
-
-    // Showcase, then sign-in (Google only; on a preview without Supabase it continues locally).
-    await expect(page.getByText("Tin tức lớn!!!")).toBeVisible();
-    await expect(page.getByText(/không con nào giống con nào/)).toBeVisible();
-    await page.getByRole("button", { name: "Tiếp tục", exact: true }).click();
-    await expect(page.getByText("Đăng nhập để vào map")).toBeVisible();
-    await expect(page.getByText(/không đăng nhập/)).toHaveCount(0);
+    await expect(page.getByText("Big news!!!")).toBeVisible();
+    await expect(page.getByText(/no two giraffes match/)).toBeVisible();
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
+    await expect(page.getByText("Sign in to open the map")).toBeVisible();
+    await expect(page.getByText(/without signing in/)).toHaveCount(0);
     await page.getByTestId("od-google").click();
 
     await expect(page.getByTestId("od-map")).toBeVisible();
     await expect(page.locator('[data-cell="huou"].drawn img')).toHaveCount(1);
     await expect(page.locator(".od-v2-mk.undrawn")).toHaveCount(11);
+    await expect(page.locator("[data-kind=egg]")).toHaveCount(6);
+    await expect(page.locator("[data-kind=enclosure]")).toHaveCount(12);
     const stored = await page.evaluate(() => JSON.parse(localStorage.getItem("taptap_offday_v1") ?? "{}"));
     expect(stored.order).toEqual(["huou"]);
-    expect(stored.drawings.huou.dataUrl).toMatch(/^data:image\/png;base64,/);
+    expect(stored.drawings.huou.photoDataUrl).toMatch(/^data:image\/jpeg;base64,/);
 
-    await page.getByRole("button", { name: /Thư viện của bạn/ }).click();
-    await expect(page.getByRole("heading", { name: "Thư viện của bạn" })).toBeVisible();
+    await page.getByRole("button", { name: /Your photos/ }).click();
+    await expect(page.getByRole("heading", { name: "Your photos" })).toBeVisible();
     await page.getByRole("button", { name: "Đóng" }).last().click();
-    await expect(page.getByRole("heading", { name: "Thư viện của bạn" })).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Your photos" })).toHaveCount(0);
   });
 
-  test("old /offday NFC links still open the artboard for a kept animal id", async ({ page }) => {
+  test("old NFC links open the photo for a kept id, and nai opens the sika deer", async ({ page }) => {
     await open(page, "/offday?tag=voi", []);
     await expect(page).toHaveURL(/\/$/);
     await skipIntro(page);
-    await expect(page.getByRole("heading", { name: "Voi châu Á" })).toBeVisible();
-    await expect(page.getByRole("dialog")).toHaveCount(0);
-    await page.getByRole("button", { name: "Hoàn thành", exact: true }).click();
-    await expect(page.getByText(/Cụ voi Chuông/)).toBeVisible();
+    await expect(page.getByTestId("od-pose-frame")).toHaveAttribute("data-animal", "voi");
+
+    await open(page, "/?tag=nai", []);
+    await skipIntro(page);
+    await expect(page.getByTestId("od-pose-frame")).toHaveAttribute("data-animal", "huousao");
+
+    await open(page, "/?tag=sutu", []);
+    await skipIntro(page);
+    await expect(page.getByTestId("od-pose-frame")).toHaveAttribute("data-animal", "mimi");
   });
 
   test("map: nearest → directions → arrived → scan opens the board", async ({ page }) => {
     await open(page, "/?step=map", ["huou"]);
-    await expect(page.getByTestId("od-near")).toContainText("Gần bạn nhất");
+    await expect(page.getByTestId("od-near")).toContainText("Nearest");
     await page.getByTestId("od-near").click();
-    await expect(page.getByRole("button", { name: /Dẫn đường/ })).toBeVisible();
-    await page.getByRole("button", { name: /Dẫn đường/ }).click();
-    await expect(page.getByTestId("od-near")).toContainText("Trên đường đến");
+    await expect(page.getByRole("button", { name: /Directions/ })).toBeVisible();
+    await page.getByRole("button", { name: /Directions/ }).click();
+    await expect(page.getByTestId("od-near")).toContainText("On the way");
     await page.getByTestId("od-near").click();
-    await expect(page.getByTestId("od-near")).toContainText("Đã đến nơi!");
+    await expect(page.getByTestId("od-near")).toContainText("You're here");
     await page.getByTestId("od-near").click();
-    await expect(page.getByTestId("od-canvas")).toBeVisible();
+    await expect(page.getByRole("dialog", { name: "Take a photo" })).toBeVisible();
   });
 
   test("Finish the walk → confirm → recap, collection and badge", async ({ page }) => {
     await open(page, "/", ["voi"]);
     await skipIntro(page);
     await expect(page.getByTestId("od-map")).toBeVisible();
-    await page.getByRole("button", { name: "Hoàn thành hành trình" }).click();
-    await page.getByRole("button", { name: "Xác nhận" }).click();
+    await page.getByRole("button", { name: "Finish the walk" }).click();
+    await page.getByRole("button", { name: "Confirm" }).click();
     await expect(page).toHaveURL(/\/wrapped$/);
     await expect(page.getByRole("heading", { name: "Hành trình của bạn" })).toBeVisible();
     await page.getByRole("button", { name: "Tải xuống" }).click();
@@ -126,32 +129,15 @@ test.describe("Off Day (Thư's demo 7 / WIREFRAME v2)", () => {
   test("profile from the map shows the collection and goes back", async ({ page }) => {
     await open(page, "/?step=map", ["huou", "voi"]);
     await page.getByTestId("od-profile").click();
-    await expect(page.getByRole("heading", { name: "Hồ sơ" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Profile" })).toBeVisible();
     await expect(page.getByText("2/12")).toBeVisible();
     await page.getByTestId("od-profile-back").click();
     await expect(page.getByTestId("od-map")).toBeVisible();
   });
 
-  test("the drawing board zooms in and back out", async ({ page, isMobile }) => {
-    test.skip(isMobile, "The mouse wheel stands in for a pinch on desktop.");
-    await open(page, "/?tag=voi", []);
-    await skipIntro(page);
-    const canvas = page.getByTestId("od-canvas");
-    await expect(canvas).toHaveAttribute("data-zoom", "1.00");
-    const box = (await canvas.boundingBox())!;
-    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-    await page.mouse.wheel(0, -400);
-    await expect.poll(async () => Number(await canvas.getAttribute("data-zoom"))).toBeGreaterThan(1.5);
-    await page.getByTestId("od-zoom-reset").click();
-    await expect(canvas).toHaveAttribute("data-zoom", "1.00");
-  });
-
   test("photo studio: pose frame and trend collage, then save and share", async ({ page }) => {
     await open(page, "/?tag=voi", []);
     await skipIntro(page);
-    await expect(page.getByRole("heading", { name: "Voi châu Á" })).toBeVisible();
-
-    await page.getByRole("button", { name: "Chụp ảnh" }).click();
     const dialog = page.getByRole("dialog");
     await expect(dialog).toHaveAccessibleName("Take a photo");
     await expect(dialog.getByTestId("od-pose-frame")).toHaveAttribute("data-animal", "voi");
@@ -176,7 +162,7 @@ test.describe("Off Day (Thư's demo 7 / WIREFRAME v2)", () => {
     await expect(dialog.getByTestId("od-photo-share")).toBeEnabled();
     await dialog.getByRole("button", { name: "Use this photo" }).click();
     await expect(dialog).toHaveCount(0);
-    await expect(page.getByText(/Cụ voi Chuông/)).toBeVisible();
+    await expect(page.getByText(/Old Chuông/)).toBeVisible();
     await expect(page.getByTestId("od-result-save")).toBeVisible();
     await expect(page.getByTestId("od-result-share")).toBeVisible();
 

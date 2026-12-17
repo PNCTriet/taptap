@@ -39,7 +39,7 @@ export function ProfileScreen({
     <V2Stage label="Hồ sơ">
       <V2Logo />
       <h1 className="od-v2-text" style={{ left: 21, top: 118, width: 361, fontSize: 24, lineHeight: "30px" }}>
-        Hồ sơ
+        {t({ en: "Profile", vi: "Hồ sơ" })}
       </h1>
       <div className="od-v2-abs od-v2-avatar" aria-hidden>
         {avatarUrl ? (
@@ -60,7 +60,7 @@ export function ProfileScreen({
       <div className="od-v2-abs od-v2-stats" style={{ top: 304 }}>
         <V2Bg name="stats.svg" />
         {[
-          ["Đã vẽ", `${drawn}/${ANIMALS.length}`],
+          [t({ en: "Photos", vi: "Ảnh" }), `${drawn}/${ANIMALS.length}`],
           ["Đã đi", kmLabel(stats.distanceMeters)],
           ["Thời gian", hms(stats.elapsedSec)],
         ].map(([label, value], i) => (

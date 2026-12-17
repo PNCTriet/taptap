@@ -116,7 +116,7 @@ describe("admin map document", () => {
           .filter((item) => item.animalId !== "gaumeo")
           .map((item) => (item.animalId === "voi" ? { ...item, mapX: 44 } : item)),
         { animalId: "sutu", mapX: 12, mapY: 9.9, nfcTagCode: "tcv-lion", lat: null, lng: null, accuracyMeters: null, samples: 0 },
-        { animalId: "capybara", mapX: 50, mapY: 64, nfcTagCode: "", lat: null, lng: null, accuracyMeters: null, samples: 0 },
+        { animalId: "dadieu", mapX: 50, mapY: 64, nfcTagCode: "", lat: null, lng: null, accuracyMeters: null, samples: 0 },
       ],
     };
     const parsed = parseAdminMapJson(legacy);
@@ -124,7 +124,7 @@ describe("admin map document", () => {
     if (!parsed.ok) return;
     expect(parsed.document.enclosures).toHaveLength(12);
     expect(parsed.document.enclosures.find((item) => item.animalId === "voi")?.mapX).toBe(44);
-    expect(parsed.document.enclosures.some((item) => item.animalId === "sutu" || item.animalId === "capybara")).toBe(false);
+    expect(parsed.document.enclosures.some((item) => item.animalId === "sutu" || item.animalId === "dadieu")).toBe(false);
     expect(parsed.document.enclosures.find((item) => item.animalId === "gaumeo")?.mapY).toBeCloseTo(27.512);
   });
 
