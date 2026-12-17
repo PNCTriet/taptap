@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { MEMORIAL_ANIMAL, type OffdayAnimal } from "@/data/offday/animals";
 import { CONFETTI_PIECES } from "@/data/offday/confetti";
 import { pickMotion } from "@/lib/offday/map";
+import { downloadDataUrl, shareImage } from "@/lib/offday/share-image";
 import type { OffdayDrawing } from "@/lib/offday/state";
 import type { LocalizedText } from "@/types/domain";
 import { V2Logo, V2Pill, V2Stage } from "./v2";
@@ -115,6 +116,9 @@ export function ResultScreen({ animal, drawing, count, t, onContinue, notice }: 
   const memorial = animal.id === MEMORIAL_ANIMAL;
   const btnRef = useRef<HTMLButtonElement>(null);
   const [revealed, setRevealed] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  const photo = drawing.photoDataUrl;
+  const shot = drawing.filterId === "pose" || drawing.filterId === "collage";
 
   useEffect(() => {
     const reveal = window.setTimeout(() => setRevealed(true), REVEAL_MS);
@@ -132,14 +136,48 @@ export function ResultScreen({ animal, drawing, count, t, onContinue, notice }: 
         {t(animal.name)}
       </h1>
       <span className="od-v2-text" style={{ left: 91, top: 191, width: 220, lineHeight: "20px", fontSize: 14 }}>{count}</span>
-      <div className={`od-v2-abs od-v2-res-art${drawing.photoDataUrl ? " has-photo" : ""}`}>
+      <div className={`od-v2-abs od-v2-res-art${photo ? " has-photo" : ""}${shot ? " is-shot" : ""}${drawing.filterId === "collage" ? " is-collage" : ""}`}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
-          src={drawing.photoDataUrl ?? drawing.dataUrl}
+          src={photo ?? drawing.dataUrl}
           alt={t(animal.name)}
-          className={revealed ? `od-m-${pickMotion(animal.id)}` : undefined}
+          className={revealed && !shot ? `od-m-${pickMotion(animal.id)}` : undefined}
         />
       </div>
+      {photo && shot ? (
+        <div className="od-v2-shot-actions">
+          <button
+            type="button"
+            data-testid="od-result-save"
+            onClick={() => {
+              downloadDataUrl(photo, `offday-${animal.id}.jpg`);
+              setNote(t({ en: "Saved to this device.", vi: "Đã lưu trên máy." }));
+            }}
+          >
+            {t({ en: "Save", vi: "Lưu" })}
+          </button>
+          <button
+            type="button"
+            data-testid="od-result-share"
+            onClick={() => {
+              void shareImage(photo, {
+                title: t(animal.name),
+                text: t(animal.name),
+                filename: `offday-${animal.id}.jpg`,
+              }).then((outcome) => {
+                if (outcome === "cancelled") return;
+                setNote(
+                  outcome === "shared"
+                    ? t({ en: "Share sheet opened.", vi: "Đã mở bảng chia sẻ." })
+                    : t({ en: "Saved to this device.", vi: "Đã lưu trên máy." })
+                );
+              });
+            }}
+          >
+            {t({ en: "Share", vi: "Chia sẻ" })}
+          </button>
+        </div>
+      ) : null}
       {revealed && !memorial ? <Confetti /> : null}
       {revealed ? (
         <div className="od-v2-abs od-v2-fact">
@@ -147,9 +185,9 @@ export function ResultScreen({ animal, drawing, count, t, onContinue, notice }: 
           {t(animal.fact)}
         </div>
       ) : null}
-      {notice ? (
+      {note || notice ? (
         <p className="od-v2-text" role="status" style={{ left: 31, top: 742, width: 340, fontSize: 12, lineHeight: "16px" }}>
-          {notice}
+          {note ?? notice}
         </p>
       ) : null}
       <V2Pill x={91} y={780} onClick={onContinue} buttonRef={btnRef}>

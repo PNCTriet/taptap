@@ -369,6 +369,64 @@
 .od-v2-ps-shutter span { width: 100%; height: 100%; border-radius: 50%; background: #1d1b20; display: block; }
 .od-v2-ps-shutter:disabled { opacity: .35; cursor: default; }
 
+/* Pose frame + trend collage (replaces draw-on-photo). */
+.od-v2-photo-studio .od-v2-ps-head-actions { display: flex; align-items: center; gap: 8px; }
+.od-v2-ps-lang {
+  height: 32px; padding: 0 10px; border-radius: 16px; border: 1.5px solid #1d1b20; background: #fff;
+  color: #1d1b20; font: 700 12px/1 "Quicksand", system-ui, sans-serif; cursor: pointer;
+}
+.od-v2-ps-modes { display: flex; gap: 8px; margin-bottom: 6px; }
+.od-v2-ps-mode {
+  flex: 1; height: 40px; border-radius: 20px; border: 1.5px solid #1d1b20; background: #fff; color: #1d1b20;
+  font: 700 13px/1 "Quicksand", system-ui, sans-serif; cursor: pointer;
+  transition: background .18s ease, color .18s ease, transform .18s ease;
+}
+.od-v2-ps-mode.is-on { background: #1d1b20; color: #fff; }
+.od-v2-ps-hint { margin: 0 4px 8px; text-align: center; font-size: 13px; line-height: 18px; color: #4e4a53; }
+.od-v2-photo-studio .od-v2-ps-stage {
+  width: 100%; height: auto; aspect-ratio: 3 / 4; flex: 0 0 auto; max-height: none;
+}
+.od-v2-ps-stage.is-paper { background: #f3efe6; }
+.od-v2-ps-stage.is-collage { background: #F7D154; }
+.od-v2-ps-video.is-mirror { transform: scaleX(-1); }
+.od-v2-ps-stage.is-collage .od-v2-ps-preview,
+.od-v2-ps-stage.is-paper .od-v2-ps-preview { object-fit: contain; height: 100%; }
+.od-pose-overlay, .od-viewfinder {
+  position: absolute; left: 50%; top: 50%; width: 86%; height: 92%;
+  transform: translate(-50%, -50%); pointer-events: none; z-index: 2;
+}
+.od-pose-overlay { animation: od-pose-breathe 2.8s ease-in-out infinite alternate; }
+@keyframes od-pose-breathe {
+  from { transform: translate(-50%, -50%) scale(1); }
+  to { transform: translate(-50%, -50%) scale(1.018); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .od-pose-overlay { animation: none; }
+}
+.od-v2-photo-studio .od-v2-ps-empty {
+  inset: auto 12px 12px; background: rgba(255,255,255,.9); color: #1d1b20;
+  border-radius: 16px; padding: 10px 12px; z-index: 3;
+}
+.od-v2-photo-studio .od-v2-ps-empty.is-busy { inset: 0; border-radius: 0; background: rgba(255,253,246,.78); }
+.od-v2-ps-flip {
+  position: absolute; top: 10px; right: 10px; z-index: 4; width: 36px; height: 36px; border-radius: 50%;
+  border: 1.5px solid #1d1b20; background: rgba(255,255,255,.92); font: 700 18px/1 "Quicksand", system-ui, sans-serif;
+  cursor: pointer;
+}
+.od-v2-ps-use { width: 100%; margin-top: 8px; }
+.od-v2-ps-note { margin: 8px 0 0; text-align: center; font-size: 13px; line-height: 18px; color: #1d1b20; }
+.od-v2-ps-preview { animation: od-v2-in .35s ease both; }
+.od-v2-shot-actions {
+  position: absolute; left: 70px; top: 548px; width: 262px; z-index: 5;
+  display: flex; justify-content: center; gap: 8px;
+}
+.od-v2-shot-actions button {
+  height: 34px; padding: 0 16px; border-radius: 17px; border: 1.5px solid #1d1b20; background: #fff;
+  color: #1d1b20; font: 700 13px/1 "Quicksand", system-ui, sans-serif; cursor: pointer;
+}
+.od-v2-res-art.is-shot img { width: 220px; height: 300px; object-fit: contain; border-radius: 12px; }
+.od-v2-res-art.is-collage img { background: #F7D154; }
+
 /* Other visitors, live (Supabase Realtime presence). */
 .od-v2-place { position: absolute; width: 0; height: 0; z-index: 2; pointer-events: none; }
 .od-v2-place i { position: absolute; left: -6px; top: -6px; width: 12px; height: 12px; border-radius: 50%; background: #fff; border: 2.5px solid #1d1b20; }

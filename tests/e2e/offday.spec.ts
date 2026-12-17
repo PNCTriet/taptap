@@ -146,17 +146,22 @@ test.describe("Off Day (Thư's demo 7 / WIREFRAME v2)", () => {
     await expect(canvas).toHaveAttribute("data-zoom", "1.00");
   });
 
-  test("photo studio: live filter strip + gallery upload + B&W ink drawing", async ({ page }) => {
+  test("photo studio: pose frame and trend collage, then save and share", async ({ page }) => {
     await open(page, "/?tag=voi", []);
     await skipIntro(page);
     await expect(page.getByRole("heading", { name: "Voi châu Á" })).toBeVisible();
 
     await page.getByRole("button", { name: "Chụp ảnh" }).click();
-    const dialog = page.getByRole("dialog", { name: "Chụp ảnh và chọn filter" });
-    await expect(dialog).toBeVisible();
-    await expect(dialog.getByRole("option", { name: /Nắng Trưa/ })).toBeVisible();
-    await expect(dialog.getByRole("option", { name: /Dazz CPM/ })).toBeVisible();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toHaveAccessibleName("Take a photo");
+    await expect(dialog.getByTestId("od-pose-frame")).toHaveAttribute("data-animal", "voi");
+    await expect(dialog.getByRole("tab", { name: "Pose frame" })).toHaveAttribute("aria-selected", "true");
 
+    await dialog.getByTestId("od-photo-lang").click();
+    await expect(dialog.getByRole("tab", { name: "Khung tạo dáng" })).toBeVisible();
+    await dialog.getByTestId("od-photo-lang").click();
+
+    await dialog.getByRole("tab", { name: "Trend collage" }).click();
     await dialog.locator('input[type="file"]').setInputFiles({
       name: "zoo.png",
       mimeType: "image/png",
@@ -166,32 +171,19 @@ test.describe("Off Day (Thư's demo 7 / WIREFRAME v2)", () => {
       ),
     });
 
-    await expect(dialog.getByText("Chỉnh lại & vẽ lên ảnh")).toBeVisible();
-    await dialog.getByRole("option", { name: /Picnic/ }).click();
-    await dialog.getByRole("button", { name: "Vẽ lên ảnh" }).click();
+    await expect(dialog.getByTestId("od-photo-result")).toBeVisible();
+    await expect(dialog.getByTestId("od-photo-save")).toBeEnabled();
+    await expect(dialog.getByTestId("od-photo-share")).toBeEnabled();
+    await dialog.getByRole("button", { name: "Use this photo" }).click();
     await expect(dialog).toHaveCount(0);
-
-    const whiteBtn = page.getByRole("button", { name: "Bút màu trắng" });
-    const blackBtn = page.getByRole("button", { name: "Bút màu đen" });
-    await expect(whiteBtn).toHaveAttribute("aria-pressed", "true");
-    await expect(blackBtn).toHaveAttribute("aria-pressed", "false");
-
-    const box = (await page.getByTestId("od-canvas").boundingBox())!;
-    await page.mouse.move(box.x + box.width * 0.3, box.y + box.height * 0.4);
-    await page.mouse.down();
-    await page.mouse.move(box.x + box.width * 0.7, box.y + box.height * 0.4, { steps: 6 });
-    await page.mouse.up();
-
-    await blackBtn.click();
-    await expect(blackBtn).toHaveAttribute("aria-pressed", "true");
-
-    await page.getByRole("button", { name: "Hoàn thành", exact: true }).click();
     await expect(page.getByText(/Cụ voi Chuông/)).toBeVisible();
+    await expect(page.getByTestId("od-result-save")).toBeVisible();
+    await expect(page.getByTestId("od-result-share")).toBeVisible();
 
     const stored = await page.evaluate(() => JSON.parse(localStorage.getItem("taptap_offday_v1") ?? "{}"));
     expect(stored.drawings.voi.photoDataUrl).toMatch(/^data:image\/jpeg;base64,/);
-    expect(stored.drawings.voi.filterId).toBe("picnic");
-    expect(stored.drawings.voi.frame).toBe(true);
+    expect(stored.drawings.voi.filterId).toBe("collage");
+    expect(stored.drawings.voi.frame).toBe(false);
   });
 
   test("locate button asks for GPS and explains an uncalibrated map", async ({ page, context }) => {
