@@ -7,7 +7,6 @@ import {
   BRUSH_PX,
   BOARD_H,
   BOARD_W,
-  composePhotoDrawingDataUrl,
   formatClock,
   roundPoint,
   strokeToPath,
@@ -20,8 +19,8 @@ import {
 import type { OffdayDrawing } from "@/lib/offday/state";
 import { DOODLE_SRC } from "@/data/offday/doodles";
 import type { LocalizedText } from "@/types/domain";
-import { PhotoStudio, type PhotoBackdrop } from "./photo-studio";
-import { V2_LOGO, V2Bg, V2Dim, V2Icon, V2Logo, V2Pill, V2Stage, box } from "./v2";
+import { PhotoStudio } from "./photo-studio";
+import { V2Bg, V2Dim, V2Icon, V2Logo, V2Pill, V2Stage, box } from "./v2";
 
 type Tool = "pen" | "eraser";
 
@@ -76,7 +75,6 @@ export function Artboard({ animal, count, showOnboarding, t, onOnboarded, onSubm
   const [history, setHistory] = useState<Stroke[][]>([]);
   const [tool, setTool] = useState<Tool>("pen");
   const [inkColor, setInkColor] = useState<InkColor>(BRUSH_COLOR);
-  const [backdrop, setBackdrop] = useState<PhotoBackdrop | null>(null);
   const [studioOpen, setStudioOpen] = useState(false);
   const [hint, setHint] = useState(false);
   const hintSrc = DOODLE_SRC[animal.id];
@@ -98,8 +96,6 @@ export function Artboard({ animal, count, showOnboarding, t, onOnboarded, onSubm
   const drawingRef = useRef<{ active: boolean; stroke: Stroke | null; erased: boolean }>({ active: false, stroke: null, erased: false });
   const strokesRef = useRef<Stroke[]>([]);
   strokesRef.current = strokes;
-  const backdropRef = useRef<PhotoBackdrop | null>(null);
-  backdropRef.current = backdrop;
   const elapsedMsRef = useRef(0);
   const lastTickRef = useRef<number | null>(null);
   const submitted = useRef(false);
@@ -118,21 +114,8 @@ export function Artboard({ animal, count, showOnboarding, t, onOnboarded, onSubm
       const height = BOARD_H;
       const dpr = Math.min(2, window.devicePixelRatio || 1);
       const dataUrl = strokesToPng(strokesRef.current, width, height, dpr);
-      const activeBackdrop = backdropRef.current;
-      const photoDataUrl = activeBackdrop
-        ? await composePhotoDrawingDataUrl({
-            photoSrc: activeBackdrop.src,
-            filterId: activeBackdrop.filterId,
-            frame: activeBackdrop.frame,
-            strokes: strokesRef.current,
-            widthPx: width,
-            heightPx: height,
-            dpr,
-          })
-        : undefined;
       onSubmit(animal.id, {
         dataUrl,
-        ...(photoDataUrl ? { photoDataUrl, filterId: activeBackdrop!.filterId, frame: activeBackdrop!.frame } : {}),
         // Same rule as demo-v5: at least 1s; a timeout counts as the full 60s.
         durationSec: auto ? OFFDAY_DRAW_SECONDS : Math.max(1, Math.round(used)),
         autoSubmit: auto,
@@ -340,7 +323,7 @@ export function Artboard({ animal, count, showOnboarding, t, onOnboarded, onSubm
         ) : null}
         <div
           ref={boardRef}
-          className={`od-v2-canvas${tool === "eraser" ? " erasing" : ""}${backdrop ? " has-photo" : ""}`}
+          className={`od-v2-canvas${tool === "eraser" ? " erasing" : ""}`}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
@@ -354,28 +337,11 @@ export function Artboard({ animal, count, showOnboarding, t, onOnboarded, onSubm
             className="od-v2-zoom"
             style={{ transform: zoom.s === 1 ? undefined : `translate(${zoom.x}px, ${zoom.y}px) scale(${zoom.s})` }}
           >
-            {backdrop ? (
-              backdrop.frame ? (
-                <div className="od-v2-photo-frame is-board" aria-hidden>
-                  <div className="od-v2-photo-frame-head">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={V2_LOGO} alt="" />
-                  </div>
-                  <div className="od-v2-photo-frame-win">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={backdrop.gradedSrc} alt="" />
-                  </div>
-                </div>
-              ) : (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img className="od-v2-board-photo" src={backdrop.gradedSrc} alt="" aria-hidden />
-              )
-            ) : null}
-            {!backdrop && hint && hintSrc ? (
+            {hint && hintSrc ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img className="hint" src={hintSrc} alt="" aria-hidden />
             ) : null}
-            {!backdrop && strokes.length === 0 && coach === null ? (
+            {strokes.length === 0 && coach === null ? (
               <div className="od-v2-board-tip" aria-hidden>
                 Vẽ tay hoặc bấm 📷 chụp ảnh con vật
               </div>
@@ -388,24 +354,6 @@ export function Artboard({ animal, count, showOnboarding, t, onOnboarded, onSubm
               </g>
             </svg>
           </div>
-          {backdrop ? (
-            <div className="od-v2-photo-actions" onPointerDown={(e) => e.stopPropagation()}>
-              <button type="button" className="od-v2-photo-chip" onClick={() => setStudioOpen(true)}>
-                Đổi ảnh / Filter
-              </button>
-              <button
-                type="button"
-                className="od-v2-photo-chip"
-                aria-label="Xóa ảnh nền"
-                onClick={() => {
-                  setBackdrop(null);
-                  setInkColor("#111111");
-                }}
-              >
-                ×
-              </button>
-            </div>
-          ) : null}
           <div
             className="od-v2-ink-switch"
             role="group"
@@ -455,7 +403,7 @@ export function Artboard({ animal, count, showOnboarding, t, onOnboarded, onSubm
           aria-label="Chụp ảnh"
           onClick={() => setStudioOpen(true)}
         >
-          <CameraToolIcon active={Boolean(backdrop)} />
+          <CameraToolIcon />
         </button>
       </div>
 
@@ -465,13 +413,22 @@ export function Artboard({ animal, count, showOnboarding, t, onOnboarded, onSubm
 
       {studioOpen ? (
         <PhotoStudio
-          initial={backdrop}
+          animalId={animal.id}
+          animalName={animal.name}
           onCancel={() => setStudioOpen(false)}
-          onConfirm={(next) => {
-            setBackdrop(next);
-            setTool("pen");
-            setInkColor("#ffffff");
+          onConfirm={(shot) => {
+            if (submitted.current) return;
+            submitted.current = true;
             setStudioOpen(false);
+            onSubmit(animal.id, {
+              dataUrl: shot.dataUrl,
+              photoDataUrl: shot.dataUrl,
+              filterId: shot.mode,
+              frame: shot.mode === "pose",
+              durationSec: 1,
+              autoSubmit: false,
+              createdAt: new Date().toISOString(),
+            });
           }}
         />
       ) : null}
@@ -557,10 +514,9 @@ function CoachMark({
   );
 }
 
-function CameraToolIcon({ active }: { active: boolean }) {
+function CameraToolIcon() {
   return (
     <svg width="40" height="40" viewBox="0 0 40 40" fill="none" aria-hidden>
-      {active ? <circle cx="20" cy="20" r="18" fill="#1d1b20" fillOpacity="0.1" /> : null}
       <path
         d="M9.5 14.5C9.5 13.12 10.62 12 12 12H14.5L16.1 9.8C16.48 9.3 17.07 9 17.7 9H22.3C22.93 9 23.52 9.3 23.9 9.8L25.5 12H28C29.38 12 30.5 13.12 30.5 14.5V27.5C30.5 28.88 29.38 30 28 30H12C10.62 30 9.5 28.88 9.5 27.5V14.5Z"
         stroke="#1d1b20"
