@@ -3,25 +3,25 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { useExplorer } from "@/context/explorer-context";
-import { ANIMALS, FIRST_ANIMAL, MEMORIAL_ANIMAL, getAnimal } from "@/data/offday/animals";
+import { ANIMALS, FIRST_ANIMAL, getSpot, isEgg } from "@/data/offday/animals";
 import { WRAPPED_PATH } from "@/lib/offday/map";
 import { syncMedia } from "@/lib/offday/media-sync";
 import { emptyState, loadState, resetState, saveState, withDrawing, type OffdayDrawing, type OffdayState } from "@/lib/offday/state";
-import { Artboard } from "./artboard";
+import { PhotoStop } from "./photo-stop";
 import { IntroScreen, StoryScreen, markStorySeen, storySeen } from "./intro";
 import { PersonalMap } from "./personal-map";
 import { ProfileScreen } from "./profile-screen";
 import { ResultScreen } from "./result-screen";
 import { useAdminMap } from "./use-admin-map";
 import { useTrackRecorder } from "./use-track";
-import { V2_LOGO, V2Bg, V2Pill, V2Stage, box, vi, type T } from "./v2";
+import { V2_LOGO, V2Bg, V2Pill, V2Stage, box, type T } from "./v2";
 
 type Screen =
   | { name: "loading" }
   | { name: "intro"; then: Screen }
   | { name: "story"; then: Screen }
   | { name: "profile" }
-  | { name: "draw"; animalId: string; runId: number }
+  | { name: "photo"; animalId: string; runId: number }
   | { name: "result"; animalId: string }
   | { name: "login" }
   | { name: "map" };
@@ -31,24 +31,25 @@ const GUEST = { name: "Guest", email: "" };
 
 /**
  * Off Day, WIREFRAME v2 flow (Thư, demo 7), with the 4/12 meeting additions: OFF DAY motion
- * intro → visual story (first visit) → first scan → coach → draw 60 s → showcase →
- * Google sign-in (first time) → map → directions → arrive → scan → draw … → recap.
- * Vietnamese only, like the demo. `?tag=<id>` opens that enclosure; `?reset` clears this device.
+ * intro → visual story (first visit) → photo → showcase →
+ * Google sign-in (first time) → map → directions → arrive → photo … → recap.
+ * English by default, with VI. `?tag=<id>` opens that spot; `?reset` clears this device.
  */
 export function OffDayApp() {
   const { isAuthenticated, isSupabaseConfigured, signInWithGoogle, signOut, user, authError, hydrated } = useExplorer();
-  const t: T = vi;
+  const [lang, setLang] = useState<"en" | "vi">("en");
+  const t: T = (text) => text[lang];
   const router = useRouter();
   const [state, setState] = useState<OffdayState>(emptyState);
   const [screen, setScreen] = useState<Screen>({ name: "loading" });
   const [signInError, setSignInError] = useState<string | null>(null);
   const [saveNote, setSaveNote] = useState(false);
 
-  const startDraw = (animalId: string) => setScreen({ name: "draw", animalId, runId: Date.now() });
+  const startPhoto = (animalId: string) => setScreen({ name: "photo", animalId, runId: Date.now() });
 
   // Load local progress; handle NFC tag links (?tag=huou), ?reset and the OAuth return (?step=map).
   const admin = useAdminMap();
-  const recording = Boolean(state.user) && (screen.name === "map" || screen.name === "draw" || screen.name === "result" || screen.name === "profile");
+  const recording = Boolean(state.user) && (screen.name === "map" || screen.name === "photo" || screen.name === "result" || screen.name === "profile");
   const { track, reset: resetTrack } = useTrackRecorder(recording);
 
   useEffect(() => {
@@ -60,9 +61,9 @@ export function OffDayApp() {
       resetTrack();
     }
     setState(loaded);
-    const tag = getAnimal(params.get("tag"));
+    const tag = getSpot(params.get("tag"));
     let next: Screen;
-    if (tag) next = { name: "draw", animalId: tag.id, runId: Date.now() };
+    if (tag) next = { name: "photo", animalId: tag.id, runId: Date.now() };
     else if (params.get("auth_error")) {
       next = { name: "login" };
       setSignInError("callback_failed");
@@ -70,7 +71,7 @@ export function OffDayApp() {
       next = { name: "profile" };
     } else if (params.get("step") === "map" || loaded.order.length > 0) {
       next = loaded.user ? { name: "map" } : { name: "login" };
-    } else next = { name: "draw", animalId: FIRST_ANIMAL, runId: Date.now() };
+    } else next = { name: "photo", animalId: FIRST_ANIMAL, runId: Date.now() };
     // OFF DAY motion intro on every fresh open, then the visual story the first time
     // (not on the Google sign-in return, which lands back in the middle of the flow).
     const returning = params.get("step") === "map" || params.get("step") === "profile" || params.has("auth_error");
@@ -145,12 +146,6 @@ export function OffDayApp() {
     if (!res.ok) setSignInError(res.error ?? "error");
   };
 
-  const dark = screen.name === "result" && screen.animalId === MEMORIAL_ANIMAL;
-  const drawnCount = state.order.filter((x) => state.drawings[x]).length;
-  /** v2 counter: this drawing's place among the 12 ("1/12"). */
-  const countFor = (id: string) =>
-    `${Math.min(ANIMALS.length, Math.max(1, drawnCount + (state.drawings[id] ? 0 : 1)))}/${ANIMALS.length}`;
-
   let content: React.ReactNode = null;
   switch (screen.name) {
     case "loading":
@@ -196,32 +191,32 @@ export function OffDayApp() {
         />
       );
       break;
-    case "draw": {
-      const animal = getAnimal(screen.animalId)!;
-      content = (
-        <Artboard
+    case "photo": {
+      const spot = getSpot(screen.animalId);
+      content = spot ? (
+        <PhotoStop
           key={screen.runId}
-          animal={animal}
-          count={countFor(animal.id)}
-          t={t}
-          showOnboarding={!state.onboarded}
-          onOnboarded={() => update((s) => ({ ...s, onboarded: true }))}
+          spot={spot}
+          lang={lang}
+          onLang={setLang}
+          onCancel={() => setScreen(state.user || state.order.length > 0 ? { name: "map" } : { name: "login" })}
           onSubmit={onSubmit}
         />
-      );
+      ) : null;
       break;
     }
     case "result": {
-      const animal = getAnimal(screen.animalId)!;
+      const spot = getSpot(screen.animalId);
       const drawing = state.drawings[screen.animalId];
-      content = drawing ? (
+      const place = spot && !isEgg(spot) ? state.order.filter((id) => ANIMALS.some((animal) => animal.id === id)).indexOf(spot.id) : -1;
+      content = spot && drawing ? (
         <ResultScreen
-          animal={animal}
+          animal={spot}
           drawing={drawing}
-          count={`${Math.max(1, state.order.indexOf(animal.id) + 1)}/${ANIMALS.length}`}
+          count={place >= 0 ? `${place + 1}/${ANIMALS.length}` : t({ en: "Hidden spot", vi: "Điểm ẩn" })}
           t={t}
           onContinue={afterResult}
-          notice={saveNote ? "Không lưu được trên máy này. Bức vẽ vẫn ở trên màn hình." : null}
+          notice={saveNote ? t({ en: "This phone could not store it. The photo is still on screen.", vi: "Máy không lưu được. Ảnh vẫn ở trên màn hình." }) : null}
         />
       ) : null;
       break;
@@ -229,6 +224,7 @@ export function OffDayApp() {
     case "login":
       content = (
         <Login
+          t={t}
           configured={isSupabaseConfigured}
           error={signInError ?? authError}
           onGoogle={() => void signIn()}
@@ -240,7 +236,9 @@ export function OffDayApp() {
         <PersonalMap
           state={state}
           t={t}
-          onDraw={startDraw}
+          lang={lang}
+          onLang={setLang}
+          onOpen={startPhoto}
           admin={admin}
           track={track}
           onProfile={() => setScreen({ name: "profile" })}
@@ -251,27 +249,26 @@ export function OffDayApp() {
       break;
   }
 
-  return <div className={`od-phone${dark ? " is-dark" : ""}`}>{content}</div>;
+  return <div className="od-phone">{content}</div>;
 }
 
-/** "Đăng nhập" (WIREFRAME v2 › 11 đăng nhập): logo, then Thư's card with the Google button. */
-function Login({ configured, error, onGoogle }: { configured: boolean; error: string | null; onGoogle: () => void }) {
+function Login({ t, configured, error, onGoogle }: { t: T; configured: boolean; error: string | null; onGoogle: () => void }) {
   return (
-    <V2Stage label="Đăng nhập">
+    <V2Stage label={t({ en: "Sign in", vi: "Đăng nhập" })}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img className="od-v2-logo" src={V2_LOGO} alt="offday" style={box(94, 236, 213, 96)} />
       <div className="od-v2-card" style={box(45, 360)}>
         <V2Bg name="login_card.svg" />
         <h1 className="od-v2-text" style={{ left: 0, top: 36, width: 311, fontSize: 15, lineHeight: "20px" }}>
-          Đăng nhập để vào map
+          {t({ en: "Sign in to open the map", vi: "Đăng nhập để vào map" })}
         </h1>
         <V2Pill x={22} y={70} w={267} h={48} onClick={onGoogle} testId="od-google">
-          Đăng nhập với Google
+          {t({ en: "Sign in with Google", vi: "Đăng nhập với Google" })}
         </V2Pill>
       </div>
       {error && configured ? (
         <p className="od-v2-text" role="alert" style={{ left: 45, top: 524, width: 311, fontSize: 13, lineHeight: "18px", color: "#8a1f1f" }}>
-          Đăng nhập chưa xong. Vui lòng thử lại.
+          {t({ en: "Sign-in did not finish. Try again.", vi: "Đăng nhập chưa xong. Vui lòng thử lại." })}
         </p>
       ) : null}
     </V2Stage>

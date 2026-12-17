@@ -4,7 +4,7 @@
  * Keep this file identical across the Off Day PRs. No Supabase writes here:
  * syncing to an account needs a migration that waits for approval.
  */
-import { getAnimal } from "@/data/offday/animals";
+import { getSpot } from "@/data/offday/animals";
 
 export const STORAGE_KEY = "taptap_offday_v1";
 
@@ -37,8 +37,11 @@ export function parseState(raw: string | null | undefined): OffdayState {
     if (!s || typeof s !== "object") return emptyState();
     const drawings: Record<string, OffdayDrawing> = {};
     for (const [id, d] of Object.entries(s.drawings ?? {})) {
-      if (!getAnimal(id) || !d || typeof d.dataUrl !== "string") continue;
-      drawings[id] = {
+      const spot = getSpot(id);
+      if (!spot || !d || typeof d.dataUrl !== "string") continue;
+      const key = spot.id;
+      if (drawings[key] && id.trim().toLowerCase() !== key) continue;
+      drawings[key] = {
         dataUrl: d.dataUrl,
         ...(typeof d.photoDataUrl === "string" ? { photoDataUrl: d.photoDataUrl } : {}),
         ...(typeof d.filterId === "string" ? { filterId: d.filterId } : {}),
@@ -48,12 +51,16 @@ export function parseState(raw: string | null | undefined): OffdayState {
         createdAt: typeof d.createdAt === "string" ? d.createdAt : new Date(0).toISOString(),
       };
     }
-    const order = (Array.isArray(s.order) ? s.order : []).filter(
-      (id, i, arr): id is string => typeof id === "string" && Boolean(drawings[id]) && arr.indexOf(id) === i
-    );
+    const orderIds = (Array.isArray(s.order) ? s.order : [])
+      .map((id) => (typeof id === "string" ? getSpot(id)?.id : undefined))
+      .filter((id): id is string => Boolean(id && drawings[id]));
+    const order = orderIds.filter((id, i) => orderIds.indexOf(id) === i);
     for (const id of Object.keys(drawings)) if (!order.includes(id)) order.push(id);
     const visited: Record<string, string> = {};
-    for (const [id, at] of Object.entries(s.visited ?? {})) if (getAnimal(id) && typeof at === "string") visited[id] = at;
+    for (const [id, at] of Object.entries(s.visited ?? {})) {
+      const spot = getSpot(id);
+      if (spot && typeof at === "string" && !visited[spot.id]) visited[spot.id] = at;
+    }
     const user =
       s.user && typeof s.user === "object" && typeof s.user.name === "string"
         ? { name: s.user.name, email: typeof s.user.email === "string" ? s.user.email : "" }
