@@ -34,14 +34,13 @@ const SAMPLE = {
 };
 
 test.describe("Off Day ink UI", () => {
-  test("login → map → collection, with no intro or story", async ({ page }) => {
+  test("guest → map → collection, with no intro or story", async ({ page }) => {
     await page.goto("/?reset");
     await expect(page).toHaveURL(/\/$/);
     await expect(page.getByTestId("od-intro")).toHaveCount(0);
     await expect(page.getByTestId("od-story")).toHaveCount(0);
-    await expect(page.getByText("Sign in to explore!")).toBeVisible();
+    await expect(page.getByText("Sign in to explore!")).toHaveCount(0);
     await expect(page.getByRole("img", { name: "offday" })).toBeVisible();
-    await page.getByTestId("od-google").click();
 
     await expect(page.getByTestId("od-map")).toBeVisible();
     await expect(page.locator("[data-kind=egg]")).toHaveCount(6);

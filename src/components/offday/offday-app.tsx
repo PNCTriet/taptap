@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useExplorer } from "@/context/explorer-context";
 import { ANIMALS, getSpot, isEgg } from "@/data/offday/animals";
 import { STICKER_SCATTER } from "@/data/offday/stickers";
+import { OFFDAY_BYPASS_MANDATORY_LOGIN } from "@/lib/offday/auth-access";
 import { WRAPPED_PATH } from "@/lib/offday/map";
 import { syncMedia } from "@/lib/offday/media-sync";
 import { emptyState, loadState, resetState, saveState, withDrawing, type OffdayDrawing, type OffdayState } from "@/lib/offday/state";
@@ -26,6 +27,13 @@ type Screen =
 
 /** Local stand-in when Google sign-in is not set up (preview builds). */
 const GUEST = { name: "Guest", email: "" };
+
+function ensureGuestLocalState(loaded: OffdayState): OffdayState {
+  if (!OFFDAY_BYPASS_MANDATORY_LOGIN || loaded.user) return loaded;
+  const next = { ...loaded, user: GUEST };
+  saveState(next);
+  return next;
+}
 
 /**
  * Off Day: Login (or Map if already signed in) → map → photo → result → recap.
@@ -51,24 +59,35 @@ export function OffDayApp() {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const resetting = params.has("reset");
-    const loaded = resetting ? resetState() : loadState();
+    let loaded = resetting ? resetState() : loadState();
     if (resetting) resetTrack();
-    setState(loaded);
     const tag = getSpot(params.get("tag"));
+
     if (params.get("auth_error")) {
-      setScreen({ name: "login" });
+      loaded = ensureGuestLocalState(loaded);
+      setState(loaded);
+      setScreen(OFFDAY_BYPASS_MANDATORY_LOGIN ? { name: "map" } : { name: "login" });
       setSignInError("callback_failed");
-    } else if (params.get("step") === "profile" && loaded.user) {
+    } else if (params.get("step") === "profile" && (loaded.user || OFFDAY_BYPASS_MANDATORY_LOGIN)) {
+      loaded = ensureGuestLocalState(loaded);
+      setState(loaded);
       setScreen({ name: "profile" });
     } else if (tag) {
-      if (loaded.user) setScreen({ name: "photo", animalId: tag.id, runId: Date.now() });
-      else {
+      if (loaded.user || OFFDAY_BYPASS_MANDATORY_LOGIN) {
+        loaded = ensureGuestLocalState(loaded);
+        setState(loaded);
+        setScreen({ name: "photo", animalId: tag.id, runId: Date.now() });
+      } else {
+        setState(loaded);
         setPendingTag(tag.id);
         setScreen({ name: "login" });
       }
-    } else if (loaded.user) {
+    } else if (loaded.user || OFFDAY_BYPASS_MANDATORY_LOGIN) {
+      loaded = ensureGuestLocalState(loaded);
+      setState(loaded);
       setScreen({ name: "map" });
     } else {
+      setState(loaded);
       setScreen({ name: "login" });
     }
     if (params.has("tag") || params.has("step") || params.has("auth_error") || params.has("reset")) {
@@ -122,6 +141,13 @@ export function OffDayApp() {
   );
 
   const afterResult = () => {
+    if (OFFDAY_BYPASS_MANDATORY_LOGIN) {
+      if (!state.user && !isAuthenticated) {
+        update((s) => ({ ...s, user: s.user ?? GUEST }));
+      }
+      setScreen({ name: "map" });
+      return;
+    }
     if (!state.user && !isAuthenticated) setScreen({ name: "login" });
     else setScreen({ name: "map" });
   };
@@ -137,6 +163,10 @@ export function OffDayApp() {
     }
     if (!isSupabaseConfigured) {
       update((s) => ({ ...s, user: s.user ?? GUEST }));
+      if (pendingTag) {
+        setScreen({ name: "photo", animalId: pendingTag, runId: Date.now() });
+        setPendingTag(null);
+      } else setScreen({ name: "map" });
       return;
     }
     const res = await signInWithGoogle("/?step=map");
@@ -155,7 +185,7 @@ export function OffDayApp() {
           track={track}
           avatarUrl={isAuthenticated ? user?.avatarUrl ?? null : null}
           t={t}
-          onBack={() => setScreen(state.user ? { name: "map" } : { name: "login" })}
+          onBack={() => setScreen(state.user || OFFDAY_BYPASS_MANDATORY_LOGIN ? { name: "map" } : { name: "login" })}
           onRecap={() => router.push(WRAPPED_PATH)}
           onSignOut={
             state.user
@@ -163,7 +193,7 @@ export function OffDayApp() {
                   void (async () => {
                     if (isAuthenticated) await signOut();
                     update((s) => ({ ...s, user: null }));
-                    setScreen({ name: "login" });
+                    setScreen(OFFDAY_BYPASS_MANDATORY_LOGIN ? { name: "map" } : { name: "login" });
                   })();
                 }
               : undefined
@@ -179,7 +209,13 @@ export function OffDayApp() {
           spot={spot}
           lang={lang}
           onLang={setLang}
-          onCancel={() => setScreen(state.user || state.order.length > 0 ? { name: "map" } : { name: "login" })}
+          onCancel={() =>
+            setScreen(
+              state.user || state.order.length > 0 || OFFDAY_BYPASS_MANDATORY_LOGIN
+                ? { name: "map" }
+                : { name: "login" }
+            )
+          }
           onSubmit={onSubmit}
         />
       ) : null;
