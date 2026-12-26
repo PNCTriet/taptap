@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
+import { isOnPerson, type PersonMaskResult } from "@/lib/offday/person-segment";
 
 interface FlowerItem {
   id: number;
@@ -80,7 +81,15 @@ function buildPetalPath(size: number): string {
  * Animated hand-drawn white flower overlay for Nhi's `flower` filter.
  * Flowers bloom/pop in with a staggered spring and gently sway in the breeze.
  */
-export function AnimatedFlowerOverlay({ density, seed }: { density: number; seed: number }) {
+export function AnimatedFlowerOverlay({
+  density,
+  seed,
+  personMask = null,
+}: {
+  density: number;
+  seed: number;
+  personMask?: PersonMaskResult | null;
+}) {
   const flowers = useMemo<FlowerItem[]>(() => {
     const rng = makeRng(seed);
     const clamped = Math.max(0.15, Math.min(1, density));
@@ -88,26 +97,31 @@ export function AnimatedFlowerOverlay({ density, seed }: { density: number; seed
     const w = 300;
     const h = 400;
 
-    return ANCHORS.slice(0, count).map((a, i) => {
-      const jx = (rng() - 0.5) * 0.06;
-      const jy = (rng() - 0.5) * 0.05;
-      const size = w * a[2] * (0.85 + rng() * 0.3);
-      return {
-        id: i,
-        x: w * (a[0] + jx),
-        y: h * (a[1] + jy),
-        size,
-        rot: (rng() - 0.5) * 28,
-        withStem: a[3],
-        stemCurve: (rng() - 0.5) * 1.1,
-        stemLen: size * (2.0 + rng() * 1.8),
-        delay: (i % 8) * 0.09 + rng() * 0.12,
-        swayDur: 2.8 + rng() * 2.2,
-        swayAmp: a[3] ? 3.5 + rng() * 4.5 : 2 + rng() * 3,
-        bloomDur: 0.45 + rng() * 0.25,
-      };
-    });
-  }, [density, seed]);
+    return ANCHORS.slice(0, count)
+      .map((a, i) => {
+        const nx = Math.max(0.06, Math.min(0.94, a[0] + (rng() - 0.5) * 0.06));
+        const ny = Math.max(0.08, Math.min(0.92, a[1] + (rng() - 0.5) * 0.05));
+        // Skip flower centers that fall straight on top of the detected person
+        const size = w * a[2] * (0.85 + rng() * 0.3);
+        const item: FlowerItem = {
+          id: i,
+          x: w * nx,
+          y: h * ny,
+          size,
+          rot: (rng() - 0.5) * 28,
+          withStem: a[3],
+          stemCurve: (rng() - 0.5) * 1.1,
+          stemLen: size * (2.0 + rng() * 1.8),
+          delay: (i % 8) * 0.09 + rng() * 0.12,
+          swayDur: 2.8 + rng() * 2.2,
+          swayAmp: a[3] ? 3.5 + rng() * 4.5 : 2 + rng() * 3,
+          bloomDur: 0.45 + rng() * 0.25,
+        };
+        return { item, nx, ny };
+      })
+      .filter(({ nx, ny }) => !isOnPerson(personMask, nx, ny, 0.42))
+      .map(({ item }) => item);
+  }, [density, seed, personMask]);
 
   return (
     <svg

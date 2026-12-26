@@ -53,6 +53,8 @@ export interface NhiRenderOptions {
   timeText?: string;
   /** Output width in px (height is 4:3 portrait = w * 4/3) */
   width?: number;
+  /** Optional person cutout PNG data URL — drawn ABOVE flowers for depth effect */
+  personCutoutUrl?: string | null;
 }
 
 const YELLOW = "#F9F37B";
@@ -540,6 +542,14 @@ export async function renderNhiFilter(photoSrc: string, opts: NhiRenderOptions):
       const stemCurve = (rng() - 0.5) * 1.1;
       const stemLen = size * (2.0 + rng() * 1.8);
       drawFlower(ctx, fx + fw * (a[0] + jx), fy + fh * (a[1] + jy), size, rot, a[3], stemCurve, stemLen, Math.max(4, size * 0.095));
+    }
+
+    // Depth layer: draw segmented person cutout ABOVE the flowers so flowers stay behind!
+    if (opts.personCutoutUrl) {
+      const personImg = await loadImg(opts.personCutoutUrl);
+      if (personImg) {
+        ctx.drawImage(personImg, fx, fy, fw, fh);
+      }
     }
     ctx.restore();
 

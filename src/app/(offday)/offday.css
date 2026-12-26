@@ -599,6 +599,17 @@
   position: absolute; inset: 0; width: 100%; height: 100%;
   pointer-events: none; z-index: 3;
 }
+.od-nhi-person-top {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  object-fit: cover; pointer-events: none; z-index: 4;
+}
+.od-nhi-seg-pill {
+  position: absolute; left: 10px; top: 10px; z-index: 6;
+  padding: 4px 10px; border-radius: 999px;
+  background: rgba(24, 24, 24, 0.72); color: #fff;
+  font: 700 11px/1 "Be Vietnam Pro", system-ui, sans-serif;
+  backdrop-filter: blur(4px); pointer-events: none;
+}
 .od-fl-bloom {
   transform-box: fill-box; transform-origin: center;
   animation: od-fl-bloom var(--fl-bloom-dur, 0.55s) cubic-bezier(0.22, 1.38, 0.36, 1) var(--fl-delay, 0s) both;

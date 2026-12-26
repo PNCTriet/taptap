@@ -13,6 +13,7 @@ import {
   renderNhiFilter,
   type NhiFilterId,
 } from "@/lib/offday/nhi-filters";
+import { segmentPerson, type PersonMaskResult } from "@/lib/offday/person-segment";
 import { downloadDataUrl, shareImage } from "@/lib/offday/share-image";
 import { AnimatedFlowerOverlay } from "./flower-overlay";
 import { PoseOverlay, ViewfinderMarks } from "./pose-frames";
@@ -64,6 +65,8 @@ export function PhotoStudio({ animalId, animalName, onCancel, onConfirm }: Photo
   const streamRef = useRef<MediaStream | null>(null);
   const renderJobRef = useRef(0);
   const [camRetryKey, setCamRetryKey] = useState(0);
+  const [personMask, setPersonMask] = useState<PersonMaskResult | null>(null);
+  const [segmenting, setSegmenting] = useState(false);
 
   const selectedPhoto = shots[activeIndex] ?? "";
   const activeFilterMeta = NHI_FILTERS.find((f) => f.id === filterId) ?? NHI_FILTERS[0]!;
@@ -122,6 +125,24 @@ export function PhotoStudio({ animalId, animalName, onCancel, onConfirm }: Photo
     const clamped = Math.max(caps.zoom.min, Math.min(caps.zoom.max, zoom));
     track.applyConstraints({ advanced: [{ zoom: clamped } as MediaTrackConstraintSet] }).catch(() => {});
   }, [zoom, hwZoomSupported, step]);
+
+  // Run client-side person segmentation once per selected photo for depth-layered flowers.
+  useEffect(() => {
+    if (step !== "filter" || !selectedPhoto) return;
+    let alive = true;
+    setSegmenting(true);
+    setPersonMask(null);
+    segmentPerson(selectedPhoto)
+      .then((res) => {
+        if (alive) setPersonMask(res);
+      })
+      .finally(() => {
+        if (alive) setSegmenting(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [step, selectedPhoto]);
 
   // Re-render filtered canvas whenever filter settings change on step 3.
   // Note: `flower` uses the live 60fps <AnimatedFlowerOverlay /> in preview,
@@ -228,6 +249,7 @@ export function PhotoStudio({ animalId, animalName, onCancel, onConfirm }: Photo
           seed,
           timeText,
           width: 1080,
+          personCutoutUrl: personMask?.cutoutUrl ?? null,
         });
         downloadDataUrl(baked, `offday-${animalId}-flower.jpg`);
         showToast("Đã tải ảnh về máy.");
@@ -257,6 +279,7 @@ export function PhotoStudio({ animalId, animalName, onCancel, onConfirm }: Photo
           seed,
           timeText,
           width: 1080,
+          personCutoutUrl: personMask?.cutoutUrl ?? null,
         });
       } finally {
         setBusy(false);
@@ -297,6 +320,7 @@ export function PhotoStudio({ animalId, animalName, onCancel, onConfirm }: Photo
         caption: caption.trim() || defaultCaptionFor(animalId, animalNameVi, filterId),
         timeText,
         width: 1080,
+        personCutoutUrl: filterId === "flower" ? personMask?.cutoutUrl ?? null : null,
       });
       onConfirm({ mode: filterId, dataUrl: finalUrl });
     } finally {
@@ -390,7 +414,25 @@ export function PhotoStudio({ animalId, animalName, onCancel, onConfirm }: Photo
               alt={animalNameVi}
             />
             {!legacyMode && filterId === "flower" ? (
-              <AnimatedFlowerOverlay density={density} seed={seed} />
+              <>
+                <AnimatedFlowerOverlay density={density} seed={seed} personMask={personMask} />
+                {personMask ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    className="od-nhi-person-top"
+                    src={personMask.cutoutUrl}
+                    alt=""
+                    aria-hidden
+                  />
+                ) : null}
+                <span className="od-nhi-seg-pill" data-testid="od-nhi-seg-status">
+                  {segmenting
+                    ? "Đang nhận diện người…"
+                    : personMask
+                      ? "✓ Hoa sau người"
+                      : "Tự động rải viền"}
+                </span>
+              </>
             ) : null}
             {busy ? (
               <div className="od-nhi-busy" role="status">
