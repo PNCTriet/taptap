@@ -1,14 +1,14 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { V2Bg, V2IconButton, V2Pill } from "@/components/offday/v2";
+import { OdLogo, OdPill } from "@/components/offday/ink";
 import { usePrefersReducedMotion } from "@/components/ui/use-reduced-motion";
 import { wrappedCopy, type WrappedLocale } from "@/features/offday/wrapped/copy";
 import { RM, easeInOut, paintRecapMap, recapStats, type ExportAssets } from "@/features/offday/wrapped/paint";
 import { formatCount, type OffdayTour } from "@/features/offday/wrapped/tour";
 import { paceLabel } from "@/lib/offday/track";
 
-/** Recap map: "Hành trình của bạn" (WIREFRAME v2 › 19 recap map). The map stays inside Thư's frame. */
+/** Recap screen 1: stats, summary map, Continue + Download. */
 export function StravaScreen({
   tour,
   assets,
@@ -61,40 +61,46 @@ export function StravaScreen({
     paintRecapMap(ctx, assets, u, { x: 0, y: 0, w: RM.w, h: RM.h, r: RM.r });
   }, [assets, u]);
 
-  const stats = recapStats(tour, u);
+  const stats = recapStats(tour, 1);
 
   return (
-    <div data-testid="wrapped-strava" data-portion={u.toFixed(2)} style={{ display: "contents" }}>
-      <h1 className="od-v2-text" style={{ left: 21, top: 123, width: 361, fontSize: 24, lineHeight: "30px" }}>
-        {copy.journeyTitle}
-      </h1>
-      <div className="od-v2-abs od-v2-stats">
-        <V2Bg name="stats.svg" />
-        {[
-          [copy.walked, stats.km],
-          [copy.time, stats.time],
-          [copy.enclosures, stats.pens],
-        ].map(([label, value], i) => (
-          <div key={label} style={{ left: [2, 129, 258][i] }}>
-            <small>{label}</small>
-            <b>{value}</b>
-          </div>
-        ))}
+    <div className="od-ink od-recap" data-testid="wrapped-strava" data-portion={u.toFixed(2)}>
+      <div className="od-recap-head">
+        <OdLogo />
+      </div>
+      <div className="od-recap-stats">
+        <div>
+          <small>{copy.enclosures}</small>
+          <b>{stats.pens}</b>
+        </div>
+        <div>
+          <small>{copy.walked}</small>
+          <b>{stats.km}</b>
+        </div>
+        <div>
+          <small>{copy.time}</small>
+          <b>{stats.time}</b>
+        </div>
       </div>
       {tour.source === "gps" ? (
-        <p className="od-v2-text" data-testid="wrapped-pace" style={{ left: 21, top: 270, width: 361, fontSize: 13, lineHeight: "18px" }}>
-          {`Tốc độ TB ${paceLabel(tour.paceSecPerKm)} · ${formatCount(tour.steps, locale)} bước`}
+        <p className="od-recap-caption" data-testid="wrapped-pace">
+          {locale === "vi"
+            ? `Tốc độ TB ${paceLabel(tour.paceSecPerKm)} · ${formatCount(tour.steps, locale)} bước`
+            : `Avg pace ${paceLabel(tour.paceSecPerKm)} · ${formatCount(tour.steps, locale)} steps`}
         </p>
       ) : null}
-      <div className="od-v2-abs od-v2-rmframe">
-        <V2Bg name="rm_frame.svg" />
+      <div className="od-recap-frame">
         <canvas ref={canvasRef} aria-label={copy.journeyTitle} role="img" />
       </div>
-      <V2IconButton x={21} y={784} icon="ic_replay.svg" label={copy.replay} onClick={onReplay} />
-      <V2Pill x={117} y={778} w={168} onClick={onNext}>
-        {copy.next}
-      </V2Pill>
-      <V2IconButton x={333} y={784} icon="ic_download.svg" label={copy.download} onClick={onDownload} />
+      <div className="od-recap-bar">
+        <button type="button" className="od-recap-icon" aria-label={copy.replay} onClick={onReplay}>
+          ←
+        </button>
+        <OdPill yellow onClick={onNext}>
+          {copy.next}
+        </OdPill>
+        <OdPill onClick={onDownload}>{copy.download}</OdPill>
+      </div>
     </div>
   );
 }
