@@ -62,14 +62,14 @@ export function PhotoStudio({ animalId, animalName, onCancel, onConfirm }: Photo
 
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
-  const fileRef = useRef<HTMLInputElement>(null);
   const renderJobRef = useRef(0);
+  const [camRetryKey, setCamRetryKey] = useState(0);
 
   const selectedPhoto = shots[activeIndex] ?? "";
   const activeFilterMeta = NHI_FILTERS.find((f) => f.id === filterId) ?? NHI_FILTERS[0]!;
   const animalNameVi = animalName.vi;
 
-  // Start / stop webcam when on the capture step.
+  // Start / stop webcam when on the capture step (camera-only, no library upload).
   useEffect(() => {
     if (step !== "capture") return;
     let active = true;
@@ -110,7 +110,7 @@ export function PhotoStudio({ animalId, animalName, onCancel, onConfirm }: Photo
       streamRef.current?.getTracks().forEach((t) => t.stop());
       streamRef.current = null;
     };
-  }, [step, facing]);
+  }, [step, facing, camRetryKey]);
 
   // Apply hardware zoom when available on mobile cameras.
   useEffect(() => {
@@ -215,19 +215,6 @@ export function PhotoStudio({ animalId, animalName, onCancel, onConfirm }: Photo
     }
   };
 
-  const onPickFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = "";
-    if (!file || busy) return;
-    setBusy(true);
-    try {
-      const compressed = await compressPhotoBlob(file);
-      if (compressed) addShot(compressed);
-    } finally {
-      setBusy(false);
-    }
-  };
-
   const downloadCurrent = async () => {
     if (!selectedPhoto) return;
     if (step === "filter" && !legacyMode && filterId === "flower") {
@@ -326,23 +313,12 @@ export function PhotoStudio({ animalId, animalName, onCancel, onConfirm }: Photo
       <div className="od-nhi-head">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img className="od-nhi-logo" src={V2_LOGO} alt="offđây" />
-        {step === "capture" ? (
-          <button
-            type="button"
-            className="od-nhi-lib-pill"
-            onClick={() => fileRef.current?.click()}
-            disabled={busy}
-          >
-            Thư viện
-          </button>
-        ) : step === "filter" ? (
+        {step === "filter" ? (
           <button type="button" className="od-nhi-lib-pill" onClick={() => void shareCurrent()} disabled={busy}>
             Chia sẻ
           </button>
         ) : null}
       </div>
-
-      <input ref={fileRef} type="file" accept="image/*" className="sr-only" onChange={(e) => void onPickFile(e)} />
 
       {/* Organic hand-drawn camera / photo stage */}
       <div className="od-nhi-stage" data-testid={`od-nhi-stage-${step}`}>
@@ -360,10 +336,18 @@ export function PhotoStudio({ animalId, animalName, onCancel, onConfirm }: Photo
             {legacyMode === "collage" ? <ViewfinderMarks /> : null}
             {!camReady ? (
               <div className="od-nhi-empty">
-                <p>{camError ? "Chưa mở được camera. Bấm \"Thư viện\" để chọn ảnh." : "Đang bật camera…"}</p>
+                <p>
+                  {camError
+                    ? "Cần cấp quyền camera để chụp ảnh thật tại chuồng thú."
+                    : "Đang bật camera…"}
+                </p>
                 {camError ? (
-                  <button type="button" className="od-nhi-empty-btn" onClick={() => fileRef.current?.click()}>
-                    Chọn ảnh từ máy
+                  <button
+                    type="button"
+                    className="od-nhi-empty-btn"
+                    onClick={() => setCamRetryKey((k) => k + 1)}
+                  >
+                    Thử bật lại camera
                   </button>
                 ) : null}
               </div>
