@@ -21,8 +21,8 @@ export const V2_LOGO = "/offday/v2/logo.png";
 export const V2_INK = "#1d1b20";
 
 export type T = (text: LocalizedText) => string;
-/** Off Day is Vietnamese only, like Thư's demo. Copy keeps its EN/VI pairs in the data. */
-export const vi: T = (text) => text.vi;
+/** English is the default; Vietnamese stays available through the language switch. */
+export const vi: T = (text) => text.en;
 
 export interface Fit {
   /** frame → screen scale */
@@ -66,7 +66,7 @@ export function V2Stage({ children, label, className = "" }: { children: ReactNo
   const [fit, setFit] = useState<Fit | null>(null);
 
   useEffect(() => {
-    document.documentElement.lang = "vi";
+    document.documentElement.lang = "en";
   }, []);
 
   useIsoLayoutEffect(() => {
@@ -128,6 +128,7 @@ export function V2Pill({
   testId,
   buttonRef,
   small,
+  yellow,
 }: {
   x: number;
   y: number;
@@ -139,12 +140,13 @@ export function V2Pill({
   testId?: string;
   buttonRef?: React.Ref<HTMLButtonElement>;
   small?: boolean;
+  yellow?: boolean;
 }) {
   return (
     <button
       ref={buttonRef}
       type="button"
-      className={`od-v2-pill${small ? " sm" : ""}`}
+      className={`od-v2-pill${small ? " sm" : ""}${yellow ? " is-yellow" : ""}`}
       style={box(x, y, w, h)}
       onClick={onClick}
       disabled={disabled}

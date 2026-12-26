@@ -1,12 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import type { LocalizedText } from "@/types/domain";
-import { renderPoseShot, renderTrendCollage, type PhotoMode } from "@/lib/offday/collage";
+import { maskSrc, outlineSrc, stickerSrc } from "@/data/offday/stickers";
 import { compressPhotoBlob } from "@/lib/offday/drawing";
-import { downloadDataUrl, shareImage } from "@/lib/offday/share-image";
-import { PoseOverlay, ViewfinderMarks } from "./pose-frames";
-import { V2Icon } from "./v2";
+import { PHOTO_MODES, renderFilterShot, type PhotoMode } from "@/lib/offday/filters";
+import type { LocalizedText } from "@/types/domain";
+import { OdLang, OdLogo, type Lang } from "./ink";
 
 export interface PhotoShot {
   mode: PhotoMode;
@@ -16,77 +15,66 @@ export interface PhotoShot {
 interface PhotoStudioProps {
   animalId: string;
   animalName: LocalizedText;
+  lang: Lang;
+  onLang: (lang: Lang) => void;
   onCancel: () => void;
   onConfirm: (shot: PhotoShot) => void;
 }
 
 const COPY = {
   en: {
-    title: "Take a photo",
-    pose: "Pose frame",
-    collage: "Trend collage",
-    poseHint: "Stand inside the lines and copy the pose.",
-    collageHint: "One photo. It comes back as a printed collage.",
+    frame: "Frame",
+    mask: "Cutout",
+    scatter: "Stickers",
     library: "Library",
-    cancel: "Cancel",
-    retake: "Retake",
-    use: "Use this photo",
-    save: "Save",
-    share: "Share",
-    saved: "Saved to this device.",
-    shared: "Share sheet opened.",
-    developing: "Developing…",
     camOff: "Camera is off. Pick a photo from your library.",
     camWait: "Starting camera…",
     flip: "Flip camera",
     shutter: "Take photo",
     close: "Close",
     dialog: "Take a photo",
+    zoom: "1x",
   },
   vi: {
-    title: "Chụp ảnh",
-    pose: "Khung tạo dáng",
-    collage: "Collage trend",
-    poseHint: "Đứng vào nét vẽ và bắt chước tư thế.",
-    collageHint: "Một tấm ảnh. App in lại thành collage.",
+    frame: "Khung",
+    mask: "Bóng thú",
+    scatter: "Sticker",
     library: "Thư viện",
-    cancel: "Hủy",
-    retake: "Chụp lại",
-    use: "Dùng ảnh này",
-    save: "Lưu",
-    share: "Chia sẻ",
-    saved: "Đã lưu trên máy.",
-    shared: "Đã mở bảng chia sẻ.",
-    developing: "Đang tráng ảnh…",
     camOff: "Chưa mở được camera. Chọn ảnh trong thư viện.",
     camWait: "Đang bật camera…",
     flip: "Đổi camera",
     shutter: "Chụp ảnh",
     close: "Đóng",
     dialog: "Chụp ảnh",
+    zoom: "1x",
   },
 } as const;
 
-type Lang = keyof typeof COPY;
+const FRAME_IDS = ["huou", "voi", "ngua", "soc", "gaumeo"];
+const SCATTER = [
+  { id: "huou", left: "2%", top: "4%", size: 64, rot: -16 },
+  { id: "voi", left: "72%", top: "2%", size: 70, rot: 12 },
+  { id: "soc", left: "4%", top: "78%", size: 62, rot: 10 },
+  { id: "casau", left: "68%", top: "80%", size: 74, rot: -8 },
+  { id: "meerkat", left: "78%", top: "40%", size: 52, rot: 8 },
+  { id: "hama", left: "0%", top: "42%", size: 56, rot: -10 },
+];
 
-export function PhotoStudio({ animalId, animalName, onCancel, onConfirm }: PhotoStudioProps) {
-  const [lang, setLang] = useState<Lang>("en");
-  const [mode, setMode] = useState<PhotoMode>("pose");
-  const [step, setStep] = useState<"capture" | "result">("capture");
+export function PhotoStudio({ animalId, animalName, lang, onLang, onCancel, onConfirm }: PhotoStudioProps) {
+  const [mode, setMode] = useState<PhotoMode>("frame");
   const [facing, setFacing] = useState<"user" | "environment">("user");
-  const [photoSrc, setPhotoSrc] = useState("");
-  const [resultSrc, setResultSrc] = useState("");
   const [camError, setCamError] = useState(false);
   const [camReady, setCamReady] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [note, setNote] = useState<string | null>(null);
   const copy = COPY[lang];
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const name = lang === "vi" ? animalName.vi : animalName.en;
+  const mask = maskSrc(animalId);
+  const outline = outlineSrc(animalId);
 
   useEffect(() => {
-    if (step !== "capture") return;
     let active = true;
     setCamError(false);
     setCamReady(false);
@@ -116,16 +104,13 @@ export function PhotoStudio({ animalId, animalName, onCancel, onConfirm }: Photo
       streamRef.current?.getTracks().forEach((t) => t.stop());
       streamRef.current = null;
     };
-  }, [step, facing]);
+  }, [facing]);
 
-  const develop = async (src: string, nextMode: PhotoMode) => {
+  const finish = async (src: string) => {
     setBusy(true);
-    setNote(null);
-    setPhotoSrc(src);
-    setStep("result");
     try {
-      const url = nextMode === "pose" ? await renderPoseShot(src, animalId) : await renderTrendCollage(src);
-      setResultSrc(url);
+      const url = await renderFilterShot(src, animalId, mode);
+      onConfirm({ mode, dataUrl: url });
     } finally {
       setBusy(false);
     }
@@ -137,14 +122,11 @@ export function PhotoStudio({ animalId, animalName, onCancel, onConfirm }: Photo
     setBusy(true);
     try {
       const c = document.createElement("canvas");
-      // Match the 3:4 viewfinder: a centre crop of what object-fit: cover shows in a portrait stage.
       const targetRatio = 3 / 4;
       let sw = v.videoWidth;
       let sh = v.videoHeight;
       if (sw / sh > targetRatio) sw = sh * targetRatio;
       else sh = sw / targetRatio;
-      sw = Math.min(sw, v.videoWidth);
-      sh = Math.min(sh, v.videoHeight);
       c.width = Math.round(sw);
       c.height = Math.round(sh);
       const ctx = c.getContext("2d");
@@ -158,7 +140,7 @@ export function PhotoStudio({ animalId, animalName, onCancel, onConfirm }: Photo
       ctx.drawImage(v, sx, sy, sw, sh, 0, 0, c.width, c.height);
       const blob = await new Promise<Blob | null>((resolve) => c.toBlob(resolve, "image/jpeg", 0.92));
       const compressed = blob ? await compressPhotoBlob(blob) : c.toDataURL("image/jpeg", 0.88);
-      if (compressed) await develop(compressed, mode);
+      if (compressed) await finish(compressed);
     } finally {
       setBusy(false);
     }
@@ -171,164 +153,113 @@ export function PhotoStudio({ animalId, animalName, onCancel, onConfirm }: Photo
     setBusy(true);
     try {
       const compressed = await compressPhotoBlob(file);
-      if (compressed) await develop(compressed, mode);
+      if (compressed) await finish(compressed);
     } finally {
       setBusy(false);
     }
   };
 
-  const filename = `offday-${animalId}-${mode}.jpg`;
-  const shareTitle = lang === "vi" ? animalName.vi : animalName.en;
-
-  const onSave = () => {
-    if (!resultSrc) return;
-    downloadDataUrl(resultSrc, filename);
-    setNote(copy.saved);
-  };
-
-  const onShare = async () => {
-    if (!resultSrc) return;
-    const outcome = await shareImage(resultSrc, {
-      title: shareTitle,
-      text: shareTitle,
-      filename,
-    });
-    if (outcome === "cancelled") return;
-    setNote(outcome === "shared" ? copy.shared : copy.saved);
-  };
-
-  const shown = resultSrc || photoSrc;
-
   return (
-    <div className="od-v2-photo-studio" role="dialog" aria-modal="true" aria-label={copy.dialog}>
-      <div className="od-v2-ps-head">
-        <span className="od-v2-ps-title">{copy.title}</span>
-        <span className="od-v2-ps-head-actions">
-          <button
-            type="button"
-            className="od-v2-ps-lang"
-            data-testid="od-photo-lang"
-            aria-label={lang === "en" ? "Tiếng Việt" : "English"}
-            onClick={() => setLang((v) => (v === "en" ? "vi" : "en"))}
-          >
-            {lang === "en" ? "VI" : "EN"}
-          </button>
-          <button type="button" className="od-v2-ps-close" aria-label={copy.close} onClick={onCancel}>
-            <V2Icon name="ic_close.svg" size={20} />
-          </button>
-        </span>
+    <div className="od-ink od-cam" role="dialog" aria-modal="true" aria-label={copy.dialog} data-testid="od-photo-live" data-animal={animalId}>
+      <div className="od-cam-head">
+        <button type="button" className="od-cam-close" aria-label={copy.close} onClick={onCancel}>
+          ×
+        </button>
+        <OdLogo />
+        <OdLang lang={lang} onLang={onLang} />
       </div>
 
-      <div className="od-v2-ps-modes" role="tablist" aria-label={copy.title}>
-        {(["pose", "collage"] as const).map((id) => (
+      <input ref={fileRef} type="file" accept="image/*" className="sr-only" onChange={(e) => void onPickFile(e)} />
+
+      <div className={`od-cam-view${mode === "mask" ? " is-mask" : ""}`}>
+        {mode === "mask" ? <div className="od-cam-mask" aria-hidden /> : null}
+        <video
+          ref={videoRef}
+          playsInline
+          muted
+          autoPlay
+          className={`${facing === "user" ? "is-mirror" : ""}${mode === "mask" ? " is-cutout" : ""}`}
+          style={
+            mode === "mask"
+              ? {
+                  WebkitMaskImage: `url(${mask})`,
+                  maskImage: `url(${mask})`,
+                }
+              : undefined
+          }
+        />
+        {mode === "mask" ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img className="sil" src={outline} alt="" />
+        ) : null}
+        {mode === "frame" ? (
+          <>
+            <div className="od-cam-frame-bar top">
+              {FRAME_IDS.map((id) => (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img key={`t-${id}`} src={stickerSrc(id === "huou" ? animalId : id)} alt="" width={52} height={52} />
+              ))}
+            </div>
+            <div className="od-cam-frame-bar bot">
+              {FRAME_IDS.map((id) => (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img key={`b-${id}`} src={stickerSrc(id)} alt="" width={52} height={52} />
+              ))}
+            </div>
+          </>
+        ) : null}
+        {mode === "scatter" ? (
+          <div className="od-cam-scatter">
+            {SCATTER.map((spot) => (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                key={spot.id}
+                className="od-ink-sticker"
+                src={stickerSrc(spot.id === "huou" ? animalId : spot.id)}
+                alt=""
+                style={{ left: spot.left, top: spot.top, width: spot.size, height: spot.size, transform: `rotate(${spot.rot}deg)` }}
+              />
+            ))}
+          </div>
+        ) : null}
+        {!camReady ? (
+          <div className="od-cam-empty">
+            <p>{camError ? copy.camOff : copy.camWait}</p>
+          </div>
+        ) : null}
+      </div>
+
+      <div className="od-cam-filters" role="tablist" aria-label={copy.dialog}>
+        {PHOTO_MODES.map((id) => (
           <button
             key={id}
             type="button"
             role="tab"
             aria-selected={mode === id}
-            data-testid={id === "pose" ? "od-photo-mode-pose" : "od-photo-mode-collage"}
-            className={`od-v2-ps-mode${mode === id ? " is-on" : ""}`}
-            onClick={() => {
-              setMode(id);
-              if (step === "result") {
-                setStep("capture");
-                setResultSrc("");
-                setPhotoSrc("");
-              }
-            }}
+            data-testid={id === "frame" ? "od-photo-mode-pose" : id === "scatter" ? "od-photo-mode-collage" : "od-photo-mode-mask"}
+            className={mode === id ? "is-on" : undefined}
+            onClick={() => setMode(id)}
           >
-            {id === "pose" ? copy.pose : copy.collage}
+            {id === "frame" ? copy.frame : id === "mask" ? copy.mask : copy.scatter}
           </button>
         ))}
       </div>
-      <p className="od-v2-ps-hint">{mode === "pose" ? copy.poseHint : copy.collageHint}</p>
 
-      <input ref={fileRef} type="file" accept="image/*" className="sr-only" onChange={(e) => void onPickFile(e)} />
-
-      <div
-        className={`od-v2-ps-stage${mode === "collage" && step === "result" ? " is-collage" : " is-paper"}`}
-        data-testid="od-photo-live"
-      >
-        {step === "result" && shown ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img className="od-v2-ps-preview" data-testid="od-photo-result" src={shown} alt="" />
-        ) : (
-          <video
-            ref={videoRef}
-            playsInline
-            muted
-            autoPlay
-            className={`od-v2-ps-video${facing === "user" ? " is-mirror" : ""}`}
-          />
-        )}
-        {mode === "pose" && (step === "capture" || !resultSrc) ? <PoseOverlay animalId={animalId} /> : null}
-        {step === "capture" && mode === "collage" ? <ViewfinderMarks /> : null}
-        {step === "capture" && !camReady ? (
-          <div className="od-v2-ps-empty">
-            <p>{camError ? copy.camOff : copy.camWait}</p>
-          </div>
-        ) : null}
-        {busy ? (
-          <div className="od-v2-ps-empty is-busy" role="status">
-            <p>{copy.developing}</p>
-          </div>
-        ) : null}
-        {step === "capture" && camReady ? (
-          <button type="button" className="od-v2-ps-flip" aria-label={copy.flip} onClick={() => setFacing((f) => (f === "user" ? "environment" : "user"))}>
-            ↻
-          </button>
-        ) : null}
+      <div className="od-cam-controls">
+        <button type="button" className="od-cam-zoom" aria-label={copy.zoom}>
+          {copy.zoom}
+        </button>
+        <button type="button" className="od-cam-shutter" aria-label={copy.shutter} onClick={() => void snapPhoto()} disabled={!camReady || busy} data-testid="od-photo-shutter">
+          <span />
+        </button>
+        <button type="button" className="od-cam-flip" aria-label={copy.flip} onClick={() => setFacing((f) => (f === "user" ? "environment" : "user"))}>
+          ↻
+        </button>
       </div>
-
-      {step === "capture" ? (
-        <div className="od-v2-ps-actions">
-          <button type="button" className="od-v2-ps-btn secondary" onClick={() => fileRef.current?.click()} disabled={busy}>
-            {copy.library}
-          </button>
-          <button type="button" className="od-v2-ps-shutter" aria-label={copy.shutter} onClick={() => void snapPhoto()} disabled={!camReady || busy}>
-            <span />
-          </button>
-          <button type="button" className="od-v2-ps-btn secondary" onClick={onCancel}>
-            {copy.cancel}
-          </button>
-        </div>
-      ) : (
-        <>
-          <div className="od-v2-ps-actions">
-            <button
-              type="button"
-              className="od-v2-ps-btn secondary"
-              onClick={() => {
-                setStep("capture");
-                setResultSrc("");
-                setPhotoSrc("");
-                setNote(null);
-              }}
-            >
-              {copy.retake}
-            </button>
-            <button type="button" className="od-v2-ps-btn secondary" data-testid="od-photo-save" onClick={onSave} disabled={!resultSrc || busy}>
-              {copy.save}
-            </button>
-            <button type="button" className="od-v2-ps-btn secondary" data-testid="od-photo-share" onClick={() => void onShare()} disabled={!resultSrc || busy}>
-              {copy.share}
-            </button>
-          </div>
-          <button
-            type="button"
-            className="od-v2-ps-btn primary od-v2-ps-use"
-            onClick={() => resultSrc && onConfirm({ mode, dataUrl: resultSrc })}
-            disabled={!resultSrc || busy}
-          >
-            {copy.use}
-          </button>
-          {note ? (
-            <p className="od-v2-ps-note" role="status">
-              {note}
-            </p>
-          ) : null}
-        </>
-      )}
+      <p className="od-cam-name">{name}</p>
+      <button type="button" className="od-cam-lib" onClick={() => fileRef.current?.click()} disabled={busy}>
+        {copy.library}
+      </button>
     </div>
   );
 }

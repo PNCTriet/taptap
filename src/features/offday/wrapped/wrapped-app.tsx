@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { V2Logo, V2Stage } from "@/components/offday/v2";
+import { OdLang, type Lang } from "@/components/offday/ink";
 import { CollectionScreen } from "@/features/offday/wrapped/collection-screen";
 import { wrappedCopy } from "@/features/offday/wrapped/copy";
 import { DownloadDialog } from "@/features/offday/wrapped/download";
@@ -18,15 +18,13 @@ import { loadTrack, saveTrack, type OffdayTrack } from "@/lib/offday/track";
 type ScreenId = "strava" | "collection" | "titles";
 
 const KIND: Record<ScreenId, WrappedKind> = { strava: "map", collection: "show", titles: "badge" };
-/** Default visitor name from local state; "Guest" shows the placeholder instead. */
 function visitorName(state: OffdayState | null): string {
   const name = state?.user?.name ?? "";
   return name === "Guest" ? "" : name;
 }
 
 export function WrappedApp() {
-  // Vietnamese only, like Thư's demo.
-  const language = "vi" as const;
+  const [language, setLanguage] = useState<Lang>("en");
   const copy = wrappedCopy(language);
   const router = useRouter();
   const [state, setState] = useState<OffdayState | null>(null);
@@ -42,7 +40,6 @@ export function WrappedApp() {
     const has = Object.keys(saved.drawings).length > 0;
     setDemo(!has);
     setState(has ? saved : demoVisitState());
-    // The recorded walk ends here (the map resumes it after "Phát lại").
     const recorded = has ? loadTrack() : null;
     if (recorded && !recorded.finishedAt) {
       const done = { ...recorded, finishedAt: Date.now() };
@@ -65,8 +62,8 @@ export function WrappedApp() {
   }, [state, live]);
 
   const tour = useMemo(() => (state ? computeTour(state, live) : null), [state, live]);
-  // Recap ↺ = back to the map, keeping the drawings.
   const toMap = () => router.push("/?step=map");
+  const toProfile = () => router.push("/?step=profile");
   const openDownload = () => setDownload(KIND[screen]);
 
   const setName = (name: string) => {
@@ -81,23 +78,21 @@ export function WrappedApp() {
 
   return (
     <div className="od-phone">
-      <V2Stage label={copy.journeyTitle}>
-        <V2Logo />
+      <div className="od-ink" style={{ minHeight: "100dvh" }}>
+        <OdLang lang={language} onLang={setLanguage} />
         {!state || !tour ? (
-          <p className="od-v2-text" style={{ left: 0, top: 400, width: 402, fontSize: 15 }}>
-            {copy.opening}
-          </p>
+          <p className="od-recap-caption">{copy.opening}</p>
         ) : screen === "strava" ? (
           <StravaScreen tour={tour} assets={assets} locale={language} onReplay={toMap} onNext={() => setScreen("collection")} onDownload={openDownload} />
         ) : screen === "collection" ? (
           <CollectionScreen state={state} locale={language} onReplay={toMap} onNext={() => setScreen("titles")} onDownload={openDownload} />
         ) : (
-          <TitlesScreen tour={tour} locale={language} name={visitorName(state)} onName={setName} onReplay={toMap} onDownload={openDownload} />
+          <TitlesScreen tour={tour} locale={language} name={visitorName(state)} onName={setName} onProfile={toProfile} />
         )}
         {state ? (
           <DownloadDialog kind={download} state={state} live={live} locale={language} name={visitorName(state)} onClose={() => setDownload(null)} />
         ) : null}
-      </V2Stage>
+      </div>
     </div>
   );
 }

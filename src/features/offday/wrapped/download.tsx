@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { V2Bg, V2Dim, V2Icon, box } from "@/components/offday/v2";
 import { wrappedCopy, type WrappedLocale } from "@/features/offday/wrapped/copy";
 import {
   DURATION_S,
@@ -172,55 +171,43 @@ export function DownloadDialog({
   return (
     <>
       {kind ? (
-        <>
-          <V2Dim onClick={onClose} label={copy.close} />
-          <div className="od-v2-card od-v2-dl" style={{ zIndex: 61 }} role="dialog" aria-modal="true" aria-labelledby="od-dl-title">
-            <V2Bg name="dl_card.svg" />
-            <p id="od-dl-title" style={{ top: 22 }}>{copy.dlTitle}</p>
+        <div className="od-ink-dl" role="dialog" aria-modal="true" aria-labelledby="od-dl-title">
+          <p id="od-dl-title">{copy.dlTitle}</p>
+          <div className="od-ink-dl-opts">
             <button
               ref={videoRef}
               type="button"
-              className="opt"
-              style={{ left: 47 }}
               onClick={() => {
                 onClose();
                 void exportVideo(kind);
               }}
             >
-              <V2Icon name="ic_video.svg" size={48} />
-              <b>{copy.dlVideo}</b>
+              {copy.dlVideo}
             </button>
             <button
               type="button"
-              className="opt"
-              style={{ left: 170 }}
               data-testid="wrapped-download-photo"
               onClick={() => {
                 onClose();
                 void exportImage(kind);
               }}
             >
-              <V2Icon name="ic_photo.svg" size={48} />
-              <b>{copy.dlPhoto}</b>
+              {copy.dlPhoto}
             </button>
           </div>
-        </>
+          <button type="button" className="od-ink-pill" onClick={onClose}>
+            {copy.close}
+          </button>
+        </div>
       ) : null}
       {progress ? (
-        <>
-          <V2Dim />
-          <div className="od-v2-abs od-v2-progress" role="status">
-            {progress.label}
-            {progress.percent !== null ? (
-              <span>
-                <i style={{ width: `${progress.percent}%` }} />
-              </span>
-            ) : null}
-          </div>
-        </>
+        <div className="od-ink-dl" role="status">
+          {progress.label}
+          {progress.percent !== null ? <span>{progress.percent}%</span> : null}
+        </div>
       ) : null}
       {error ? (
-        <p className="od-v2-abs od-v2-toast" role="alert" style={box(21, 700, 363)}>
+        <p className="od-login-error" role="alert">
           {error}
         </p>
       ) : null}

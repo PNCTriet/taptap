@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" fill="none">
+<ellipse cx="100" cy="128" rx="28" ry="40" fill="#FFE44D" stroke="#111111" stroke-width="6.2" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle cx="100" cy="72" r="30" fill="#FFE44D" stroke="#111111" stroke-width="6.2" stroke-linecap="round" stroke-linejoin="round"/>
+      <ellipse cx="74" cy="62" rx="10" ry="14" fill="#FFE44D" stroke="#111111" stroke-width="6.2" stroke-linecap="round" stroke-linejoin="round"/>
+      <ellipse cx="126" cy="62" rx="10" ry="14" fill="#FFE44D" stroke="#111111" stroke-width="6.2" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle cx="90" cy="70" r="3.3" fill="#111111"/>
+      <circle cx="110" cy="70" r="3.3" fill="#111111"/>
+      <ellipse cx="100" cy="82" rx="6" ry="4" fill="#111111"/>
+      <path d="M92 90c6 5 12 5 16 0" stroke="#111111" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M78 166h16M108 166h16" stroke="#111111" stroke-width="6.2" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M72 120c-10 8-12 20-6 28M128 120c10 8 12 20 6 28" stroke="#111111" stroke-width="6.2" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
