@@ -61,13 +61,11 @@ test.describe("Off Day (Thư's demo 7 / WIREFRAME v2)", () => {
     await page.mouse.up();
     await page.getByRole("button", { name: "Hoàn thành", exact: true }).click();
 
-    // Showcase, then sign-in (Google only; on a preview without Supabase it continues locally).
+    // Showcase, then straight into the map as a guest (mandatory login is off by default).
     await expect(page.getByText("Tin tức lớn!!!")).toBeVisible();
     await expect(page.getByText(/không con nào giống con nào/)).toBeVisible();
     await page.getByRole("button", { name: "Tiếp tục", exact: true }).click();
-    await expect(page.getByText("Đăng nhập để vào map")).toBeVisible();
-    await expect(page.getByText(/không đăng nhập/)).toHaveCount(0);
-    await page.getByTestId("od-google").click();
+    await expect(page.getByText("Đăng nhập để vào map")).toHaveCount(0);
 
     await expect(page.getByTestId("od-map")).toBeVisible();
     await expect(page.locator('[data-cell="huou"].drawn img')).toHaveCount(1);

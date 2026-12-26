@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { useExplorer } from "@/context/explorer-context";
 import { ANIMALS, FIRST_ANIMAL, MEMORIAL_ANIMAL, getAnimal } from "@/data/offday/animals";
+import { OFFDAY_BYPASS_MANDATORY_LOGIN } from "@/lib/offday/auth-access";
 import { WRAPPED_PATH } from "@/lib/offday/map";
 import { syncMedia } from "@/lib/offday/media-sync";
 import { emptyState, loadState, resetState, saveState, withDrawing, type OffdayDrawing, type OffdayState } from "@/lib/offday/state";
@@ -54,22 +55,33 @@ export function OffDayApp() {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const resetting = params.has("reset");
-    const loaded = resetting ? resetState() : loadState();
+    let loaded = resetting ? resetState() : loadState();
     if (resetting) {
       markStorySeen(false);
       resetTrack();
     }
-    setState(loaded);
     const tag = getAnimal(params.get("tag"));
+    const hasProgress = loaded.order.length > 0;
+    const wantsMap = params.get("step") === "map" || hasProgress;
+    if (OFFDAY_BYPASS_MANDATORY_LOGIN && wantsMap && !loaded.user) {
+      loaded = { ...loaded, user: GUEST };
+      saveState(loaded);
+    }
+    setState(loaded);
     let next: Screen;
     if (tag) next = { name: "draw", animalId: tag.id, runId: Date.now() };
     else if (params.get("auth_error")) {
-      next = { name: "login" };
-      setSignInError("callback_failed");
-    } else if (params.get("step") === "profile" && loaded.user) {
+      if (OFFDAY_BYPASS_MANDATORY_LOGIN) {
+        next = { name: "map" };
+        setSignInError("callback_failed");
+      } else {
+        next = { name: "login" };
+        setSignInError("callback_failed");
+      }
+    } else if (params.get("step") === "profile" && (loaded.user || OFFDAY_BYPASS_MANDATORY_LOGIN)) {
       next = { name: "profile" };
-    } else if (params.get("step") === "map" || loaded.order.length > 0) {
-      next = loaded.user ? { name: "map" } : { name: "login" };
+    } else if (wantsMap) {
+      next = loaded.user || OFFDAY_BYPASS_MANDATORY_LOGIN ? { name: "map" } : { name: "login" };
     } else next = { name: "draw", animalId: FIRST_ANIMAL, runId: Date.now() };
     // OFF DAY motion intro on every fresh open, then the visual story the first time
     // (not on the Google sign-in return, which lands back in the middle of the flow).
@@ -126,6 +138,13 @@ export function OffDayApp() {
   );
 
   const afterResult = () => {
+    if (OFFDAY_BYPASS_MANDATORY_LOGIN) {
+      if (!state.user && !isAuthenticated) {
+        update((s) => ({ ...s, user: s.user ?? GUEST }));
+      }
+      setScreen({ name: "map" });
+      return;
+    }
     if (!state.user && !isAuthenticated) setScreen({ name: "login" });
     else setScreen({ name: "map" });
   };
@@ -180,7 +199,7 @@ export function OffDayApp() {
           track={track}
           avatarUrl={isAuthenticated ? user?.avatarUrl ?? null : null}
           t={t}
-          onBack={() => setScreen(state.user ? { name: "map" } : { name: "login" })}
+          onBack={() => setScreen(state.user || OFFDAY_BYPASS_MANDATORY_LOGIN ? { name: "map" } : { name: "login" })}
           onRecap={() => router.push(WRAPPED_PATH)}
           onSignOut={
             state.user
@@ -188,7 +207,7 @@ export function OffDayApp() {
                   void (async () => {
                     if (isAuthenticated) await signOut();
                     update((s) => ({ ...s, user: null }));
-                    setScreen({ name: "login" });
+                    setScreen(OFFDAY_BYPASS_MANDATORY_LOGIN ? { name: "map" } : { name: "login" });
                   })();
                 }
               : undefined
