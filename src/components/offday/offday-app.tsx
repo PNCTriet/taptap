@@ -7,7 +7,7 @@ import { ANIMALS, FIRST_ANIMAL, MEMORIAL_ANIMAL, getAnimal } from "@/data/offday
 import { WRAPPED_PATH } from "@/lib/offday/map";
 import { syncMedia } from "@/lib/offday/media-sync";
 import { emptyState, loadState, resetState, saveState, withDrawing, type OffdayDrawing, type OffdayState } from "@/lib/offday/state";
-import { IntroScreen, StoryScreen, markStorySeen, storySeen } from "./intro";
+import { IntroScreen, StoryScreen, markStorySeen } from "./intro";
 import { PersonalMap } from "./personal-map";
 import { PhotoStudio } from "./photo-studio";
 import { ProfileScreen } from "./profile-screen";
@@ -71,11 +71,8 @@ export function OffDayApp() {
     } else if (params.get("step") === "map" || loaded.order.length > 0) {
       next = loaded.user ? { name: "map" } : { name: "login" };
     } else next = { name: "draw", animalId: FIRST_ANIMAL, runId: Date.now() };
-    // OFF DAY motion intro on every fresh open, then the visual story the first time
-    // (not on the Google sign-in return, which lands back in the middle of the flow).
-    const returning = params.get("step") === "map" || params.get("step") === "profile" || params.has("auth_error");
-    const withStory: Screen = storySeen() || loaded.order.length > 0 ? next : { name: "story", then: next };
-    setScreen(returning ? next : { name: "intro", then: withStory });
+    // Open straight into the camera / map flow (skip intro & story animation).
+    setScreen(next);
     if (params.has("tag") || params.has("step") || params.has("auth_error") || params.has("reset")) {
       window.history.replaceState(null, "", window.location.pathname);
     }
