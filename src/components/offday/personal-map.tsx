@@ -1,15 +1,15 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ANIMALS, getAnimal, type OffdayAnimal } from "@/data/offday/animals";
-import { DOODLE_SRC } from "@/data/offday/doodles";
+import { ANIMALS, EGGS, getSpot, type OffdaySpot } from "@/data/offday/animals";
+import { stickerSrc } from "@/data/offday/stickers";
 import { MAP_BOT_PROFILE, MAP_TOP_PROFILE } from "@/data/offday/map-profile";
 import { PATH_GRAPH, type MapPoint } from "@/data/offday/path-graph";
 import { trackOnMap } from "@/features/offday/wrapped/tour";
 import { EMPTY_ADMIN_MAP, latLngToPercent, type AdminMapData } from "@/lib/offday/calibration";
 import { haversine, type OffdayTrack } from "@/lib/offday/track";
 import { isBlankDrawing } from "@/lib/offday/drawing";
-import { MAP_H, MAP_IMAGE, MAP_W, cellPosition } from "@/lib/offday/map";
+import { MAP_H, MAP_IMAGE, MAP_W } from "@/lib/offday/map";
 import { animalForTag, defaultTag, drawRoute, nearestNodeId, nearestUndrawn, nodePos, routeBetween, walkMinutes, type RouteResult } from "@/lib/offday/route";
 import type { OffdayState } from "@/lib/offday/state";
 import { readNfcTag, webNfcSupported } from "./nfc";
@@ -20,7 +20,9 @@ import { V2Bg, V2Dim, V2Icon, V2Logo, V2Pill, V2Stage, box, stageBox, useFit, ty
 interface PersonalMapProps {
   state: OffdayState;
   t: T;
-  onDraw: (animalId: string) => void;
+  onOpen: (spotId: string) => void;
+  lang: "en" | "vi";
+  onLang: (lang: "en" | "vi") => void;
   onVisited?: (animalId: string) => void;
   onFinish?: () => void;
   /** Calibration, enclosure GPS and NFC photos published from /admin/map. */
@@ -55,27 +57,26 @@ function artYLimits(x0: number, x1: number): [number, number] {
   return [Math.max(0, top - 6), Math.min(MAP_H, bottom + 6)];
 }
 
-/** Picture slot of an enclosure in map px (demo-v7 animalSnap box). */
-function slotOf(animal: OffdayAnimal) {
-  const b = PATH_GRAPH.animalSnap[animal.id]?.box;
+/** Picture slot of a pin in map px. Enclosures use the surveyed snap box when there is one. */
+function slotOf(spot: { id: string; cell: { x: number; y: number; w: number; h: number } }) {
+  const b = PATH_GRAPH.animalSnap[spot.id]?.box;
   if (b) return { x: (b[0] / 100) * MAP_W, y: (b[1] / 100) * MAP_H, w: (b[2] / 100) * MAP_W, h: (b[3] / 100) * MAP_H };
-  const c = cellPosition(animal);
-  const w = (animal.cell.w / 100) * MAP_W;
-  const h = (animal.cell.h / 100) * MAP_H;
-  return { x: (c.x / 100) * MAP_W - w / 2, y: (c.y / 100) * MAP_H - h / 2, w, h };
+  const w = (spot.cell.w / 100) * MAP_W;
+  const h = (spot.cell.h / 100) * MAP_H;
+  return { x: (spot.cell.x / 100) * MAP_W - w / 2, y: (spot.cell.y / 100) * MAP_H - h / 2, w, h };
 }
 
 const px = (p: MapPoint) => ({ x: (p.x / 100) * MAP_W, y: (p.y / 100) * MAP_H });
 
 export function PersonalMap(props: PersonalMapProps) {
   return (
-    <V2Stage label="Bản đồ của bạn">
+    <V2Stage label={props.t({ en: "Your map", vi: "Bản đồ của bạn" })}>
       <MapScreen {...props} />
     </V2Stage>
   );
 }
 
-function MapScreen({ state, t, onDraw, onVisited, onFinish, admin = EMPTY_ADMIN_MAP, track = null, onProfile }: PersonalMapProps) {
+function MapScreen({ state, t, onOpen, lang, onLang, onVisited, onFinish, admin = EMPTY_ADMIN_MAP, track = null, onProfile }: PersonalMapProps) {
   const { fix, status: geoStatus, restart: restartGeo } = useGeolocation();
   const { heading, needsGesture, denied: compassDenied, request } = useHeading();
   const [photoOpen, setPhotoOpen] = useState(false);
@@ -201,20 +202,20 @@ function MapScreen({ state, t, onDraw, onVisited, onFinish, admin = EMPTY_ADMIN_
     return () => window.clearTimeout(id);
   }, [toast]);
 
-  const count = state.order.filter((id) => state.drawings[id]).length;
+  const count = ANIMALS.filter((animal) => state.drawings[animal.id]).length;
   const standId = state.order.at(-1) ?? "cong-a";
   const suggestion = useMemo(() => {
     const from = gpsOnMap ? nearestNodeId(gpsOnMap) ?? standId : standId;
     return nearestUndrawn(from, state.drawings);
   }, [gpsOnMap, standId, state.drawings]);
 
-  const target = targetId ? getAnimal(targetId) : undefined;
+  const target: OffdaySpot | undefined = targetId ? getSpot(targetId) : undefined;
   const drawing = route && target ? drawRoute(route.path, originId, target.id) : null;
   const routePts = useMemo(() => (drawing ? drawing.points : []), [drawing]);
 
   function openDirections(id: string) {
-    const animal = getAnimal(id);
-    if (!animal) return;
+    const spot = getSpot(id);
+    if (!spot) return;
     const origin = state.order.filter((item) => item !== id).at(-1) ?? "cong-a";
     const from = gpsOnMap ? nearestNodeId(gpsOnMap) ?? origin : origin;
     setOriginId(origin);
@@ -226,9 +227,9 @@ function MapScreen({ state, t, onDraw, onVisited, onFinish, admin = EMPTY_ADMIN_
     setSheet("directions");
   }
 
-  function goDraw(id: string) {
+  function goPhoto(id: string) {
     onVisited?.(id);
-    onDraw(id);
+    onOpen(id);
   }
 
   const arrive = useCallback(
@@ -253,7 +254,7 @@ function MapScreen({ state, t, onDraw, onVisited, onFinish, admin = EMPTY_ADMIN_
   // Without GPS the blue dot walks the route (demo: 5–11 s), and the camera follows it.
   useEffect(() => {
     if (!navigating || gpsOnMap || !targetId) return;
-    const pts = routePts.length > 1 ? routePts : [nodePos(standId) ?? { x: 50, y: 93 }, cellPosition(getAnimal(targetId)!)];
+    const pts = routePts.length > 1 ? routePts : [nodePos(standId) ?? { x: 50, y: 93 }, nodePos(targetId) ?? { x: 50, y: 50 }];
     const pix = pts.map(px);
     const cum = [0];
     for (let i = 1; i < pix.length; i++) cum.push(cum[i - 1]! + Math.hypot(pix[i]!.x - pix[i - 1]!.x, pix[i]!.y - pix[i - 1]!.y));
@@ -293,16 +294,15 @@ function MapScreen({ state, t, onDraw, onVisited, onFinish, admin = EMPTY_ADMIN_
 
   useEffect(() => {
     if (!navigating || !targetId) return;
-    const animal = getAnimal(targetId);
-    if (!animal) return;
-    // Surveyed enclosure coordinates (admin, in the field) beat the drawing.
+    const spot = getSpot(targetId);
+    if (!spot) return;
     const pin = admin.pins[targetId];
     if (fix && pin?.lat !== undefined && pin.lng !== undefined) {
       if (haversine(fix, { lat: pin.lat, lng: pin.lng }) <= ARRIVE_METERS) arrive(targetId);
       return;
     }
     if (!gpsOnMap) return;
-    const cell = cellPosition(animal);
+    const cell = { x: spot.cell.x, y: spot.cell.y };
     if (Math.hypot(gpsOnMap.x - cell.x, gpsOnMap.y - cell.y) < 2.5) arrive(targetId);
   }, [navigating, gpsOnMap, fix, admin.pins, targetId, arrive]);
 
@@ -335,7 +335,7 @@ function MapScreen({ state, t, onDraw, onVisited, onFinish, admin = EMPTY_ADMIN_
 
   async function scanAt(id: string) {
     if (!webNfcSupported()) {
-      goDraw(id);
+      goPhoto(id);
       return;
     }
     setNfcBusy(true);
@@ -349,7 +349,7 @@ function MapScreen({ state, t, onDraw, onVisited, onFinish, admin = EMPTY_ADMIN_
         setTagError("Mã này không thuộc chuồng nào.");
         return;
       }
-      goDraw(found.id);
+      goPhoto(found.id);
     } catch {
       setTagError("Không đọc được thẻ. Nhập mã giúp.");
     } finally {
@@ -374,7 +374,7 @@ function MapScreen({ state, t, onDraw, onVisited, onFinish, admin = EMPTY_ADMIN_
       setTagError("Mã này không thuộc chuồng nào.");
       return;
     }
-    goDraw(found.id);
+    goPhoto(found.id);
   }
 
   // Open on the visitor's spot (demo: S0 = MINS × 1.15, at 45% of the height); re-fit on resize.
@@ -440,23 +440,23 @@ function MapScreen({ state, t, onDraw, onVisited, onFinish, admin = EMPTY_ADMIN_
   const near = (() => {
     if (sheet === "arrival" && target) {
       return {
-        l1: "Đã đến nơi!",
-        l2: `${touch ? "Chạm để quét NFC" : "Nhấn Enter để quét NFC"} · ${t(target.short)}`,
+        l1: t({ en: "You're here", vi: "Đã đến nơi!" }),
+        l2: `${touch ? t({ en: "Tap to scan", vi: "Chạm để quét NFC" }) : t({ en: "Press Enter to scan", vi: "Nhấn Enter để quét NFC" })} · ${t(target.short)}`,
         go: () => void scanAt(target.id),
       };
     }
     if (navigating && target) {
       const left = route ? Math.max(0, Math.round(route.dist * (1 - (sim?.u ?? 0)))) : 0;
-      return { l1: "Trên đường đến", l2: `Chuồng ${t(target.short)} - Còn ${left}m`, go: () => arrive(target.id) };
+      return { l1: t({ en: "On the way", vi: "Trên đường đến" }), l2: `${t(target.short)} · ${left}m`, go: () => arrive(target.id) };
     }
     if (suggestion) {
       return {
-        l1: "Gần bạn nhất",
-        l2: `Chuồng ${t(suggestion.animal.short)} - ${Math.round(suggestion.route.dist)}m`,
+        l1: t({ en: "Nearest", vi: "Gần bạn nhất" }),
+        l2: `${t(suggestion.animal.short)} · ${Math.round(suggestion.route.dist)}m`,
         go: () => openDirections(suggestion.animal.id),
       };
     }
-    return { l1: "Gần bạn nhất", l2: `Đã vẽ hết ${ANIMALS.length} chuồng`, go: undefined };
+    return { l1: t({ en: "Nearest", vi: "Gần bạn nhất" }), l2: t({ en: `All ${ANIMALS.length} enclosures have a photo`, vi: `Đã có ảnh đủ ${ANIMALS.length} chuồng` }), go: undefined };
   })();
 
   /** Field photo of the NFC spot for the enclosure the visitor is heading to or standing at. */
@@ -554,7 +554,6 @@ function MapScreen({ state, t, onDraw, onVisited, onFinish, admin = EMPTY_ADMIN_
             const stored = state.drawings[animal.id];
             const ink = Boolean(stored && (stored.photoDataUrl || !isBlankDrawing(stored.dataUrl)));
             const slot = slotOf(animal);
-            const src = stored?.photoDataUrl ?? (ink ? stored!.dataUrl : DOODLE_SRC[animal.id]);
             const isTarget = animal.id === targetId && (sheet === "directions" || navigating || sheet === "arrival");
             const dim = Boolean(targetId) && !isTarget && (sheet === "directions" || navigating);
             return (
@@ -562,22 +561,45 @@ function MapScreen({ state, t, onDraw, onVisited, onFinish, admin = EMPTY_ADMIN_
                 key={animal.id}
                 type="button"
                 className={`od-v2-mk${ink ? " drawn" : " undrawn"}${dim ? " dim" : ""}${isTarget ? " target" : ""}`}
-                style={{ left: slot.x, top: slot.y, width: slot.w, height: slot.h, ["--inv" as string]: inv.toFixed(4) }}
+                style={{ left: slot.x, top: slot.y, width: slot.w, height: slot.h }}
                 data-cell={animal.id}
+                data-kind="enclosure"
                 aria-label={t(animal.name)}
                 onClick={() => {
                   if (moved.current || navigating) return;
                   openDirections(animal.id);
                 }}
               >
-                <span className="fig">
-                  {src ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={src} alt="" />
-                  ) : (
-                    <span aria-hidden>{animal.emoji}</span>
-                  )}
+                <span className={`pin${ink ? " has-photo" : ""}`}>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={stickerSrc(animal.id)} alt="" />
                 </span>
+                <span className="lbl">{t(animal.short)}</span>
+              </button>
+            );
+          })}
+          {EGGS.map((egg) => {
+            const slot = slotOf(egg);
+            const isTarget = egg.id === targetId && (sheet === "directions" || navigating || sheet === "arrival");
+            return (
+              <button
+                key={egg.id}
+                type="button"
+                className={`od-v2-egg${isTarget ? " target" : ""}`}
+                style={{ left: slot.x, top: slot.y, width: slot.w, height: slot.h }}
+                data-egg={egg.id}
+                data-kind="egg"
+                aria-label={t(egg.name)}
+                onClick={() => {
+                  if (moved.current || navigating) return;
+                  openDirections(egg.id);
+                }}
+              >
+                <span className="pin">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={stickerSrc("huou")} alt="" />
+                </span>
+                <span className="lbl">{t(egg.short)}</span>
               </button>
             );
           })}
@@ -616,11 +638,16 @@ function MapScreen({ state, t, onDraw, onVisited, onFinish, admin = EMPTY_ADMIN_
 
       <div className="od-v2-head" aria-hidden />
       <V2Logo />
-      <h1 className="sr-only">Bản đồ của bạn</h1>
+      <h1 className="sr-only">{t({ en: "Your map", vi: "Bản đồ của bạn" })}</h1>
       {onProfile ? (
-        <button type="button" className="od-v2-abs od-v2-me" onClick={onProfile} aria-label="Hồ sơ" data-testid="od-profile">
-          {(state.user?.name && state.user.name !== "Guest" ? state.user.name : "?").trim().charAt(0).toUpperCase()}
-        </button>
+        <>
+          <button type="button" className="od-v2-abs od-lang" data-testid="od-lang" onClick={() => onLang(lang === "en" ? "vi" : "en")}>
+            {lang === "en" ? "VI" : "EN"}
+          </button>
+          <button type="button" className="od-v2-abs od-v2-me" onClick={onProfile} aria-label={t({ en: "Profile", vi: "Hồ sơ" })} data-testid="od-profile">
+            {(state.user?.name && state.user.name !== "Guest" ? state.user.name : "?").trim().charAt(0).toUpperCase()}
+          </button>
+        </>
       ) : null}
       {nfcPhoto && !photoOpen ? (
         <button type="button" className="od-v2-abs od-v2-nfcph" onClick={() => setPhotoOpen(true)} aria-label="Xem ảnh chỗ đặt thẻ NFC" data-testid="od-nfc-photo">
@@ -632,7 +659,7 @@ function MapScreen({ state, t, onDraw, onVisited, onFinish, admin = EMPTY_ADMIN_
 
       {sheet !== "directions" && (
         <>
-          <button type="button" className="od-v2-fab" style={box(308, 513, 73, 75)} aria-label={`Thư viện của bạn, đã vẽ ${count}/${ANIMALS.length}`} onClick={() => setSheet("list")}>
+          <button type="button" className="od-v2-fab" style={box(308, 513, 73, 75)} aria-label={t({ en: `Collection, ${count}/${ANIMALS.length}`, vi: `Bộ sưu tập, ${count}/${ANIMALS.length}` })} onClick={() => setSheet("list")}>
             <V2Bg name="fab_lib.svg" />
             <V2Icon name="ic_lib.svg" size={32} style={{ position: "absolute", left: 20, top: 11 }} />
             <b className="count">
@@ -643,7 +670,7 @@ function MapScreen({ state, t, onDraw, onVisited, onFinish, admin = EMPTY_ADMIN_
             type="button"
             className="od-v2-fab"
             style={box(308, 599, 73, 75)}
-            aria-label="Vị trí của tôi"
+            aria-label={t({ en: "My location", vi: "Vị trí của tôi" })}
             onClick={() => {
               if (needsGesture) void request();
               if (geoStatus !== "live") restartGeo();
@@ -657,8 +684,7 @@ function MapScreen({ state, t, onDraw, onVisited, onFinish, admin = EMPTY_ADMIN_
             <V2Bg name="fab_loc.svg" />
             <V2Icon name="ic_loc.svg" size={32} style={{ position: "absolute", left: 20, top: 21 }} />
           </button>
-          <button type="button" className="od-v2-near" style={box(21, 685, 363, 83)} onClick={near.go} disabled={!near.go} data-testid="od-near">
-            <V2Bg name="near.svg" />
+          <button type="button" className="od-v2-near od-ink-near" style={box(21, 685, 363, 83)} onClick={near.go} disabled={!near.go} data-testid="od-near">
             <span style={{ top: 21 }}>{near.l1}</span>
             <span style={{ top: 41 }}>{near.l2}</span>
           </button>
@@ -666,12 +692,13 @@ function MapScreen({ state, t, onDraw, onVisited, onFinish, admin = EMPTY_ADMIN_
             x={20}
             y={780}
             w={361}
+            yellow
             onClick={() => {
-              if (count === 0) flash("Hãy vẽ ít nhất một chuồng trước nhé");
+              if (count === 0) flash(t({ en: "Take at least one photo first", vi: "Hãy chụp ít nhất một chuồng trước" }));
               else setSheet("confirm");
             }}
           >
-            Hoàn thành hành trình
+            {t({ en: "Finish the walk", vi: "Hoàn thành hành trình" })}
           </V2Pill>
         </>
       )}
@@ -709,24 +736,16 @@ function MapScreen({ state, t, onDraw, onVisited, onFinish, admin = EMPTY_ADMIN_
 
       {sheet === "list" && (
         <>
-          <V2Dim onClick={() => setSheet("none")} label="Đóng" />
-          <div className="od-v2-abs od-v2-lib" role="dialog" aria-modal="true" aria-labelledby="od-lib-title">
-            <V2Bg name="lib_card.svg" />
+          <V2Dim onClick={() => setSheet("none")} label={t({ en: "Close", vi: "Đóng" })} />
+          <div className="od-ink-lib" role="dialog" aria-modal="true" aria-labelledby="od-lib-title">
             <span className="hc">
               {count}/{ANIMALS.length}
             </span>
-            <h2 id="od-lib-title">Thư viện của bạn</h2>
-            <button type="button" className="od-v2-x" style={box(298, 28)} aria-label="Đóng" onClick={() => setSheet("none")}>
-              <V2Bg name="lib_close_bg.svg" />
-              <V2Icon name="ic_close.svg" size={24} />
-            </button>
+            <h2 id="od-lib-title">{t({ en: "Collection", vi: "Bộ sưu tập" })}</h2>
             <ul className="grid">
               {ANIMALS.map((animal) => {
                 const stored = state.drawings[animal.id];
                 const done = Boolean(stored && (stored.photoDataUrl || !isBlankDrawing(stored.dataUrl)));
-                const here = animal.id === standId;
-                const leg = here ? null : routeBetween(standId, animal.id);
-                const src = stored?.photoDataUrl ?? (done ? stored!.dataUrl : DOODLE_SRC[animal.id]);
                 return (
                   <li key={animal.id}>
                     <button
@@ -737,43 +756,40 @@ function MapScreen({ state, t, onDraw, onVisited, onFinish, admin = EMPTY_ADMIN_
                         openDirections(animal.id);
                       }}
                     >
-                      <span className="th">
-                        {src ? (
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img src={src} alt="" />
-                        ) : (
-                          <span aria-hidden>{animal.emoji}</span>
-                        )}
-                      </span>
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img className={`od-ink-sticker${done ? "" : " is-locked"}`} src={stickerSrc(animal.id)} alt="" width={72} height={72} />
                       <b>{t(animal.short)}</b>
-                      <small>{here ? "Đang ở đây" : leg ? `${Math.round(leg.dist)} m` : "—"}</small>
                     </button>
                   </li>
                 );
               })}
             </ul>
+            <div className="od-ink-close">
+              <button type="button" className="od-ink-pill" onClick={() => setSheet("none")}>
+                {t({ en: "Close", vi: "Đóng" })}
+              </button>
+            </div>
           </div>
         </>
       )}
 
       {sheet === "directions" && target && (
-        <div className="od-v2-abs od-v2-sheet" role="dialog" aria-labelledby="od-dir-title">
-          <V2Bg name="sheet.svg" />
-          <button type="button" className="od-v2-x" style={box(308, 30)} aria-label="Đóng" onClick={closeRoute}>
-            <V2Bg name="sheet_close_bg.svg" />
-            <V2Icon name="ic_close2.svg" size={24} />
+        <div className="od-ink-sheet" role="dialog" aria-labelledby="od-dir-title">
+          <button type="button" className="od-cam-close" aria-label={t({ en: "Close", vi: "Đóng" })} onClick={closeRoute}>
+            ×
           </button>
-          <h2 id="od-dir-title">Chuồng {t(target.short)}</h2>
+          <h2 id="od-dir-title">{t(target.name)}</h2>
           <div className="info">
-            <div>Khoảng cách: {route ? `${Math.round(route.dist)}m` : "—"}</div>
-            <div>Thời gian: {route ? `${walkMinutes(route.dist)} phút` : "—"}</div>
+            <div>
+              {t({ en: "Distance", vi: "Khoảng cách" })}: {route ? `${Math.round(route.dist)}m` : "—"}
+            </div>
+            <div>
+              {t({ en: "Walk", vi: "Thời gian" })}: {route ? `${walkMinutes(route.dist)} ${t({ en: "min", vi: "phút" })}` : "—"}
+            </div>
           </div>
-          <V2Pill
-            x={200}
-            y={78}
-            w={142}
-            h={40}
-            small
+          <button
+            type="button"
+            className="od-ink-pill is-yellow"
             onClick={() => {
               follow.current = true;
               setNavigating(true);
@@ -781,9 +797,8 @@ function MapScreen({ state, t, onDraw, onVisited, onFinish, admin = EMPTY_ADMIN_
               commitView({ ...viewRef.current, s: Math.max(viewRef.current.s, 1.5) });
             }}
           >
-            Dẫn đường
-            <V2Icon name="ic_nearme.svg" size={20} />
-          </V2Pill>
+            {t({ en: "Directions", vi: "Dẫn đường" })}
+          </button>
         </div>
       )}
 
@@ -809,10 +824,10 @@ function MapScreen({ state, t, onDraw, onVisited, onFinish, admin = EMPTY_ADMIN_
           <div className="od-v2-card" style={box(46, 350)} role="dialog" aria-modal="true" aria-labelledby="od-cf-text">
             <V2Bg name="confirm_card.svg" />
             <p id="od-cf-text" style={{ top: 30 }}>
-              {"Bạn muốn\nhoàn thành hành trình"}
+              {t({ en: "Finish the walk?", vi: "Bạn muốn\nhoàn thành hành trình" })}
             </p>
             <button type="button" className="od-v2-link" style={box(40, 84, 90, 40)} onClick={() => setSheet("none")}>
-              Quay lại
+              {t({ en: "Back", vi: "Quay lại" })}
             </button>
             <V2Pill
               x={154}
@@ -825,7 +840,7 @@ function MapScreen({ state, t, onDraw, onVisited, onFinish, admin = EMPTY_ADMIN_
                 onFinish?.();
               }}
             >
-              Xác nhận
+              {t({ en: "Confirm", vi: "Xác nhận" })}
             </V2Pill>
           </div>
         </>

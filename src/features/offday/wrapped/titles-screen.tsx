@@ -1,70 +1,51 @@
 "use client";
 
-import { useState } from "react";
-import { V2IconButton } from "@/components/offday/v2";
+import { stickerSrc } from "@/data/offday/stickers";
+import { OdLogo, OdPill } from "@/components/offday/ink";
 import { wrappedCopy, type WrappedLocale } from "@/features/offday/wrapped/copy";
 import type { OffdayTour } from "@/features/offday/wrapped/tour";
 
-/**
- * Badge (WIREFRAME v2 › 21 recap con vật 3): "Bạn là" + editable name, the
- * grey frame kept for the visitor's own art, title and description. v2 has
- * only Phát lại (129,786) and Tải xuống (225,786) here, no Continue.
- */
+const PERSONA_ART: Record<string, string> = {
+  fast: "meerkat",
+  slow: "capybara",
+  all: "voi",
+};
+
+/** Recap screen 3: persona title and a yellow animal illustration. */
 export function TitlesScreen({
   tour,
   locale,
-  name,
-  onName,
-  onReplay,
-  onDownload,
+  onProfile,
 }: {
   tour: OffdayTour;
   locale: WrappedLocale;
-  name: string;
-  onName: (name: string) => void;
-  onReplay: () => void;
-  onDownload: () => void;
+  name?: string;
+  onName?: (name: string) => void;
+  onReplay?: () => void;
+  onDownload?: () => void;
+  onProfile: () => void;
 }) {
   const copy = wrappedCopy(locale);
   const main = tour.titles[0];
   const extras = tour.titles.slice(1);
-  const [value, setValue] = useState(name);
+  const art = PERSONA_ART[main?.id ?? "all"] ?? "huou";
 
   return (
-    <div data-testid="wrapped-titles" style={{ display: "contents" }}>
-      <p className="od-v2-text" style={{ left: 20, top: 123, width: 362, fontSize: 24, lineHeight: "30px" }}>
-        {copy.youAre}
-      </p>
-      <label className="od-v2-abs od-v2-badge-name">
-        <span className="sr-only">{copy.nameLabel}</span>
-        <input
-          type="text"
-          maxLength={24}
-          spellCheck={false}
-          value={value}
-          placeholder={copy.namePlaceholder}
-          className={value ? "edited" : ""}
-          onChange={(event) => setValue(event.target.value)}
-          onBlur={() => onName(value.trim())}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") event.currentTarget.blur();
-          }}
-        />
-      </label>
-      <div className="od-v2-abs od-v2-badge-frame" aria-hidden />
-      <h1 className="od-v2-text" style={{ left: 52, top: 634, width: 298, fontSize: 24, lineHeight: "30px" }}>
-        {main?.name[locale]}
-      </h1>
-      <p className="od-v2-text" style={{ left: 52, top: 676, width: 298, fontSize: 24, lineHeight: "30px", whiteSpace: "normal" }}>
-        {main?.desc[locale]}
-      </p>
-      {extras.length ? (
-        <p className="od-v2-text" style={{ left: 52, top: 744, width: 298, fontSize: 12, lineHeight: "16px", color: "#79747e", whiteSpace: "normal" }}>
-          + {extras.map((title) => title.name[locale]).join(", ")}
-        </p>
-      ) : null}
-      <V2IconButton x={129} y={786} icon="ic_replay.svg" label={copy.replay} onClick={onReplay} />
-      <V2IconButton x={225} y={786} icon="ic_download.svg" label={copy.download} onClick={onDownload} />
+    <div className="od-ink od-recap" data-testid="wrapped-titles">
+      <div className="od-recap-head">
+        <OdLogo />
+      </div>
+      <div className="od-persona">
+        <p>{copy.youAre}</p>
+        <h1>{main?.name[locale]}</h1>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={stickerSrc(art)} alt="" />
+        <p>{main?.desc[locale]}</p>
+        {extras.length ? <p>+ {extras.map((title) => title.name[locale]).join(", ")}</p> : null}
+        <OdPill yellow onClick={onProfile}>
+          {copy.profile}
+        </OdPill>
+      </div>
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { ANIMALS, getAnimal, type OffdayAnimal } from "@/data/offday/animals";
+import { ANIMALS, ANIMAL_ALIASES, getAnimal, getEgg, getSpot, type OffdayAnimal } from "@/data/offday/animals";
 import { PATH_GRAPH, type MapPoint } from "@/data/offday/path-graph";
 
 /** Casual walk used by demo-v5 (~80 m/min). */
@@ -27,16 +27,21 @@ function graph(): Record<string, Edge[]> {
 }
 
 export function attachId(id: string): string {
-  return PATH_GRAPH.animalSnap[id]?.attach ?? id;
+  const animal = getAnimal(id);
+  const snap = PATH_GRAPH.animalSnap[animal?.id ?? id];
+  if (snap?.attach) return snap.attach;
+  const egg = getEgg(id);
+  if (egg) return nearestNodeId({ x: egg.cell.x, y: egg.cell.y }) ?? egg.id;
+  return animal?.id ?? id;
 }
 
 export function nodePos(id: string): MapPoint | null {
   const node = PATH_GRAPH.nodes[id];
   if (node) return node;
-  const snap = PATH_GRAPH.animalSnap[id];
+  const spot = getSpot(id);
+  const snap = spot ? PATH_GRAPH.animalSnap[spot.id] : undefined;
   if (snap) return { x: snap.mapX, y: snap.mapY };
-  const animal = getAnimal(id);
-  if (animal) return { x: animal.cell.x, y: animal.cell.y };
+  if (spot) return { x: spot.cell.x, y: spot.cell.y };
   return null;
 }
 
@@ -330,7 +335,13 @@ export function defaultTag(id: string): string {
 export function animalForTag(raw: string, nfcById: Record<string, string> = {}): OffdayAnimal | undefined {
   const tag = normalizeTag(raw);
   if (!tag) return undefined;
-  const custom = ANIMALS.find((animal) => nfcById[animal.id]?.trim().toLowerCase() === tag);
+  const custom = ANIMALS.find((animal) => {
+    const codes = [nfcById[animal.id]];
+    for (const [alias, target] of Object.entries(ANIMAL_ALIASES)) {
+      if (target === animal.id && nfcById[alias]) codes.push(nfcById[alias]);
+    }
+    return codes.some((code) => code?.trim().toLowerCase() === tag);
+  });
   return custom ?? getAnimal(tag);
 }
 
