@@ -36,7 +36,7 @@ export function StravaScreen({
     }
     let frame = 0;
     const started = performance.now();
-    const duration = Math.max(7200, 850 * Math.max(1, tour.count));
+    const duration = Math.max(4200, Math.min(5600, 480 * Math.max(1, tour.count)));
     const tick = (now: number) => {
       const raw = Math.min(1, (now - started) / duration);
       setU(easeInOut(raw));
@@ -62,6 +62,7 @@ export function StravaScreen({
   }, [assets, u]);
 
   const stats = recapStats(tour, u);
+  const done = reduced || u >= 0.995;
 
   return (
     <div data-testid="wrapped-strava" data-portion={u.toFixed(2)} style={{ display: "contents" }}>
@@ -91,8 +92,8 @@ export function StravaScreen({
         <canvas ref={canvasRef} aria-label={copy.journeyTitle} role="img" />
       </div>
       <V2IconButton x={21} y={784} icon="ic_replay.svg" label={copy.replay} onClick={onReplay} />
-      <V2Pill x={117} y={778} w={168} onClick={onNext}>
-        {copy.next}
+      <V2Pill x={117} y={778} w={168} onClick={onNext} disabled={!done}>
+        {done ? copy.next : `Đang đi ${stats.pens}`}
       </V2Pill>
       <V2IconButton x={333} y={784} icon="ic_download.svg" label={copy.download} onClick={onDownload} />
     </div>

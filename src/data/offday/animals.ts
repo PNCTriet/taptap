@@ -184,33 +184,33 @@ export const TITLES: {
     "id": "fast",
     "name": {
       "en": "God of Speed",
-      "vi": "Vị thần tốc độ"
+      "vi": "Tay máy thần tốc"
     },
     "desc": {
-      "en": "Quick hands: under 25 seconds per drawing on average",
-      "vi": "Vẽ nhanh, trung bình dưới 25 giây"
+      "en": "Quick hands: under 25 seconds per photo on average",
+      "vi": "Chụp nhanh, trung bình dưới 25 giây"
     }
   },
   "SLOW": {
     "id": "slow",
     "name": {
-      "en": "Mom's Perfect Child",
-      "vi": "Đứa con của mẹ hoàn hảo"
+      "en": "Chill Photographer",
+      "vi": "Nhiếp ảnh gia chill"
     },
     "desc": {
-      "en": "Took your time (50s+ on average) or let the timer run out",
-      "vi": "Vẽ chậm (≥50s) hoặc để hết giờ tự nộp"
+      "en": "Took your time enjoying every enclosure",
+      "vi": "Chụp thong thả, ngắm kỹ từng chuồng"
     }
   },
   "ALL": {
     "id": "all",
     "name": {
-      "en": "God of Hard Work",
+      "en": "Full Zoo Explorer",
       "vi": "Vị thần chăm chỉ"
     },
     "desc": {
-      "en": "Checked in and drew every NFC enclosure (12)",
-      "vi": "Check-in và vẽ đủ mọi chuồng có NFC (12)"
+      "en": "Checked in and photographed every NFC enclosure (12)",
+      "vi": "Check-in và chụp đủ 12 chuồng có NFC"
     }
   }
 };

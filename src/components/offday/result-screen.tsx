@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { MEMORIAL_ANIMAL, type OffdayAnimal } from "@/data/offday/animals";
 import { CONFETTI_PIECES } from "@/data/offday/confetti";
 import { pickMotion } from "@/lib/offday/map";
+import { isNhiFilterId } from "@/lib/offday/nhi-filters";
 import { downloadDataUrl, shareImage } from "@/lib/offday/share-image";
 import type { OffdayDrawing } from "@/lib/offday/state";
 import type { LocalizedText } from "@/types/domain";
@@ -118,7 +119,7 @@ export function ResultScreen({ animal, drawing, count, t, onContinue, notice }: 
   const [revealed, setRevealed] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const photo = drawing.photoDataUrl;
-  const shot = drawing.filterId === "pose" || drawing.filterId === "collage";
+  const shot = drawing.filterId === "pose" || drawing.filterId === "collage" || isNhiFilterId(drawing.filterId);
 
   useEffect(() => {
     const reveal = window.setTimeout(() => setRevealed(true), REVEAL_MS);

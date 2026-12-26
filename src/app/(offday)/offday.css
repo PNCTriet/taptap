@@ -434,3 +434,224 @@
 .od-v2-peer { position: absolute; width: 0; height: 0; z-index: 3; pointer-events: none; }
 .od-v2-peer i { position: absolute; left: -11px; top: -11px; width: 22px; height: 22px; border-radius: 50%; background: #1d1b20; border: 2.5px solid #fff; color: #fff; font: normal 700 11px/17px "Quicksand", system-ui, sans-serif; text-align: center; box-shadow: 0 0 0 1.5px #1d1b20; }
 .od-v2-peer em { position: absolute; left: 50%; top: 14px; transform: translateX(-50%); max-width: 90px; padding: 0 5px; border-radius: 8px; background: rgba(255,255,255,.92); color: #1d1b20; font: normal 700 11px/16px "Quicksand", system-ui, sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Nhi's 3-step Offđây camera studio & 5 hand-drawn filters */
+.od-nhi-studio {
+  position: fixed; inset: 0; z-index: 60;
+  display: flex; flex-direction: column; align-items: center;
+  max-width: 430px; margin: 0 auto; padding: 10px 16px 14px;
+  background: #ffffff; color: #181818;
+  font-family: "Be Vietnam Pro", "Quicksand", system-ui, sans-serif;
+  overflow-y: auto;
+}
+.od-nhi-head {
+  position: relative; width: 100%; height: 44px;
+  display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+}
+.od-nhi-logo { height: 36px; width: auto; object-fit: contain; }
+.od-nhi-lib-pill {
+  position: absolute; right: 0; top: 50%; transform: translateY(-50%);
+  height: 30px; padding: 0 12px; border-radius: 999px;
+  border: 1.5px solid #181818; background: #fff; color: #181818;
+  font: 700 12px/1 "Be Vietnam Pro", system-ui, sans-serif; cursor: pointer;
+}
+.od-nhi-lib-pill:disabled { opacity: .45; cursor: default; }
+
+.od-nhi-stage {
+  position: relative; width: 100%; max-width: 326px; aspect-ratio: 3 / 4;
+  margin-top: 6px; flex-shrink: 0; overflow: hidden;
+  border: 2px solid #181818;
+  border-radius: 34px 28px 32px 30px / 28px 34px 29px 33px;
+  background: #f5f5f3;
+}
+.od-nhi-video, .od-nhi-preview {
+  width: 100%; height: 100%; object-fit: cover; display: block;
+}
+.od-nhi-preview.is-filtered { object-fit: contain; background: #fff; }
+.od-nhi-zoom-bar {
+  position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%);
+  display: flex; align-items: center; gap: 14px; z-index: 4;
+  padding: 5px 14px; border-radius: 999px;
+  background: rgba(255, 255, 255, .82); backdrop-filter: blur(4px);
+}
+.od-nhi-zoom-bar button {
+  border: 0; background: none; padding: 2px 4px; cursor: pointer;
+  color: #555; font: 600 14px/1 "Be Vietnam Pro", system-ui, sans-serif;
+}
+.od-nhi-zoom-bar button.is-on { color: #181818; font-weight: 800; }
+
+.od-nhi-dl-badge {
+  position: absolute; top: 12px; right: 12px; z-index: 4;
+  width: 38px; height: 38px; border-radius: 50%;
+  border: 1.5px solid #181818; background: rgba(255, 255, 255, .92);
+  display: grid; place-items: center; cursor: pointer;
+}
+.od-nhi-empty {
+  position: absolute; inset: 0; z-index: 3;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 12px; padding: 24px; text-align: center;
+  background: rgba(250, 250, 248, .92); color: #181818; font-size: 14px; line-height: 20px;
+}
+.od-nhi-empty-btn {
+  height: 38px; padding: 0 18px; border-radius: 999px;
+  border: 1.5px solid #181818; background: #181818; color: #fff;
+  font: 700 13px/1 "Be Vietnam Pro", system-ui, sans-serif; cursor: pointer;
+}
+.od-nhi-busy {
+  position: absolute; inset: 0; z-index: 5;
+  display: grid; place-items: center;
+  background: rgba(255, 255, 255, .58); color: #181818; font-weight: 700; font-size: 14px;
+}
+
+.od-nhi-strip {
+  display: flex; gap: 8px; justify-content: center; margin-top: 10px;
+  max-width: 348px; overflow-x: auto; padding: 2px;
+}
+.od-nhi-thumb {
+  width: 44px; height: 56px; border-radius: 10px; overflow: hidden;
+  border: 2px solid transparent; padding: 0; background: none; cursor: pointer; flex-shrink: 0;
+}
+.od-nhi-thumb.is-on { border-color: #181818; }
+.od-nhi-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+.od-nhi-bottom {
+  margin-top: auto; width: 100%; max-width: 348px;
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 18px 18px 4px; flex-shrink: 0;
+}
+.od-nhi-bottom.is-filter { padding: 10px 4px 0; gap: 12px; }
+.od-nhi-icon-btn {
+  width: 48px; height: 48px; border: 0; background: none; padding: 0;
+  display: grid; place-items: center; cursor: pointer; color: #181818;
+}
+.od-nhi-icon-btn.sm { width: 40px; height: 40px; }
+.od-nhi-icon-btn:disabled { opacity: .4; cursor: default; }
+.od-nhi-shutter {
+  width: 72px; height: 72px; border-radius: 50%;
+  border: 2.5px solid #181818; background: #fff; padding: 5px;
+  cursor: pointer; display: grid; place-items: center;
+}
+.od-nhi-shutter span {
+  width: 100%; height: 100%; border-radius: 50%;
+  border: 1.8px solid #181818; background: #fff; display: block;
+}
+.od-nhi-shutter:active span { background: #181818; }
+.od-nhi-shutter:disabled { opacity: .35; cursor: default; }
+
+.od-nhi-filter-panel {
+  width: 100%; max-width: 348px; margin-top: 8px;
+  display: flex; flex-direction: column; gap: 8px; flex-shrink: 0;
+}
+.od-nhi-dice-row {
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+}
+.od-nhi-dice {
+  width: 32px; height: 32px; border-radius: 8px; border: 0; background: none;
+  display: grid; place-items: center; cursor: pointer;
+}
+.od-nhi-filter-name {
+  font-size: 12px; font-weight: 700; color: #555;
+}
+.od-nhi-filter-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+}
+.od-nhi-circle {
+  width: 52px; height: 52px; border-radius: 50%;
+  border: 2px solid #181818; background: #fff;
+  display: grid; place-items: center; cursor: pointer;
+  transition: transform .15s ease, box-shadow .15s ease;
+}
+.od-nhi-circle.is-on {
+  box-shadow: 0 0 0 3px #fff, 0 0 0 5px #181818;
+  transform: scale(1.06);
+}
+.od-nhi-glyph-p {
+  font: 700 22px/1 "Be Vietnam Pro", system-ui, sans-serif; color: #181818;
+}
+.od-nhi-caption-input {
+  width: 100%; height: 34px; padding: 0 12px;
+  border-radius: 999px; border: 1.5px solid #d4d4d0;
+  font: 600 13px/1 "Be Vietnam Pro", system-ui, sans-serif;
+  text-align: center; color: #181818; background: #fafaf8; outline: none;
+}
+.od-nhi-caption-input:focus { border-color: #181818; background: #fff; }
+.od-nhi-slider-wrap {
+  flex: 1; display: flex; align-items: center; gap: 6px;
+}
+.od-nhi-slider-cap { font-weight: 600; color: #181818; font-size: 14px; user-select: none; }
+.od-nhi-slider {
+  flex: 1; height: 2px; appearance: none; background: #181818; outline: none; cursor: pointer;
+}
+.od-nhi-slider::-webkit-slider-thumb {
+  appearance: none; width: 14px; height: 14px; border-radius: 50%; background: #181818;
+}
+.od-nhi-slider::-moz-range-thumb {
+  width: 14px; height: 14px; border-radius: 50%; border: 0; background: #181818;
+}
+.od-nhi-toast {
+  position: fixed; bottom: 88px; left: 50%; transform: translateX(-50%); z-index: 65;
+  padding: 6px 14px; border-radius: 999px; background: #181818; color: #fff;
+  font-size: 12px; font-weight: 700; pointer-events: none;
+}
+
+/* Live animated flowers overlay for Nhi's `flower` filter */
+.od-nhi-flower-overlay {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  pointer-events: none; z-index: 3;
+}
+.od-fl-bloom {
+  transform-box: fill-box; transform-origin: center;
+  animation: od-fl-bloom var(--fl-bloom-dur, 0.55s) cubic-bezier(0.22, 1.38, 0.36, 1) var(--fl-delay, 0s) both;
+}
+.od-fl-sway {
+  animation: od-fl-sway var(--fl-sway-dur, 3.6s) ease-in-out var(--fl-delay, 0s) infinite alternate;
+}
+.od-fl-float {
+  transform-box: fill-box; transform-origin: center;
+  animation: od-fl-float var(--fl-sway-dur, 4.2s) ease-in-out var(--fl-delay, 0s) infinite alternate;
+}
+@keyframes od-fl-bloom {
+  0% { opacity: 0; transform: scale(0.18) rotate(-18deg); }
+  70% { opacity: 1; transform: scale(1.09) rotate(4deg); }
+  100% { opacity: 1; transform: scale(1) rotate(0deg); }
+}
+@keyframes od-fl-sway {
+  0% { transform: rotate(calc(var(--fl-sway-amp, 5deg) * -1)); }
+  100% { transform: rotate(var(--fl-sway-amp, 5deg)); }
+}
+@keyframes od-fl-float {
+  0% { transform: translateY(-4px) rotate(calc(var(--fl-sway-amp, 3deg) * -1)); }
+  100% { transform: translateY(5px) rotate(var(--fl-sway-amp, 3deg)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .od-fl-bloom, .od-fl-sway, .od-fl-float { animation: none; }
+}
+
+/* Badge collage preview on TitlesScreen (replaces blank grey placeholder) */
+.od-v2-badge-collage {
+  background: #F9F37B !important;
+  border: 2.5px solid #181818;
+  border-radius: 26px 22px 24px 28px / 22px 28px 24px 26px;
+  padding: 16px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  overflow: hidden;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.08);
+}
+.od-badge-grid {
+  width: 100%; height: 100%;
+  display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 10px;
+}
+.od-badge-photo {
+  width: 100%; height: 100%; object-fit: cover;
+  border-radius: 14px; border: 2px solid #181818; background: #fff;
+}
+.od-badge-photo.p0 { transform: rotate(-2.5deg); }
+.od-badge-photo.p1 { transform: rotate(2deg); }
+.od-badge-photo.p2 { transform: rotate(1.8deg); }
+.od-badge-photo.p3 { transform: rotate(-2deg); }
+.od-badge-stamp {
+  position: absolute; right: 12px; bottom: 12px;
+  padding: 4px 10px; border-radius: 999px;
+  background: #181818; color: #fff;
+  font: 700 13px/1 "Be Vietnam Pro", system-ui, sans-serif;
+}

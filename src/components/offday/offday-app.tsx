@@ -7,9 +7,9 @@ import { ANIMALS, FIRST_ANIMAL, MEMORIAL_ANIMAL, getAnimal } from "@/data/offday
 import { WRAPPED_PATH } from "@/lib/offday/map";
 import { syncMedia } from "@/lib/offday/media-sync";
 import { emptyState, loadState, resetState, saveState, withDrawing, type OffdayDrawing, type OffdayState } from "@/lib/offday/state";
-import { Artboard } from "./artboard";
 import { IntroScreen, StoryScreen, markStorySeen, storySeen } from "./intro";
 import { PersonalMap } from "./personal-map";
+import { PhotoStudio } from "./photo-studio";
 import { ProfileScreen } from "./profile-screen";
 import { ResultScreen } from "./result-screen";
 import { useAdminMap } from "./use-admin-map";
@@ -146,10 +146,6 @@ export function OffDayApp() {
   };
 
   const dark = screen.name === "result" && screen.animalId === MEMORIAL_ANIMAL;
-  const drawnCount = state.order.filter((x) => state.drawings[x]).length;
-  /** v2 counter: this drawing's place among the 12 ("1/12"). */
-  const countFor = (id: string) =>
-    `${Math.min(ANIMALS.length, Math.max(1, drawnCount + (state.drawings[id] ? 0 : 1)))}/${ANIMALS.length}`;
 
   let content: React.ReactNode = null;
   switch (screen.name) {
@@ -199,14 +195,25 @@ export function OffDayApp() {
     case "draw": {
       const animal = getAnimal(screen.animalId)!;
       content = (
-        <Artboard
+        <PhotoStudio
           key={screen.runId}
-          animal={animal}
-          count={countFor(animal.id)}
-          t={t}
-          showOnboarding={!state.onboarded}
-          onOnboarded={() => update((s) => ({ ...s, onboarded: true }))}
-          onSubmit={onSubmit}
+          animalId={animal.id}
+          animalName={animal.name}
+          onCancel={() => {
+            if (state.order.length > 0 && (state.user || isAuthenticated)) setScreen({ name: "map" });
+            else if (state.order.length > 0) setScreen({ name: "login" });
+          }}
+          onConfirm={(shot) => {
+            onSubmit(animal.id, {
+              dataUrl: shot.dataUrl,
+              photoDataUrl: shot.dataUrl,
+              filterId: shot.mode,
+              frame: shot.mode === "pose" || shot.mode === "animal-frame" || shot.mode === "polaroid",
+              durationSec: 12,
+              autoSubmit: false,
+              createdAt: new Date().toISOString(),
+            });
+          }}
         />
       );
       break;

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { V2IconButton } from "@/components/offday/v2";
 import { wrappedCopy, type WrappedLocale } from "@/features/offday/wrapped/copy";
 import type { OffdayTour } from "@/features/offday/wrapped/tour";
+import type { OffdayState } from "@/lib/offday/state";
 
 /**
  * Badge (WIREFRAME v2 › 21 recap con vật 3): "Bạn là" + editable name, the
@@ -12,6 +13,7 @@ import type { OffdayTour } from "@/features/offday/wrapped/tour";
  */
 export function TitlesScreen({
   tour,
+  state,
   locale,
   name,
   onName,
@@ -19,6 +21,7 @@ export function TitlesScreen({
   onDownload,
 }: {
   tour: OffdayTour;
+  state: OffdayState;
   locale: WrappedLocale;
   name: string;
   onName: (name: string) => void;
@@ -29,6 +32,10 @@ export function TitlesScreen({
   const main = tour.titles[0];
   const extras = tour.titles.slice(1);
   const [value, setValue] = useState(name);
+  const thumbs = state.order
+    .map((id) => state.drawings[id]?.photoDataUrl ?? state.drawings[id]?.dataUrl)
+    .filter((u): u is string => Boolean(u))
+    .slice(0, 4);
 
   return (
     <div data-testid="wrapped-titles" style={{ display: "contents" }}>
@@ -51,7 +58,19 @@ export function TitlesScreen({
           }}
         />
       </label>
-      <div className="od-v2-abs od-v2-badge-frame" aria-hidden />
+      <div className="od-v2-abs od-v2-badge-frame od-v2-badge-collage" aria-hidden>
+        {thumbs.length > 0 ? (
+          <div className="od-badge-grid">
+            {thumbs.map((src, i) => (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img key={i} src={src} alt="" className={`od-badge-photo p${i}`} />
+            ))}
+          </div>
+        ) : null}
+        <span className="od-badge-stamp">
+          {state.order.length}/12
+        </span>
+      </div>
       <h1 className="od-v2-text" style={{ left: 52, top: 634, width: 298, fontSize: 24, lineHeight: "30px" }}>
         {main?.name[locale]}
       </h1>

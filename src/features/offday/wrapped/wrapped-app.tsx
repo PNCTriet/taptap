@@ -92,7 +92,7 @@ export function WrappedApp() {
         ) : screen === "collection" ? (
           <CollectionScreen state={state} locale={language} onReplay={toMap} onNext={() => setScreen("titles")} onDownload={openDownload} />
         ) : (
-          <TitlesScreen tour={tour} locale={language} name={visitorName(state)} onName={setName} onReplay={toMap} onDownload={openDownload} />
+          <TitlesScreen tour={tour} state={state} locale={language} name={visitorName(state)} onName={setName} onReplay={toMap} onDownload={openDownload} />
         )}
         {state ? (
           <DownloadDialog kind={download} state={state} live={live} locale={language} name={visitorName(state)} onClose={() => setDownload(null)} />
