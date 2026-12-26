@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ANIMALS, EGGS, getSpot, type OffdaySpot } from "@/data/offday/animals";
-import { DOODLE_SRC } from "@/data/offday/doodles";
+import { stickerSrc } from "@/data/offday/stickers";
 import { MAP_BOT_PROFILE, MAP_TOP_PROFILE } from "@/data/offday/map-profile";
 import { PATH_GRAPH, type MapPoint } from "@/data/offday/path-graph";
 import { trackOnMap } from "@/features/offday/wrapped/tour";
@@ -70,7 +70,7 @@ const px = (p: MapPoint) => ({ x: (p.x / 100) * MAP_W, y: (p.y / 100) * MAP_H })
 
 export function PersonalMap(props: PersonalMapProps) {
   return (
-    <V2Stage label="Bản đồ của bạn">
+    <V2Stage label={props.t({ en: "Your map", vi: "Bản đồ của bạn" })}>
       <MapScreen {...props} />
     </V2Stage>
   );
@@ -554,7 +554,6 @@ function MapScreen({ state, t, onOpen, lang, onLang, onVisited, onFinish, admin 
             const stored = state.drawings[animal.id];
             const ink = Boolean(stored && (stored.photoDataUrl || !isBlankDrawing(stored.dataUrl)));
             const slot = slotOf(animal);
-            const src = stored?.photoDataUrl ?? (ink ? stored!.dataUrl : undefined);
             const isTarget = animal.id === targetId && (sheet === "directions" || navigating || sheet === "arrival");
             const dim = Boolean(targetId) && !isTarget && (sheet === "directions" || navigating);
             return (
@@ -572,10 +571,8 @@ function MapScreen({ state, t, onOpen, lang, onLang, onVisited, onFinish, admin 
                 }}
               >
                 <span className={`pin${ink ? " has-photo" : ""}`}>
-                  {src ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={src} alt="" />
-                  ) : null}
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={stickerSrc(animal.id)} alt="" />
                 </span>
                 <span className="lbl">{t(animal.short)}</span>
               </button>
@@ -598,7 +595,10 @@ function MapScreen({ state, t, onOpen, lang, onLang, onVisited, onFinish, admin 
                   openDirections(egg.id);
                 }}
               >
-                <span className="pin" />
+                <span className="pin">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={stickerSrc("huou")} alt="" />
+                </span>
                 <span className="lbl">{t(egg.short)}</span>
               </button>
             );
@@ -638,7 +638,7 @@ function MapScreen({ state, t, onOpen, lang, onLang, onVisited, onFinish, admin 
 
       <div className="od-v2-head" aria-hidden />
       <V2Logo />
-      <h1 className="sr-only">Bản đồ của bạn</h1>
+      <h1 className="sr-only">{t({ en: "Your map", vi: "Bản đồ của bạn" })}</h1>
       {onProfile ? (
         <>
           <button type="button" className="od-v2-abs od-lang" data-testid="od-lang" onClick={() => onLang(lang === "en" ? "vi" : "en")}>
@@ -659,7 +659,7 @@ function MapScreen({ state, t, onOpen, lang, onLang, onVisited, onFinish, admin 
 
       {sheet !== "directions" && (
         <>
-          <button type="button" className="od-v2-fab" style={box(308, 513, 73, 75)} aria-label={t({ en: `Your photos, ${count}/${ANIMALS.length}`, vi: `Thư viện của bạn, ${count}/${ANIMALS.length}` })} onClick={() => setSheet("list")}>
+          <button type="button" className="od-v2-fab" style={box(308, 513, 73, 75)} aria-label={t({ en: `Collection, ${count}/${ANIMALS.length}`, vi: `Bộ sưu tập, ${count}/${ANIMALS.length}` })} onClick={() => setSheet("list")}>
             <V2Bg name="fab_lib.svg" />
             <V2Icon name="ic_lib.svg" size={32} style={{ position: "absolute", left: 20, top: 11 }} />
             <b className="count">
@@ -670,7 +670,7 @@ function MapScreen({ state, t, onOpen, lang, onLang, onVisited, onFinish, admin 
             type="button"
             className="od-v2-fab"
             style={box(308, 599, 73, 75)}
-            aria-label="Vị trí của tôi"
+            aria-label={t({ en: "My location", vi: "Vị trí của tôi" })}
             onClick={() => {
               if (needsGesture) void request();
               if (geoStatus !== "live") restartGeo();
@@ -684,8 +684,7 @@ function MapScreen({ state, t, onOpen, lang, onLang, onVisited, onFinish, admin 
             <V2Bg name="fab_loc.svg" />
             <V2Icon name="ic_loc.svg" size={32} style={{ position: "absolute", left: 20, top: 21 }} />
           </button>
-          <button type="button" className="od-v2-near" style={box(21, 685, 363, 83)} onClick={near.go} disabled={!near.go} data-testid="od-near">
-            <V2Bg name="near.svg" />
+          <button type="button" className="od-v2-near od-ink-near" style={box(21, 685, 363, 83)} onClick={near.go} disabled={!near.go} data-testid="od-near">
             <span style={{ top: 21 }}>{near.l1}</span>
             <span style={{ top: 41 }}>{near.l2}</span>
           </button>
@@ -693,6 +692,7 @@ function MapScreen({ state, t, onOpen, lang, onLang, onVisited, onFinish, admin 
             x={20}
             y={780}
             w={361}
+            yellow
             onClick={() => {
               if (count === 0) flash(t({ en: "Take at least one photo first", vi: "Hãy chụp ít nhất một chuồng trước" }));
               else setSheet("confirm");
@@ -736,24 +736,16 @@ function MapScreen({ state, t, onOpen, lang, onLang, onVisited, onFinish, admin 
 
       {sheet === "list" && (
         <>
-          <V2Dim onClick={() => setSheet("none")} label="Đóng" />
-          <div className="od-v2-abs od-v2-lib" role="dialog" aria-modal="true" aria-labelledby="od-lib-title">
-            <V2Bg name="lib_card.svg" />
+          <V2Dim onClick={() => setSheet("none")} label={t({ en: "Close", vi: "Đóng" })} />
+          <div className="od-ink-lib" role="dialog" aria-modal="true" aria-labelledby="od-lib-title">
             <span className="hc">
               {count}/{ANIMALS.length}
             </span>
-            <h2 id="od-lib-title">{t({ en: "Your photos", vi: "Thư viện của bạn" })}</h2>
-            <button type="button" className="od-v2-x" style={box(298, 28)} aria-label="Đóng" onClick={() => setSheet("none")}>
-              <V2Bg name="lib_close_bg.svg" />
-              <V2Icon name="ic_close.svg" size={24} />
-            </button>
+            <h2 id="od-lib-title">{t({ en: "Collection", vi: "Bộ sưu tập" })}</h2>
             <ul className="grid">
               {ANIMALS.map((animal) => {
                 const stored = state.drawings[animal.id];
                 const done = Boolean(stored && (stored.photoDataUrl || !isBlankDrawing(stored.dataUrl)));
-                const here = animal.id === standId;
-                const leg = here ? null : routeBetween(standId, animal.id);
-                const src = stored?.photoDataUrl ?? (done ? stored!.dataUrl : DOODLE_SRC[animal.id]);
                 return (
                   <li key={animal.id}>
                     <button
@@ -764,43 +756,40 @@ function MapScreen({ state, t, onOpen, lang, onLang, onVisited, onFinish, admin 
                         openDirections(animal.id);
                       }}
                     >
-                      <span className="th">
-                        {src ? (
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img src={src} alt="" />
-                        ) : (
-                          <span aria-hidden>{animal.emoji}</span>
-                        )}
-                      </span>
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img className={`od-ink-sticker${done ? "" : " is-locked"}`} src={stickerSrc(animal.id)} alt="" width={72} height={72} />
                       <b>{t(animal.short)}</b>
-                      <small>{here ? "Đang ở đây" : leg ? `${Math.round(leg.dist)} m` : "—"}</small>
                     </button>
                   </li>
                 );
               })}
             </ul>
+            <div className="od-ink-close">
+              <button type="button" className="od-ink-pill" onClick={() => setSheet("none")}>
+                {t({ en: "Close", vi: "Đóng" })}
+              </button>
+            </div>
           </div>
         </>
       )}
 
       {sheet === "directions" && target && (
-        <div className="od-v2-abs od-v2-sheet" role="dialog" aria-labelledby="od-dir-title">
-          <V2Bg name="sheet.svg" />
-          <button type="button" className="od-v2-x" style={box(308, 30)} aria-label="Đóng" onClick={closeRoute}>
-            <V2Bg name="sheet_close_bg.svg" />
-            <V2Icon name="ic_close2.svg" size={24} />
+        <div className="od-ink-sheet" role="dialog" aria-labelledby="od-dir-title">
+          <button type="button" className="od-cam-close" aria-label={t({ en: "Close", vi: "Đóng" })} onClick={closeRoute}>
+            ×
           </button>
           <h2 id="od-dir-title">{t(target.name)}</h2>
           <div className="info">
-            <div>Khoảng cách: {route ? `${Math.round(route.dist)}m` : "—"}</div>
-            <div>Thời gian: {route ? `${walkMinutes(route.dist)} phút` : "—"}</div>
+            <div>
+              {t({ en: "Distance", vi: "Khoảng cách" })}: {route ? `${Math.round(route.dist)}m` : "—"}
+            </div>
+            <div>
+              {t({ en: "Walk", vi: "Thời gian" })}: {route ? `${walkMinutes(route.dist)} ${t({ en: "min", vi: "phút" })}` : "—"}
+            </div>
           </div>
-          <V2Pill
-            x={200}
-            y={78}
-            w={142}
-            h={40}
-            small
+          <button
+            type="button"
+            className="od-ink-pill is-yellow"
             onClick={() => {
               follow.current = true;
               setNavigating(true);
@@ -809,8 +798,7 @@ function MapScreen({ state, t, onOpen, lang, onLang, onVisited, onFinish, admin 
             }}
           >
             {t({ en: "Directions", vi: "Dẫn đường" })}
-            <V2Icon name="ic_nearme.svg" size={20} />
-          </V2Pill>
+          </button>
         </div>
       )}
 

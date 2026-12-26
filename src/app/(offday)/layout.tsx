@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import "@fontsource/quicksand/600.css";
 import "@fontsource/quicksand/700.css";
 import "./offday.css";
+import "./offday-ink.css";
 
 export const metadata: Metadata = {
   title: "Off Day",
