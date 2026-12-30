@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
-const session: { user: { id: string; email?: string; user_metadata?: Record<string, string> } | null; isPlatformAdmin: boolean } = {
+const session: { user: { id: string; email?: string; user_metadata?: Record<string, string> } | null; isPlatformAdmin: boolean; pilot: boolean } = {
   user: null,
   isPlatformAdmin: false,
+  pilot: false,
 };
 vi.mock("@/server/auth/session", () => ({
   getSession: async () => ({ supabase: null, user: session.user, isPlatformAdmin: session.isPlatformAdmin }),
@@ -15,6 +16,20 @@ vi.mock("@/server/offday/track-store", () => ({
     saved.push(log);
   },
   readTrackLogs: async () => saved,
+}));
+vi.mock("@/server/offday/pilot-identity", () => ({
+  resolveOffdayWriter: async () =>
+    session.user
+      ? {
+          kind: "user",
+          userId: session.user.id,
+          name: String(session.user.user_metadata?.full_name || session.user.email?.split("@")[0] || ""),
+          email: session.user.email ?? null,
+          player: null,
+        }
+      : session.pilot
+        ? { kind: "pilot", userId: "pilot-P01", name: "P01", email: null, player: { code: "P01" } }
+        : null,
 }));
 
 import { GET, POST } from "@/app/api/offday/track/route";
@@ -35,6 +50,7 @@ describe("Off Day tracklogs", () => {
 
   it("needs a signed-in user to save and the admin to read", async () => {
     session.user = null;
+    session.pilot = false;
     session.isPlatformAdmin = false;
     expect((await post({ startedAt: 1, finishedAt: null, points })).status).toBe(401);
     session.user = { id: "visitor-1", email: "a@b.c" };
@@ -44,6 +60,7 @@ describe("Off Day tracklogs", () => {
 
   it("saves a visitor's walk under their own id, never as an admin log", async () => {
     session.user = { id: "visitor-1", email: "a@b.c", user_metadata: { full_name: "An" } };
+    session.pilot = false;
     session.isPlatformAdmin = false;
     const res = await post({ startedAt: 1_700_000_000_000, finishedAt: null, points, source: "admin", userId: "someone-else" });
     expect(res.status).toBe(200);
@@ -68,5 +85,14 @@ describe("Off Day tracklogs", () => {
     expect(gpx).toContain("&lt;admin&gt;");
     expect(gpx.match(/<trkpt /g)).toHaveLength(2);
     expect(toCsv([log]).trim().split("\n")).toHaveLength(3);
+  });
+
+  it("lets a Pilot 01 guest cookie save a track without Google sign-in", async () => {
+    session.user = null;
+    session.pilot = true;
+    session.isPlatformAdmin = false;
+    const res = await post({ startedAt: 1_700_000_000_000, finishedAt: null, points });
+    expect(res.status).toBe(200);
+    expect(saved[0]).toMatchObject({ userId: "pilot-P01", source: "visitor" });
   });
 });

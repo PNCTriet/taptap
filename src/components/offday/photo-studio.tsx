@@ -5,6 +5,7 @@ import { maskSrc, outlineSrc, stickerSrc } from "@/data/offday/stickers";
 import { compressPhotoBlob } from "@/lib/offday/drawing";
 import { PHOTO_MODES, renderFilterShot, type PhotoMode } from "@/lib/offday/filters";
 import type { LocalizedText } from "@/types/domain";
+import { pilotLog } from "@/lib/offday/pilot-track";
 import { OdLang, OdLogo, type Lang } from "./ink";
 
 export interface PhotoShot {
@@ -80,6 +81,7 @@ export function PhotoStudio({ animalId, animalName, lang, onLang, onCancel, onCo
     setCamReady(false);
     if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) {
       setCamError(true);
+      pilotLog("camera_fail", { stationId: animalId, step: "camera", payload: { message: "unsupported" } });
       return;
     }
     navigator.mediaDevices
@@ -95,16 +97,20 @@ export function PhotoStudio({ animalId, animalName, lang, onLang, onCancel, onCo
           videoRef.current.play().catch(() => {});
         }
         setCamReady(true);
+        pilotLog("camera_ok", { stationId: animalId, step: "camera" });
       })
       .catch(() => {
-        if (active) setCamError(true);
+        if (active) {
+          setCamError(true);
+          pilotLog("camera_fail", { stationId: animalId, step: "camera", payload: { message: "getUserMedia" } });
+        }
       });
     return () => {
       active = false;
       streamRef.current?.getTracks().forEach((t) => t.stop());
       streamRef.current = null;
     };
-  }, [facing]);
+  }, [facing, animalId]);
 
   const finish = async (src: string) => {
     setBusy(true);
@@ -238,7 +244,10 @@ export function PhotoStudio({ animalId, animalName, lang, onLang, onCancel, onCo
             aria-selected={mode === id}
             data-testid={id === "frame" ? "od-photo-mode-pose" : id === "scatter" ? "od-photo-mode-collage" : "od-photo-mode-mask"}
             className={mode === id ? "is-on" : undefined}
-            onClick={() => setMode(id)}
+            onClick={() => {
+              setMode(id);
+              pilotLog("filter_chosen", { stationId: animalId, step: "camera", payload: { filterId: id } });
+            }}
           >
             {id === "frame" ? copy.frame : id === "mask" ? copy.mask : copy.scatter}
           </button>

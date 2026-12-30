@@ -12,6 +12,7 @@ import { isBlankDrawing } from "@/lib/offday/drawing";
 import { MAP_H, MAP_IMAGE, MAP_W } from "@/lib/offday/map";
 import { animalForTag, defaultTag, drawRoute, nearestNodeId, nearestUndrawn, nodePos, routeBetween, walkMinutes, type RouteResult } from "@/lib/offday/route";
 import type { OffdayState } from "@/lib/offday/state";
+import { pilotLog } from "@/lib/offday/pilot-track";
 import { readNfcTag, webNfcSupported } from "./nfc";
 import { useLivePeers } from "./use-live";
 import { useGeolocation, useHeading } from "./use-sensors";
@@ -650,7 +651,7 @@ function MapScreen({ state, t, onOpen, lang, onLang, onVisited, onFinish, admin 
         </>
       ) : null}
       {nfcPhoto && !photoOpen ? (
-        <button type="button" className="od-v2-abs od-v2-nfcph" onClick={() => setPhotoOpen(true)} aria-label="Xem ảnh chỗ đặt thẻ NFC" data-testid="od-nfc-photo">
+        <button type="button" className="od-v2-abs od-v2-nfcph" onClick={() => { pilotLog("nfc_photo_open", { stationId: target?.id, step: "map" }); setPhotoOpen(true); }} aria-label="Xem ảnh chỗ đặt thẻ NFC" data-testid="od-nfc-photo">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={nfcPhoto.url} alt="" />
           <span>Thẻ NFC ở đây</span>

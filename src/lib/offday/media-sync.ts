@@ -1,7 +1,7 @@
 /**
- * Sends a signed-in visitor's drawings / photos and progress to the server (private storage) so
- * the organisers can review a test day. Each drawing is sent once (remembered on this device),
- * including drawings made before this existed: they go up the next time the app is opened.
+ * Sends a signed-in visitor's or a Pilot 01 guest's drawings / photos and progress to the server
+ * (private storage) so the organisers can review a test day. Each drawing is sent once (remembered
+ * on this device), including drawings made before this existed: they go up the next time the app is opened.
  */
 import type { OffdayState } from "@/lib/offday/state";
 

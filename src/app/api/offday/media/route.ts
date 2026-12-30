@@ -1,9 +1,9 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { getAnimal } from "@/data/offday/animals";
-import { getSession } from "@/server/auth/session";
 import { offdayStoreReady } from "@/server/offday/map-store";
 import { writeDrawing, writeState } from "@/server/offday/media-store";
+import { resolveOffdayWriter } from "@/server/offday/pilot-identity";
 
 export const dynamic = "force-dynamic";
 
@@ -28,18 +28,17 @@ const bodySchema = z.discriminatedUnion("kind", [
   }),
 ]);
 
-/** Signed-in visitors: keep a copy of their drawings / photos and visit progress for the organisers. */
+/** Signed-in visitors and Pilot 01 guests: keep drawings / photos and visit progress for the organisers. */
 export async function POST(request: NextRequest) {
-  const { user } = await getSession();
-  if (!user) return NextResponse.json({ error: "SIGN_IN" }, { status: 401 });
+  const writer = await resolveOffdayWriter();
+  if (!writer) return NextResponse.json({ error: "SIGN_IN" }, { status: 401 });
   if (!offdayStoreReady()) return NextResponse.json({ error: "STORE_NOT_CONFIGURED" }, { status: 503 });
   const parsed = bodySchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "INVALID" }, { status: 400 });
-  const meta = (user.user_metadata ?? {}) as { full_name?: string; name?: string };
   const who = {
-    userId: user.id,
-    name: String(meta.full_name || meta.name || user.email?.split("@")[0] || "").slice(0, 80),
-    email: user.email ?? null,
+    userId: writer.userId,
+    name: writer.name,
+    email: writer.email,
     updatedAt: new Date().toISOString(),
   };
   try {

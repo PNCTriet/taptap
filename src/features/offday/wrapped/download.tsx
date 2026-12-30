@@ -18,6 +18,7 @@ import {
 } from "@/features/offday/wrapped/paint";
 import type { LiveTrack } from "@/features/offday/wrapped/tour";
 import type { OffdayState } from "@/lib/offday/state";
+import { pilotLog } from "@/lib/offday/pilot-track";
 
 function downloadBlob(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
@@ -110,8 +111,10 @@ export function DownloadDialog({
       paintExportFrame(ctx, target, state, loaded, locale, STILL_T[target], name);
       const blob = await canvasToBlob(canvas);
       await saveFile(blob, `${FILE_STEM[target]}.jpg`, copy.shareTitle);
+      pilotLog("wrap_download", { step: "wrap", payload: { ok: true, kind: "photo" } });
     } catch {
       setError(copy.exportError);
+      pilotLog("wrap_download", { step: "wrap", payload: { ok: false, kind: "photo" } });
     } finally {
       setProgress(null);
     }
@@ -161,8 +164,10 @@ export function DownloadDialog({
       });
       if (blob.size < 100) throw new Error("empty");
       await saveFile(blob, `${FILE_STEM[target]}.${picked.ext}`, copy.shareTitle);
+      pilotLog("wrap_download", { step: "wrap", payload: { ok: true, kind: "video" } });
     } catch {
       setError(copy.noVideo);
+      pilotLog("wrap_download", { step: "wrap", payload: { ok: false, kind: "video" } });
     } finally {
       setProgress(null);
     }
