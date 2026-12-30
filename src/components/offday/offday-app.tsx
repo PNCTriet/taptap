@@ -8,6 +8,7 @@ import { STICKER_SCATTER } from "@/data/offday/stickers";
 import { OFFDAY_BYPASS_MANDATORY_LOGIN } from "@/lib/offday/auth-access";
 import { WRAPPED_PATH } from "@/lib/offday/map";
 import { syncMedia } from "@/lib/offday/media-sync";
+import { pilotLog } from "@/lib/offday/pilot-track";
 import { emptyState, loadState, resetState, saveState, withDrawing, type OffdayDrawing, type OffdayState } from "@/lib/offday/state";
 import { OdLang, OdLogo, OdPill, OdScreen, OdSticker, type Lang, type T } from "./ink";
 import { PhotoStop } from "./photo-stop";
@@ -50,7 +51,10 @@ export function OffDayApp() {
   const [saveNote, setSaveNote] = useState(false);
   const [pendingTag, setPendingTag] = useState<string | null>(null);
 
-  const startPhoto = (animalId: string) => setScreen({ name: "photo", animalId, runId: Date.now() });
+  const startPhoto = (animalId: string) => {
+    pilotLog("station_enter", { stationId: animalId, src: "unknown", step: "photo" });
+    setScreen({ name: "photo", animalId, runId: Date.now() });
+  };
 
   const admin = useAdminMap();
   const recording = Boolean(state.user) && (screen.name === "map" || screen.name === "photo" || screen.name === "result" || screen.name === "profile");
@@ -114,10 +118,10 @@ export function OffDayApp() {
   }, [screen.name, hydrated, isAuthenticated, user, state.user, update]);
 
   useEffect(() => {
-    if (!hydrated || !isAuthenticated || screen.name === "loading") return;
+    if (!hydrated || screen.name === "loading") return;
     const timer = window.setTimeout(() => void syncMedia(state), 1500);
     return () => window.clearTimeout(timer);
-  }, [hydrated, isAuthenticated, state, screen.name]);
+  }, [hydrated, state, screen.name]);
 
   useEffect(() => {
     if (screen.name !== "login" || !state.user) return;
@@ -132,9 +136,24 @@ export function OffDayApp() {
     document.documentElement.lang = lang;
   }, [screen, lang]);
 
+  useEffect(() => {
+    if (screen.name === "map") pilotLog("map_open", { step: "map" });
+    if (screen.name === "login") pilotLog("login_shown", { step: "login" });
+  }, [screen.name]);
+
+  useEffect(() => {
+    if (screen.name !== "login") return;
+    if (state.user || isAuthenticated) pilotLog("login_ok", { step: "login" });
+  }, [screen.name, state.user, isAuthenticated]);
+
   const onSubmit = useCallback(
     (animalId: string, drawing: OffdayDrawing) => {
       update((s) => withDrawing(s, animalId, drawing));
+      pilotLog("station_complete", {
+        stationId: animalId,
+        step: "result",
+        payload: { durationSec: drawing.durationSec, filterId: drawing.filterId ?? "" },
+      });
       setScreen({ name: "result", animalId });
     },
     [update]
@@ -170,7 +189,12 @@ export function OffDayApp() {
       return;
     }
     const res = await signInWithGoogle("/?step=map");
-    if (!res.ok) setSignInError(res.error ?? "error");
+    if (!res.ok) {
+      setSignInError(res.error ?? "error");
+      pilotLog("login_stall", { step: "login", payload: { message: String(res.error ?? "error").slice(0, 80) } });
+    } else {
+      pilotLog("login_ok", { step: "login" });
+    }
   };
 
   let content: React.ReactNode = null;
@@ -209,13 +233,14 @@ export function OffDayApp() {
           spot={spot}
           lang={lang}
           onLang={setLang}
-          onCancel={() =>
+          onCancel={() => {
+            pilotLog("station_leave", { stationId: screen.animalId, step: "photo" });
             setScreen(
               state.user || state.order.length > 0 || OFFDAY_BYPASS_MANDATORY_LOGIN
                 ? { name: "map" }
                 : { name: "login" }
-            )
-          }
+            );
+          }}
           onSubmit={onSubmit}
         />
       ) : null;
@@ -232,7 +257,10 @@ export function OffDayApp() {
           count={place >= 0 ? `${place + 1}/${ANIMALS.length}` : t({ en: "Hidden spot", vi: "Điểm ẩn" })}
           t={t}
           onContinue={afterResult}
-          onRetake={() => startPhoto(spot.id)}
+          onRetake={() => {
+            pilotLog("retake", { stationId: spot.id, step: "result" });
+            startPhoto(spot.id);
+          }}
           notice={saveNote ? t({ en: "This phone could not store it. The photo is still on screen.", vi: "Máy không lưu được. Ảnh vẫn ở trên màn hình." }) : null}
         />
       ) : null;

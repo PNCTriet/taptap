@@ -46,6 +46,7 @@ Open [http://localhost:3000](http://localhost:3000).
 | `/rewards/[id]` | **Reward Detail & Redemption** — Eligibility verification, confirmation step, and redemption code |
 | `/profile` | **Explorer Profile** — EN/VI language preference, anonymous/linked session status, demo reset |
 | `/admin` | **Admin Console** — Manage Venues, Collections, Stations, Stamps, Rewards, NFC URLs & SVG QR downloads |
+| `/admin/pilot` | **Off Day Pilot 01** — live P01–P10 view, A vs B table, CSV export |
 | `/health` & `/api/health` | **System Readiness** — Environment variable validation & Supabase connection status |
 
 ---
