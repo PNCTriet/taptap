@@ -56,7 +56,7 @@ export function IntroScreen({ onDone }: { onDone: () => void }) {
         />
       ))}
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img className="od-v2-logo od-intro-logo" src={V2_LOGO} alt="offday" style={box(94, 357, 213, 96)} draggable={false} />
+      <img className="od-v2-logo od-intro-logo" src={V2_LOGO} alt="offđây" style={box(94, 357, 213, 96)} draggable={false} />
     </V2Stage>
   );
 }

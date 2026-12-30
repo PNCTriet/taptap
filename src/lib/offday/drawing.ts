@@ -210,7 +210,7 @@ export async function composePhotoDrawingDataUrl({
   widthPx = BOARD_W,
   heightPx = BOARD_H,
   dpr = 2,
-  logoSrc = "/offday/v2/logo.png",
+  logoSrc = "/offday/nhi/logo.png",
 }: {
   photoSrc: string;
   filterId: PhotoFilterId;

@@ -1,74 +1,57 @@
 import { ANIMALS, getAnimal } from "@/data/offday/animals";
-import { cellPosition, MAP_H, MAP_IMAGE, MAP_W, pickMotion, type Motion } from "@/lib/offday/map";
+import { FRAMES } from "@/data/offday/nhi-art";
+import { cellPosition, MAP_H, MAP_IMAGE, MAP_W } from "@/lib/offday/map";
 import { isBlankDrawing } from "@/lib/offday/drawing";
+import { INK, NHI_FONT, YELLOW, loadImg, loadNhiFont, stickerSrc } from "@/lib/offday/nhi-filters";
 import type { OffdayState } from "@/lib/offday/state";
-import { wrappedCopy, type WrappedLocale } from "@/features/offday/wrapped/copy";
 import { computeTour, type LiveTrack, type OffdayTour } from "@/features/offday/wrapped/tour";
 
 /**
- * Wrapped downloads, redrawn to WIREFRAME v2 (Thư, demo 7 round 2): the v2
- * logo spot (155,57 92×42), 24px titles, her exported stats box and
- * hand-drawn recap frame, #1d1b20 text. No UI buttons in the file.
+ * Recap cards from Nhi's 2112.ai, artboards 9 to 11, in artboard units. The same painter draws the
+ * card on screen and in the downloads, where the logo sits above it on a 9:16 page.
  */
-export type WrappedKind = "map" | "show" | "badge";
+export type WrappedKind = "map" | "badge" | "show";
 
-export const FRAME_W = 402;
-export const FRAME_H = 874;
-/** Export pixels per frame px (603×1311). */
-export const EXPORT_SCALE = 1.5;
-export const EXPORT_WIDTH = Math.round(FRAME_W * EXPORT_SCALE);
-export const EXPORT_HEIGHT = Math.round(FRAME_H * EXPORT_SCALE);
+export const CARD = FRAMES.recap;
+/** Download page, in artboard units (9:16). */
+const PAGE_W = 440;
+const PAGE_H = (PAGE_W * 16) / 9;
+export const IMAGE_WIDTH = 1080;
+export const VIDEO_WIDTH = 720;
 export const MAP_SRC = MAP_IMAGE;
-export const INK = "#1d1b20";
 export const DURATION_S: Record<WrappedKind, number> = { map: 7.5, show: 7, badge: 5 };
-/** Point in each animation shown in the still image. */
-export const STILL_T: Record<WrappedKind, number> = { map: 99, show: 2.3, badge: 0.62 };
-export const FILE_STEM: Record<WrappedKind, string> = { map: "offday-hanh-trinh", show: "offday-bo-suu-tap", badge: "offday-huy-hieu" };
+/** Point in each animation shown in the still image: everything has arrived. */
+export const STILL_T = 99;
+export const FILE_STEM: Record<WrappedKind, string> = { map: "offday-hanh-trinh", show: "offday-anh-hom-nay", badge: "offday-ngoi-sao" };
 
-const FONT = '"Quicksand", system-ui, sans-serif';
-/** Recap map window inside rm_frame.svg (frame 20,296 363×452; inner 16,16 331×420, r34). */
-export const RM = { x: 36, y: 312, w: 331, h: 420, r: 34 };
+/** Map window under the three numbers, inside the card. */
+const MAP_BOX = { x: 0, y: 96, w: CARD.w, h: CARD.h - 96 };
 
 export type ExportAssets = {
   tour: OffdayTour;
   logo: HTMLImageElement | null;
-  stats: HTMLImageElement | null;
-  frame: HTMLImageElement | null;
+  stars: HTMLImageElement | null;
   map: HTMLImageElement | null;
+  /** The day's photos by enclosure. */
   images: Record<string, HTMLImageElement>;
+  /** Nhi's line sticker of each enclosure, for the pins. */
+  pins: Record<string, HTMLImageElement>;
 };
 
-function loadImage(src: string): Promise<HTMLImageElement | null> {
-  return new Promise((resolve) => {
-    const image = new Image();
-    image.onload = () => resolve(image);
-    image.onerror = () => resolve(null);
-    image.src = src;
-  });
-}
-
 export async function loadExportAssets(state: OffdayState, live?: LiveTrack): Promise<ExportAssets> {
-  try {
-    await document.fonts?.load(`700 20px ${FONT}`);
-    await document.fonts?.ready;
-  } catch {
-    // Canvas falls back to the system font.
-  }
-  const [logo, stats, frame, map] = await Promise.all([
-    loadImage("/offday/v2/logo.png"),
-    loadImage("/offday/v2/stats.svg"),
-    loadImage("/offday/v2/rm_frame.svg"),
-    loadImage(MAP_SRC),
-  ]);
+  const [logo, stars, map] = await Promise.all([loadImg("/offday/nhi/logo.png"), loadImg("/offday/nhi/stars.svg"), loadImg(MAP_SRC), loadNhiFont()]);
   const images: Record<string, HTMLImageElement> = {};
+  const pins: Record<string, HTMLImageElement> = {};
   await Promise.all(
     Object.entries(state.drawings).map(async ([id, drawing]) => {
-      if (!drawing?.dataUrl || isBlankDrawing(drawing.dataUrl)) return;
-      const image = await loadImage(drawing.dataUrl);
+      const pin = await loadImg(stickerSrc(id, "line"));
+      if (pin) pins[id] = pin;
+      if (!drawing?.dataUrl || (!drawing.photoDataUrl && isBlankDrawing(drawing.dataUrl))) return;
+      const image = await loadImg(drawing.photoDataUrl ?? drawing.dataUrl);
       if (image) images[id] = image;
     })
   );
-  return { tour: computeTour(state, live), logo, stats, frame, map, images };
+  return { tour: computeTour(state, live), logo, stars, map, images, pins };
 }
 
 /** Time on the recap: the real GPS time when the walk was recorded, else demo 7's estimate (walking at 1.1 m/s plus drawing time). */
@@ -79,11 +62,19 @@ export function tourSeconds(tour: OffdayTour): number {
 
 export function hms(seconds: number): string {
   const s = Math.max(0, Math.round(seconds));
-  return `${Math.floor(s / 3600)}:${String(Math.floor((s % 3600) / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+  return `${String(Math.floor(s / 3600)).padStart(2, "0")}:${String(Math.floor((s % 3600) / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
 }
 
 export function kmLabel(meters: number): string {
-  return `${(meters / 1000).toFixed(2)} km`;
+  return `${(meters / 1000).toFixed(1)}km`;
+}
+
+/** "45 phút", "1 tiếng rưỡi", "2 tiếng": the way people say it. */
+export function spokenDuration(seconds: number): string {
+  const minutes = Math.max(1, Math.round(seconds / 60));
+  if (minutes < 53) return `${minutes} phút`;
+  const halves = Math.max(2, Math.round(minutes / 30));
+  return `${Math.floor(halves / 2)} tiếng${halves % 2 ? " rưỡi" : ""}`;
 }
 
 export function easeInOut(u: number): number {
@@ -116,9 +107,9 @@ export function posAtLen(track: ReturnType<typeof routeTrack>, d: number): Pt {
  * Part of the map shown in the recap window (demo-v7 rmView): the whole route padded by 120 px,
  * widened to the window's aspect and kept on the map, so the route always shows in full.
  */
-export function recapView(tour: OffdayTour): { x: number; y: number; w: number; h: number } {
+function recapView(tour: OffdayTour, box: { w: number; h: number }): { x: number; y: number; w: number; h: number } {
   const pts: Pt[] = tour.route.map((p) => ({ x: (p.x / 100) * MAP_W, y: (p.y / 100) * MAP_H }));
-  const aspect = RM.w / RM.h;
+  const aspect = box.w / box.h;
   if (pts.length === 0) {
     const h = MAP_H;
     const w = h * aspect;
@@ -143,46 +134,14 @@ export function recapView(tour: OffdayTour): { x: number; y: number; w: number; 
   return { x: x0, y: y0, w, h };
 }
 
-function roundedRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
-  const radius = Math.max(0, Math.min(r, w / 2, h / 2));
-  ctx.beginPath();
-  ctx.moveTo(x + radius, y);
-  ctx.arcTo(x + w, y, x + w, y + h, radius);
-  ctx.arcTo(x + w, y + h, x, y + h, radius);
-  ctx.arcTo(x, y + h, x, y, radius);
-  ctx.arcTo(x, y, x + w, y, radius);
-  ctx.closePath();
-}
-
-function text(ctx: CanvasRenderingContext2D, value: string, x: number, y: number, size: number, color = INK) {
-  ctx.font = `700 ${size}px ${FONT}`;
-  ctx.fillStyle = color;
+function text(ctx: CanvasRenderingContext2D, value: string, x: number, baseline: number, size: number, maxWidth = 999) {
+  ctx.font = `${size}px ${NHI_FONT}`;
+  const width = ctx.measureText(value).width;
+  if (width > maxWidth) ctx.font = `${(size * maxWidth) / width}px ${NHI_FONT}`;
+  ctx.fillStyle = INK;
   ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.fillText(value, x, y);
-}
-
-function wrapText(ctx: CanvasRenderingContext2D, value: string, x: number, y: number, width: number, size: number, lineHeight: number) {
-  ctx.font = `700 ${size}px ${FONT}`;
-  let line = "";
-  let yy = y;
-  for (const word of value.split(" ")) {
-    const next = line ? `${line} ${word}` : word;
-    if (ctx.measureText(next).width > width && line) {
-      text(ctx, line, x, yy, size);
-      yy += lineHeight;
-      line = word;
-    } else line = next;
-  }
-  if (line) text(ctx, line, x, yy, size);
-}
-
-/** Idle motion of a drawing, in px and radians (bounce / spin / side to side, as on the map). */
-export function motionAt(kind: Motion, t: number, amp = 1): { x: number; y: number; rot: number } {
-  const TP = Math.PI * 2;
-  if (kind === "bounce") return { x: 0, y: -Math.abs(Math.sin((Math.PI * t) / 0.55)) * 36 * amp, rot: 0 };
-  if (kind === "sway") return { x: Math.sin((TP * t) / 1.2) * 16 * amp, y: 0, rot: Math.sin((TP * t) / 1.2) * 0.09 };
-  return { x: 0, y: Math.sin((TP * t) / 1.1) * 10 * amp, rot: 0 };
+  ctx.textBaseline = "alphabetic";
+  ctx.fillText(value, x, baseline);
 }
 
 function drawContain(ctx: CanvasRenderingContext2D, image: HTMLImageElement, x: number, y: number, w: number, h: number) {
@@ -192,32 +151,23 @@ function drawContain(ctx: CanvasRenderingContext2D, image: HTMLImageElement, x: 
   ctx.drawImage(image, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
 }
 
-function head(ctx: CanvasRenderingContext2D, assets: ExportAssets, title?: string, title2?: string) {
-  ctx.fillStyle = "#fff";
-  ctx.fillRect(0, 0, FRAME_W, FRAME_H);
-  if (assets.logo) drawContain(ctx, assets.logo, 155, 57, 92, 42);
-  if (title) text(ctx, title, FRAME_W / 2, 138, 24);
-  if (title2) text(ctx, title2, FRAME_W / 2, 168, 24);
-}
-
-/** Recap map window: map, the walked part of the route, drawings as they are reached, blue dot. */
-export function paintRecapMap(ctx: CanvasRenderingContext2D, assets: ExportAssets, u: number, box = RM) {
+/** The map, the walked part of the route, a sticker at each enclosure as it is reached, and the blue dot. */
+function paintRecapMap(ctx: CanvasRenderingContext2D, assets: ExportAssets, u: number, box: { x: number; y: number; w: number; h: number }) {
   const tour = assets.tour;
   const track = routeTrack(tour);
-  const view = recapView(tour);
+  const view = recapView(tour, box);
   const sc = box.w / view.w;
   const at = (p: Pt) => ({ x: box.x + (p.x - view.x) * sc, y: box.y + (p.y - view.y) * sc });
   ctx.save();
-  roundedRect(ctx, box.x, box.y, box.w, box.h, box.r);
+  ctx.beginPath();
+  ctx.rect(box.x, box.y, box.w, box.h);
   ctx.clip();
-  ctx.fillStyle = "#fff";
-  ctx.fillRect(box.x, box.y, box.w, box.h);
   if (assets.map) ctx.drawImage(assets.map, box.x - view.x * sc, box.y - view.y * sc, MAP_W * sc, MAP_H * sc);
   const lim = u * track.len;
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
   if (track.pts.length > 1) {
-    for (const [color, width] of [["#fff", 5], ["#111", 2.6]] as const) {
+    for (const [color, width] of [["#fff", 8], ["#000", 5], [YELLOW, 2.4]] as const) {
       ctx.beginPath();
       ctx.lineWidth = width;
       ctx.strokeStyle = color;
@@ -238,14 +188,24 @@ export function paintRecapMap(ctx: CanvasRenderingContext2D, assets: ExportAsset
   const n = Math.max(1, tour.order.length);
   tour.order.forEach((id, i) => {
     const animal = getAnimal(id);
-    const image = assets.images[id];
+    const image = assets.pins[id];
     if (!animal || !image) return;
     const c = cellPosition(animal);
-    const p = at({ x: (c.x / 100) * MAP_W, y: (c.y / 100) * MAP_H });
-    const size = 38;
+    const pen = at({ x: (c.x / 100) * MAP_W, y: (c.y / 100) * MAP_H });
+    // A day with many stops gets smaller pins. None is cut off by the frame.
+    const size = n > 6 ? 34 : 44;
+    const edge = size * 0.64 + 12;
+    const p = { x: Math.max(box.x + edge, Math.min(box.x + box.w - edge, pen.x)), y: Math.max(box.y + size * 1.1, pen.y) };
     const reached = u >= 1 || (i + 0.5) / n <= u;
     ctx.save();
-    ctx.globalAlpha = reached ? 1 : 0.15;
+    ctx.globalAlpha = reached ? 1 : 0.2;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y - size * 0.42, size * 0.64, 0, Math.PI * 2);
+    ctx.fillStyle = "#fff";
+    ctx.fill();
+    ctx.lineWidth = 1.6;
+    ctx.strokeStyle = INK;
+    ctx.stroke();
     drawContain(ctx, image, p.x - size / 2, p.y - size * 0.92, size, size);
     ctx.restore();
   });
@@ -273,79 +233,105 @@ export function recapStats(tour: OffdayTour, u: number) {
   };
 }
 
+/** Where the visitor's name sits in the badge card: [x, y, w, h]. */
+export const NAME_BOX = [80, 34, 218, 28] as const;
+
+export function badgeGreeting(name: string): string {
+  return name ? `${name} ơi, bạn là` : "Bạn ơi, bạn là";
+}
+
+/** Columns that give the photos the most room for their number. */
+function photoGrid(n: number): number {
+  return n <= 1 ? 1 : n <= 4 ? 2 : 3;
+}
+
 /**
- * One frame of a download, in 402×874 frame units (the caller scales the
- * context). t = seconds since the start of the animation.
+ * One frame of a recap card, with the origin at the card's top left. t = seconds since the start.
+ * `hideName` leaves the greeting out while the visitor is typing.
  */
-export function paintExportFrame(
-  ctx: CanvasRenderingContext2D,
-  kind: WrappedKind,
-  state: OffdayState,
-  assets: ExportAssets,
-  locale: WrappedLocale,
-  t: number,
-  name: string
-) {
-  const copy = wrappedCopy(locale);
+export function paintCard(ctx: CanvasRenderingContext2D, kind: WrappedKind, assets: ExportAssets, t: number, name: string, hideName = false) {
+  const { w, h } = CARD;
+  const outline = new Path2D(CARD.d);
+  const pop = (delay: number, length = 0.5) => {
+    const p = Math.min(1, Math.max(0, (t - delay) / length));
+    return 1 - Math.pow(1 - p, 3);
+  };
   ctx.save();
+  ctx.clip(outline);
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(-4, -4, w + 8, h + 8);
   if (kind === "map") {
-    head(ctx, assets, copy.journeyTitle);
     const u = easeInOut(Math.min(1, t / 6));
-    if (assets.stats) ctx.drawImage(assets.stats, 20, 184, 363, 83);
+    paintRecapMap(ctx, assets, u, MAP_BOX);
     const s = recapStats(assets.tour, u);
-    [[copy.walked, s.km], [copy.time, s.time], [copy.enclosures, s.pens]].forEach(([label, value], i) => {
-      const cx = [72, 199, 328][i]!;
-      text(ctx, label!, cx, 211, 14);
-      text(ctx, value!, cx, 231, 14);
-    });
-    if (assets.frame) ctx.drawImage(assets.frame, 20, 296, 363, 452);
-    paintRecapMap(ctx, assets, u);
-  } else if (kind === "show") {
-    head(ctx, assets, copy.collectionTitle1, copy.collectionTitle2);
-    const list = assets.tour.order.filter((id) => assets.images[id] && getAnimal(id));
-    const cell = 96;
-    const gx = [30, 153, 276];
-    const rows = Math.ceil(list.length / 3);
-    const rowH = rows > 4 ? Math.floor(560 / rows) : 150;
-    list.forEach((id, i) => {
-      const animal = getAnimal(id)!;
-      const image = assets.images[id]!;
-      const x = gx[i % 3]!;
-      const y = 207 + Math.floor(i / 3) * rowH;
-      const pop = Math.min(1, Math.max(0, (t - i * 0.12) / 0.5));
-      const scale = pop < 1 ? 0.4 + 0.6 * (1 - Math.pow(1 - pop, 3)) : 1;
-      const mo = t > 2.4 ? motionAt(pickMotion(id), t - 2.4, 0.55) : { x: 0, y: 0, rot: 0 };
+    text(ctx, "Đã đi", 84.8, 59, 14);
+    text(ctx, s.km, 84.8, 79.5, 18);
+    text(ctx, "Thời gian", 199.8, 59, 14);
+    text(ctx, s.time, 199.8, 79.5, 18);
+    text(ctx, "Chuồng", 305.6, 59, 14);
+    text(ctx, s.pens, 305.6, 79.5, 18);
+  } else if (kind === "badge") {
+    if (!hideName) text(ctx, badgeGreeting(name), 191.8, 55, 17, 300);
+    text(ctx, "NGÔI SAO ĐANG LÊN", 191.8, 84.4, 24);
+    text(ctx, "của Thảo Cầm Viên", 191.8, 111, 17);
+    if (assets.stars) {
+      const k = 0.3 + 0.7 * pop(0.1, 0.6);
       ctx.save();
-      ctx.globalAlpha = pop;
-      ctx.translate(x + cell / 2 + mo.x, y + cell / 2 + mo.y);
-      ctx.rotate(mo.rot);
-      ctx.scale(scale, scale);
-      drawContain(ctx, image, -cell / 2, -cell / 2, cell, cell);
+      ctx.translate(198.2, 272.6);
+      ctx.rotate(t >= STILL_T ? 0 : Math.sin(t * 2.4) * 0.05);
+      ctx.scale(k, k);
+      ctx.drawImage(assets.stars, -143.35, -124.85, 286.7, 249.7);
       ctx.restore();
-      text(ctx, animal.short[locale], x + cell / 2, y + cell + 20, 13);
-    });
-  } else {
-    head(ctx, assets);
-    text(ctx, copy.youAre, FRAME_W / 2, 138, 24);
-    text(ctx, name || copy.namePlaceholder, FRAME_W / 2, 163, 24, name ? INK : "#b9b9b9");
-    ctx.fillStyle = INK;
-    ctx.fillRect(119, 178, 164, 2);
-    const mo = t > 0.6 ? motionAt("bounce", t - 0.6, 0.6) : { x: 0, y: 0, rot: 0 };
-    const sc = t < 0.65 ? 0.55 + 0.5 * Math.min(1, t / 0.39) : 1;
-    ctx.save();
-    ctx.translate(FRAME_W / 2 + mo.x, 405 + mo.y);
-    ctx.scale(sc, sc);
-    ctx.rotate(t > 0.6 ? Math.sin((t - 0.6) * 4) * 0.035 : 0);
-    ctx.fillStyle = "#d9d9d9";
-    ctx.fillRect(-150, -198, 300, 396);
-    ctx.restore();
-    const title = assets.tour.titles[0];
-    if (title) {
-      text(ctx, title.name[locale], FRAME_W / 2, 649, 24);
-      wrapText(ctx, title.desc[locale], FRAME_W / 2, 691, 298, 24, 30);
     }
+    const { tour } = assets;
+    text(ctx, `Di chuyển ${kmLabel(tour.distanceMeters)} trong ${spokenDuration(tourSeconds(tour))}.`, 191.8, 457.7, 18, 330);
+    text(ctx, "Giỏi quá đi!", 191.8, 479.3, 18);
+  } else {
+    const list = assets.tour.order.filter((id) => assets.images[id]);
+    if (!list.length) text(ctx, "Chưa có ảnh nào hôm nay", w / 2, h / 2, 18);
+    const cols = photoGrid(list.length);
+    const rows = Math.ceil(list.length / cols);
+    const area = { x: 26, y: 24, w: w - 52, h: h - 50 };
+    const cw = area.w / cols;
+    const ch = Math.min(area.h / rows, cw * 1.5);
+    const y0 = area.y + (area.h - ch * rows) / 2;
+    list.forEach((id, i) => {
+      const row = Math.floor(i / cols);
+      const inRow = row === rows - 1 ? list.length - row * cols : cols;
+      const image = assets.images[id]!;
+      const k = pop(i * 0.14);
+      const gap = cols === 1 ? 10 : 6;
+      ctx.save();
+      ctx.globalAlpha = k;
+      ctx.translate(area.x + area.w / 2 + ((i % cols) - (inRow - 1) / 2) * cw, y0 + (row + 0.5) * ch);
+      ctx.rotate(list.length === 1 ? 0 : (i % 2 ? 1 : -1) * 0.025);
+      ctx.scale(0.5 + 0.5 * k, 0.5 + 0.5 * k);
+      drawContain(ctx, image, -cw / 2 + gap / 2, -ch / 2 + gap / 2, cw - gap, ch - gap);
+      ctx.restore();
+    });
   }
   ctx.restore();
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 2;
+  ctx.lineJoin = "round";
+  ctx.stroke(outline);
+}
+
+/** A blank download page. Draw in artboard units with `paintPage`. */
+export function makePage(width: number) {
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = Math.round((width * 16) / 9);
+  return { canvas, ctx: canvas.getContext("2d"), scale: width / PAGE_W };
+}
+
+export function paintPage(ctx: CanvasRenderingContext2D, scale: number, kind: WrappedKind, assets: ExportAssets, t: number, name: string) {
+  ctx.setTransform(scale, 0, 0, scale, 0, 0);
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(0, 0, PAGE_W, PAGE_H);
+  if (assets.logo) drawContain(ctx, assets.logo, 154, 66, 132, 60);
+  ctx.translate((PAGE_W - CARD.w) / 2, 168);
+  paintCard(ctx, kind, assets, t, name);
 }
 
 export function canvasToBlob(canvas: HTMLCanvasElement, type = "image/jpeg", quality = 0.92): Promise<Blob> {

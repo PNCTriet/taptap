@@ -66,7 +66,6 @@ function loadImg(src: string): Promise<HTMLImageElement | null> {
 
 /**
  * Segment the person(s) out of a portrait photo data URL.
- * Works best on 3:4 portrait photos (~720×960).
  */
 export async function segmentPerson(photoSrc: string): Promise<PersonMaskResult | null> {
   const [segmenter, img] = await Promise.all([getSegmenter(), loadImg(photoSrc)]);
@@ -77,22 +76,16 @@ export async function segmentPerson(photoSrc: string): Promise<PersonMaskResult 
     const ih = img.naturalHeight || img.height;
     if (!iw || !ih) return null;
 
-    // Work at a fast, crisp 3:4 size for smooth alpha edges without lagging mobile.
+    // Work at a fast size in the photo's own shape, so the cut-out lines up wherever the photo is drawn.
     const w = Math.min(720, iw);
-    const h = Math.round((w * 4) / 3);
+    const h = Math.round((w * ih) / iw);
     const srcCanvas = document.createElement("canvas");
     srcCanvas.width = w;
     srcCanvas.height = h;
     const sctx = srcCanvas.getContext("2d");
     if (!sctx) return null;
 
-    // Match cover-fit draw used by PhotoStudio / renderNhiFilter
-    const scale = Math.max(w / iw, h / ih);
-    const sw = w / scale;
-    const sh = h / scale;
-    const sx = (iw - sw) / 2;
-    const sy = (ih - sh) * 0.35;
-    sctx.drawImage(img, sx, sy, sw, sh, 0, 0, w, h);
+    sctx.drawImage(img, 0, 0, w, h);
 
     const result = segmenter.segment(srcCanvas);
     const confMasks = result.confidenceMasks;

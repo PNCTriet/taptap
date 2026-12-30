@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { useExplorer } from "@/context/explorer-context";
-import { ANIMALS, FIRST_ANIMAL, MEMORIAL_ANIMAL, getAnimal } from "@/data/offday/animals";
+import { ANIMALS, FIRST_ANIMAL, getAnimal } from "@/data/offday/animals";
 import { WRAPPED_PATH } from "@/lib/offday/map";
 import { syncMedia } from "@/lib/offday/media-sync";
 import { emptyState, loadState, resetState, saveState, withDrawing, type OffdayDrawing, type OffdayState } from "@/lib/offday/state";
@@ -14,7 +14,8 @@ import { ProfileScreen } from "./profile-screen";
 import { ResultScreen } from "./result-screen";
 import { useAdminMap } from "./use-admin-map";
 import { useTrackRecorder } from "./use-track";
-import { V2_LOGO, V2Bg, V2Pill, V2Stage, box, vi, type T } from "./v2";
+import { Art, HandButton, NhiStage, at } from "./nhi-ui";
+import { V2_LOGO, vi, type T } from "./v2";
 
 type Screen =
   | { name: "loading" }
@@ -142,8 +143,6 @@ export function OffDayApp() {
     if (!res.ok) setSignInError(res.error ?? "error");
   };
 
-  const dark = screen.name === "result" && screen.animalId === MEMORIAL_ANIMAL;
-
   let content: React.ReactNode = null;
   switch (screen.name) {
     case "loading":
@@ -197,15 +196,14 @@ export function OffDayApp() {
           animalId={animal.id}
           animalName={animal.name}
           onCancel={() => {
-            if (state.order.length > 0 && (state.user || isAuthenticated)) setScreen({ name: "map" });
-            else if (state.order.length > 0) setScreen({ name: "login" });
+            setScreen(state.user || isAuthenticated ? { name: "map" } : { name: "login" });
           }}
           onConfirm={(shot) => {
             onSubmit(animal.id, {
               dataUrl: shot.dataUrl,
               photoDataUrl: shot.dataUrl,
               filterId: shot.mode,
-              frame: shot.mode === "pose" || shot.mode === "animal-frame" || shot.mode === "polaroid",
+              frame: shot.mode === "animal-frame" || shot.mode === "polaroid",
               durationSec: 12,
               autoSubmit: false,
               createdAt: new Date().toISOString(),
@@ -222,7 +220,8 @@ export function OffDayApp() {
         <ResultScreen
           animal={animal}
           drawing={drawing}
-          count={`${Math.max(1, state.order.indexOf(animal.id) + 1)}/${ANIMALS.length}`}
+          done={state.order.length}
+          total={ANIMALS.length}
           t={t}
           onContinue={afterResult}
           notice={saveNote ? "Không lưu được trên máy này. Bức vẽ vẫn ở trên màn hình." : null}
@@ -255,29 +254,27 @@ export function OffDayApp() {
       break;
   }
 
-  return <div className={`od-phone${dark ? " is-dark" : ""}`}>{content}</div>;
+  return <div className="od-phone">{content}</div>;
 }
 
-/** "Đăng nhập" (WIREFRAME v2 › 11 đăng nhập): logo, then Thư's card with the Google button. */
+/** Sign-in, artboard 8 of Nhi's 2112.ai: the logo and the button among her animals. */
 function Login({ configured, error, onGoogle }: { configured: boolean; error: string | null; onGoogle: () => void }) {
   return (
-    <V2Stage label="Đăng nhập">
+    <NhiStage label="Đăng nhập" logo={false} bottom={940}>
+      <Art name="login-animals" style={at(0, 0, 440, 956)} />
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img className="od-v2-logo" src={V2_LOGO} alt="offday" style={box(94, 236, 213, 96)} />
-      <div className="od-v2-card" style={box(45, 360)}>
-        <V2Bg name="login_card.svg" />
-        <h1 className="od-v2-text" style={{ left: 0, top: 36, width: 311, fontSize: 15, lineHeight: "20px" }}>
-          Đăng nhập để vào map
-        </h1>
-        <V2Pill x={22} y={70} w={267} h={48} onClick={onGoogle} testId="od-google">
-          Đăng nhập với Google
-        </V2Pill>
-      </div>
+      <img className="od-n-art" src={V2_LOGO} alt="offđây" style={at(95, 198, 250, 113)} draggable={false} />
+      <HandButton art="btn-login" x={42} y={421.6} w={354.4} h={66.4} className="is-login" onClick={onGoogle} testId="od-google">
+        Đăng nhập với Google
+      </HandButton>
+      <h1 className="od-n-text" style={{ ...at(20, 500, 400), fontSize: 18 }}>
+        Đăng nhập để khám phá thêm!
+      </h1>
       {error && configured ? (
-        <p className="od-v2-text" role="alert" style={{ left: 45, top: 524, width: 311, fontSize: 13, lineHeight: "18px", color: "#8a1f1f" }}>
-          Đăng nhập chưa xong. Vui lòng thử lại.
+        <p className="od-n-text" role="alert" style={{ ...at(45, 536, 350), fontSize: 18, color: "#8a1f1f" }}>
+          Đăng nhập chưa xong, bạn thử lại nhé.
         </p>
       ) : null}
-    </V2Stage>
+    </NhiStage>
   );
 }

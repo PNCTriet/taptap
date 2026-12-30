@@ -435,234 +435,77 @@
 .od-v2-peer i { position: absolute; left: -11px; top: -11px; width: 22px; height: 22px; border-radius: 50%; background: #1d1b20; border: 2.5px solid #fff; color: #fff; font: normal 700 11px/17px "Quicksand", system-ui, sans-serif; text-align: center; box-shadow: 0 0 0 1.5px #1d1b20; }
 .od-v2-peer em { position: absolute; left: 50%; top: 14px; transform: translateX(-50%); max-width: 90px; padding: 0 5px; border-radius: 8px; background: rgba(255,255,255,.92); color: #1d1b20; font: normal 700 11px/16px "Quicksand", system-ui, sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-/* Nhi's 3-step Offđây camera studio & 5 hand-drawn filters */
-.od-nhi-studio {
-  position: fixed; inset: 0; z-index: 60;
-  display: flex; flex-direction: column; align-items: center;
-  max-width: 430px; margin: 0 auto; padding: 10px 16px 14px;
-  background: #ffffff; color: #181818;
-  font-family: "Be Vietnam Pro", "Quicksand", system-ui, sans-serif;
-  overflow-y: auto;
+/* =====================================================================
+   Nhi's 2112.ai (29/12/2026): camera, filters, result, sign-in and recap.
+   Elements sit at their artboard position in a 440x956 frame (NhiStage).
+   ===================================================================== */
+@font-face {
+  font-family: "DFVN Excalifont"; font-style: normal; font-weight: 400; font-display: swap;
+  src: url("/offday/nhi/fonts/DFVN-Excalifont.woff2") format("woff2");
 }
-.od-nhi-head {
-  position: relative; width: 100%; height: 44px;
-  display: flex; align-items: center; justify-content: center; flex-shrink: 0;
-}
-.od-nhi-logo { height: 36px; width: auto; object-fit: contain; }
-.od-nhi-lib-pill {
-  position: absolute; right: 0; top: 50%; transform: translateY(-50%);
-  height: 30px; padding: 0 12px; border-radius: 999px;
-  border: 1.5px solid #181818; background: #fff; color: #181818;
-  font: 700 12px/1 "Be Vietnam Pro", system-ui, sans-serif; cursor: pointer;
-}
-.od-nhi-lib-pill:disabled { opacity: .45; cursor: default; }
+.od-v2.od-n { color: #000; font-family: "DFVN Excalifont", "Quicksand", system-ui, sans-serif; font-weight: 400; font-synthesis: none; }
+.od-n-dialog { position: fixed; inset: 0; z-index: 60; background: #fff; }
+.od-n-abs, .od-n-art, .od-n-text, .od-n-btn, .od-n-zoom, .od-n-taptext, .od-n-textinput, .od-n-range, .od-n-strip, .od-n-dots { position: absolute; }
+.od-n-art { display: block; pointer-events: none; -webkit-user-drag: none; }
+.od-n-text { margin: 0; font-size: 21px; line-height: 25.2px; font-weight: 400; text-align: center; }
+.od-n-clip { position: absolute; inset: 0; overflow: hidden; background: #fff; }
+.od-n-outline { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
+.od-n-cover { display: block; width: 100%; height: 100%; object-fit: cover; }
+.od-n-fill { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 
-.od-nhi-stage {
-  position: relative; width: 100%; max-width: 326px; aspect-ratio: 3 / 4;
-  margin-top: 6px; flex-shrink: 0; overflow: hidden;
-  border: 2px solid #181818;
-  border-radius: 34px 28px 32px 30px / 28px 34px 29px 33px;
-  background: #f5f5f3;
-}
-.od-nhi-video, .od-nhi-preview {
-  width: 100%; height: 100%; object-fit: cover; display: block;
-}
-.od-nhi-preview.is-filtered { object-fit: contain; background: #fff; }
-.od-nhi-zoom-bar {
-  position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%);
-  display: flex; align-items: center; gap: 14px; z-index: 4;
-  padding: 5px 14px; border-radius: 999px;
-  background: rgba(255, 255, 255, .82); backdrop-filter: blur(4px);
-}
-.od-nhi-zoom-bar button {
-  border: 0; background: none; padding: 2px 4px; cursor: pointer;
-  color: #555; font: 600 14px/1 "Be Vietnam Pro", system-ui, sans-serif;
-}
-.od-nhi-zoom-bar button.is-on { color: #181818; font-weight: 800; }
+.od-n-btn { padding: 0; border: 0; background: none; color: #000; cursor: pointer; transition: transform .1s ease; }
+.od-n-btn > img { display: block; width: 100%; height: 100%; pointer-events: none; -webkit-user-drag: none; }
+.od-n-btn > span { position: absolute; inset: 0; display: grid; place-items: center; font-size: 21px; line-height: 1; }
+.od-n-btn.is-login > span { font-size: 29px; }
+.od-n-btn:active { transform: scale(.96); }
+.od-n-btn:disabled { opacity: .4; cursor: default; }
+.od-n-btn.on-photo > img { filter: drop-shadow(0 0 1.5px #fff) drop-shadow(0 0 1.5px #fff); }
+.od-n-shutter:active .od-n-art:last-child { transform: scale(.92); }
 
-.od-nhi-dl-badge {
-  position: absolute; top: 12px; right: 12px; z-index: 4;
-  width: 38px; height: 38px; border-radius: 50%;
-  border: 1.5px solid #181818; background: rgba(255, 255, 255, .92);
-  display: grid; place-items: center; cursor: pointer;
-}
-.od-nhi-empty {
-  position: absolute; inset: 0; z-index: 3;
-  display: flex; flex-direction: column; align-items: center; justify-content: center;
-  gap: 12px; padding: 24px; text-align: center;
-  background: rgba(250, 250, 248, .92); color: #181818; font-size: 14px; line-height: 20px;
-}
-.od-nhi-empty-btn {
-  height: 38px; padding: 0 18px; border-radius: 999px;
-  border: 1.5px solid #181818; background: #181818; color: #fff;
-  font: 700 13px/1 "Be Vietnam Pro", system-ui, sans-serif; cursor: pointer;
-}
-.od-nhi-busy {
-  position: absolute; inset: 0; z-index: 5;
-  display: grid; place-items: center;
-  background: rgba(255, 255, 255, .58); color: #181818; font-weight: 700; font-size: 14px;
-}
+.od-n-zoom { padding: 0; border: 0; background: none; color: #000; font-size: 21px; line-height: 44px; cursor: pointer; opacity: .6; }
+.od-n-zoom.is-on { opacity: 1; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 5px; }
+.od-n-zoom.on-video { opacity: 1; paint-order: stroke fill; -webkit-text-stroke: 4px #fff; }
+.od-n-empty { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 0 48px; background: #fff; text-align: center; font-size: 21px; line-height: 27px; }
+.od-n-empty p { margin: 0; }
+.od-n-empty button { padding: 8px 18px; border: 2px solid #000; border-radius: 18px 14px 20px 15px / 15px 19px 14px 18px; background: #fff; color: #000; font-size: 18px; cursor: pointer; }
 
-.od-nhi-strip {
-  display: flex; gap: 8px; justify-content: center; margin-top: 10px;
-  max-width: 348px; overflow-x: auto; padding: 2px;
-}
-.od-nhi-thumb {
-  width: 44px; height: 56px; border-radius: 10px; overflow: hidden;
-  border: 2px solid transparent; padding: 0; background: none; cursor: pointer; flex-shrink: 0;
-}
-.od-nhi-thumb.is-on { border-color: #181818; }
-.od-nhi-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.od-n-strip { display: flex; justify-content: safe center; align-items: center; gap: 8px; overflow-x: auto; }
+.od-n-strip button { flex: 0 0 auto; width: 42px; height: 56px; padding: 0; border: 2px solid transparent; border-radius: 10px 8px 11px 9px / 9px 11px 8px 10px; background: none; overflow: hidden; opacity: .55; cursor: pointer; }
+.od-n-strip button.is-on { border-color: #000; opacity: 1; }
+.od-n-strip img { display: block; width: 100%; height: 100%; object-fit: cover; }
 
-.od-nhi-bottom {
-  margin-top: auto; width: 100%; max-width: 348px;
-  display: flex; align-items: center; justify-content: space-between;
-  padding: 18px 18px 4px; flex-shrink: 0;
-}
-.od-nhi-bottom.is-filter { padding: 10px 4px 0; gap: 12px; }
-.od-nhi-icon-btn {
-  width: 48px; height: 48px; border: 0; background: none; padding: 0;
-  display: grid; place-items: center; cursor: pointer; color: #181818;
-}
-.od-nhi-icon-btn.sm { width: 40px; height: 40px; }
-.od-nhi-icon-btn:disabled { opacity: .4; cursor: default; }
-.od-nhi-shutter {
-  width: 72px; height: 72px; border-radius: 50%;
-  border: 2.5px solid #181818; background: #fff; padding: 5px;
-  cursor: pointer; display: grid; place-items: center;
-}
-.od-nhi-shutter span {
-  width: 100%; height: 100%; border-radius: 50%;
-  border: 1.8px solid #181818; background: #fff; display: block;
-}
-.od-nhi-shutter:active span { background: #181818; }
-.od-nhi-shutter:disabled { opacity: .35; cursor: default; }
+.od-n-range { margin: 0; appearance: none; -webkit-appearance: none; background: transparent; cursor: pointer; touch-action: none; }
+.od-n-range::-webkit-slider-runnable-track { height: 44px; background: transparent; }
+.od-n-range::-moz-range-track { height: 44px; background: transparent; }
+.od-n-range::-webkit-slider-thumb { -webkit-appearance: none; width: 20px; height: 44px; background: linear-gradient(#000, #000) center / 5px 20px no-repeat; }
+.od-n-range::-moz-range-thumb { width: 20px; height: 44px; border: 0; border-radius: 0; background: linear-gradient(#000, #000) center / 5px 20px no-repeat; }
 
-.od-nhi-filter-panel {
-  width: 100%; max-width: 348px; margin-top: 8px;
-  display: flex; flex-direction: column; gap: 8px; flex-shrink: 0;
-}
-.od-nhi-dice-row {
-  display: flex; align-items: center; justify-content: center; gap: 8px;
-}
-.od-nhi-dice {
-  width: 32px; height: 32px; border-radius: 8px; border: 0; background: none;
-  display: grid; place-items: center; cursor: pointer;
-}
-.od-nhi-filter-name {
-  font-size: 12px; font-weight: 700; color: #555;
-}
-.od-nhi-filter-row {
-  display: flex; align-items: center; justify-content: space-between; gap: 8px;
-}
-.od-nhi-circle {
-  width: 52px; height: 52px; border-radius: 50%;
-  border: 2px solid #181818; background: #fff;
-  display: grid; place-items: center; cursor: pointer;
-  transition: transform .15s ease, box-shadow .15s ease;
-}
-.od-nhi-circle.is-on {
-  box-shadow: 0 0 0 3px #fff, 0 0 0 5px #181818;
-  transform: scale(1.06);
-}
-.od-nhi-glyph-p {
-  font: 700 22px/1 "Be Vietnam Pro", system-ui, sans-serif; color: #181818;
-}
-.od-nhi-caption-input {
-  width: 100%; height: 34px; padding: 0 12px;
-  border-radius: 999px; border: 1.5px solid #d4d4d0;
-  font: 600 13px/1 "Be Vietnam Pro", system-ui, sans-serif;
-  text-align: center; color: #181818; background: #fafaf8; outline: none;
-}
-.od-nhi-caption-input:focus { border-color: #181818; background: #fff; }
-.od-nhi-slider-wrap {
-  flex: 1; display: flex; align-items: center; gap: 6px;
-}
-.od-nhi-slider-cap { font-weight: 600; color: #181818; font-size: 14px; user-select: none; }
-.od-nhi-slider {
-  flex: 1; height: 2px; appearance: none; background: #181818; outline: none; cursor: pointer;
-}
-.od-nhi-slider::-webkit-slider-thumb {
-  appearance: none; width: 14px; height: 14px; border-radius: 50%; background: #181818;
-}
-.od-nhi-slider::-moz-range-thumb {
-  width: 14px; height: 14px; border-radius: 50%; border: 0; background: #181818;
-}
-.od-nhi-toast {
-  position: fixed; bottom: 88px; left: 50%; transform: translateX(-50%); z-index: 65;
-  padding: 6px 14px; border-radius: 999px; background: #181818; color: #fff;
-  font-size: 12px; font-weight: 700; pointer-events: none;
-}
+.od-n-taptext { padding: 0; border: 0; background: none; cursor: text; }
+.od-n-textinput { padding: 0 6px; border: 0; border-bottom: 2px solid #000; border-radius: 0; color: #000; text-align: center; -webkit-user-select: text; user-select: text; }
+.od-n .od-n-textinput:focus { outline: none; }
+.od-n-toast { position: absolute; left: 70px; top: 126px; width: 300px; margin: 0; padding: 7px 12px; border: 2px solid #000; border-radius: 18px 14px 20px 15px / 15px 19px 14px 18px; background: #fff; font-size: 16px; line-height: 20px; text-align: center; z-index: 8; }
+.od-v2.od-n button:focus-visible, .od-n-range:focus-visible { outline: 2px dashed #000; outline-offset: 2px; }
+.od-n-reveal { animation: od-n-pop .5s cubic-bezier(.2, 1.3, .4, 1) both; }
+@keyframes od-n-pop { from { opacity: 0; transform: scale(.9); } to { opacity: 1; transform: none; } }
 
-/* Live animated flowers overlay for Nhi's `flower` filter */
-.od-nhi-flower-overlay {
-  position: absolute; inset: 0; width: 100%; height: 100%;
-  pointer-events: none; z-index: 3;
-}
-.od-nhi-person-top {
-  position: absolute; inset: 0; width: 100%; height: 100%;
-  object-fit: cover; pointer-events: none; z-index: 4;
-}
-.od-nhi-seg-pill {
-  position: absolute; left: 10px; top: 10px; z-index: 6;
-  padding: 4px 10px; border-radius: 999px;
-  background: rgba(24, 24, 24, 0.72); color: #fff;
-  font: 700 11px/1 "Be Vietnam Pro", system-ui, sans-serif;
-  backdrop-filter: blur(4px); pointer-events: none;
-}
-.od-fl-bloom {
-  transform-box: fill-box; transform-origin: center;
-  animation: od-fl-bloom var(--fl-bloom-dur, 0.55s) cubic-bezier(0.22, 1.38, 0.36, 1) var(--fl-delay, 0s) both;
-}
-.od-fl-sway {
-  animation: od-fl-sway var(--fl-sway-dur, 3.6s) ease-in-out var(--fl-delay, 0s) infinite alternate;
-}
-.od-fl-float {
-  transform-box: fill-box; transform-origin: center;
-  animation: od-fl-float var(--fl-sway-dur, 4.2s) ease-in-out var(--fl-delay, 0s) infinite alternate;
-}
-@keyframes od-fl-bloom {
-  0% { opacity: 0; transform: scale(0.18) rotate(-18deg); }
-  70% { opacity: 1; transform: scale(1.09) rotate(4deg); }
-  100% { opacity: 1; transform: scale(1) rotate(0deg); }
-}
-@keyframes od-fl-sway {
-  0% { transform: rotate(calc(var(--fl-sway-amp, 5deg) * -1)); }
-  100% { transform: rotate(var(--fl-sway-amp, 5deg)); }
-}
-@keyframes od-fl-float {
-  0% { transform: translateY(-4px) rotate(calc(var(--fl-sway-amp, 3deg) * -1)); }
-  100% { transform: translateY(5px) rotate(var(--fl-sway-amp, 3deg)); }
-}
+.od-n-bloom { transform-box: fill-box; transform-origin: center; animation: od-n-bloom .55s cubic-bezier(.22, 1.38, .36, 1) var(--d, 0s) both; }
+.od-n-sway { transform-box: fill-box; transform-origin: 50% 100%; animation: od-n-sway var(--sway, 3.4s) ease-in-out infinite alternate; }
+@keyframes od-n-bloom { from { opacity: 0; transform: scale(.2); } to { opacity: 1; transform: none; } }
+@keyframes od-n-sway { from { transform: rotate(calc(var(--amp, 4deg) * -1)); } to { transform: rotate(var(--amp, 4deg)); } }
+
+/* Recap */
+.od-n-swipe { touch-action: pan-y; }
+.od-n-canvas { display: block; width: 100%; height: 100%; }
+.od-n-dots { display: flex; align-items: center; justify-content: center; }
+.od-n-dots button { width: 40px; height: 44px; padding: 0; border: 0; background: none; color: #000; font-size: 26px; line-height: 44px; cursor: pointer; }
+.od-n-dots button:disabled { opacity: .25; cursor: default; }
+.od-n-dots button.dot { width: 28px; }
+.od-n-dots button.dot::before { content: ""; display: block; width: 9px; height: 9px; margin: 0 auto; border: 2px solid #000; border-radius: 50%; }
+.od-n-dots button.dot.is-on::before { background: #000; }
+.od-n-progress { position: absolute; inset: 0; display: grid; place-content: center; gap: 12px; padding: 0 60px; background: rgba(255, 255, 255, .92); font-size: 21px; text-align: center; z-index: 7; }
+.od-n-progress i { display: block; width: 240px; height: 14px; border: 2px solid #000; border-radius: 9px; background: linear-gradient(#fffb78, #fffb78) left / var(--p, 0%) 100% no-repeat; }
+.od-n-map { left: 160px; padding: 0 10px; border: 0; background: none; color: #000; font-size: 18px; line-height: 44px; text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
+
 @media (prefers-reduced-motion: reduce) {
-  .od-fl-bloom, .od-fl-sway, .od-fl-float { animation: none; }
-}
-
-/* Badge collage preview on TitlesScreen (replaces blank grey placeholder) */
-.od-v2-badge-collage {
-  background: #F9F37B !important;
-  border: 2.5px solid #181818;
-  border-radius: 26px 22px 24px 28px / 22px 28px 24px 26px;
-  padding: 16px;
-  display: flex; flex-direction: column; align-items: center; justify-content: center;
-  overflow: hidden;
-  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.08);
-}
-.od-badge-grid {
-  width: 100%; height: 100%;
-  display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 10px;
-}
-.od-badge-photo {
-  width: 100%; height: 100%; object-fit: cover;
-  border-radius: 14px; border: 2px solid #181818; background: #fff;
-}
-.od-badge-photo.p0 { transform: rotate(-2.5deg); }
-.od-badge-photo.p1 { transform: rotate(2deg); }
-.od-badge-photo.p2 { transform: rotate(1.8deg); }
-.od-badge-photo.p3 { transform: rotate(-2deg); }
-.od-badge-stamp {
-  position: absolute; right: 12px; bottom: 12px;
-  padding: 4px 10px; border-radius: 999px;
-  background: #181818; color: #fff;
-  font: 700 13px/1 "Be Vietnam Pro", system-ui, sans-serif;
+  .od-n-bloom, .od-n-sway, .od-n-reveal { animation: none; }
 }

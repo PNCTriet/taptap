@@ -424,7 +424,7 @@ export function Artboard({ animal, count, showOnboarding, t, onOnboarded, onSubm
               dataUrl: shot.dataUrl,
               photoDataUrl: shot.dataUrl,
               filterId: shot.mode,
-              frame: shot.mode === "pose",
+              frame: (shot.mode === "polaroid" || shot.mode === "animal-frame"),
               durationSec: 1,
               autoSubmit: false,
               createdAt: new Date().toISOString(),

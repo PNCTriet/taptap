@@ -12,12 +12,21 @@ export const FRAME_W = 402;
 export const FRAME_H = 874;
 const FRAME_TOP = 48;
 const VISIBLE_H = FRAME_H - FRAME_TOP;
+
+/** Artboard of a screen: its size, and the part (top..bottom) that has to fit on the phone. */
+export interface Artboard {
+  w: number;
+  h: number;
+  top: number;
+  bottom: number;
+}
+const V2_ARTBOARD: Artboard = { w: FRAME_W, h: FRAME_H, top: FRAME_TOP, bottom: FRAME_H };
 /** Widest stage on a desktop browser; phones use the full screen. */
 const STAGE_MAX_W = 520;
 const MAX_SCALE = 1.25;
 
 export const V2_ASSET = (name: string) => `/offday/v2/${name}`;
-export const V2_LOGO = "/offday/v2/logo.png";
+export const V2_LOGO = "/offday/nhi/logo.png";
 export const V2_INK = "#1d1b20";
 
 export type T = (text: LocalizedText) => string;
@@ -52,17 +61,28 @@ export function stageBox(fit: Fit) {
   };
 }
 
-function measure(): Fit {
+function measure(art: Artboard): Fit {
+  const visible = art.bottom - art.top;
   const vv = window.visualViewport;
   const W = Math.min(STAGE_MAX_W, Math.round(vv?.width ?? window.innerWidth));
   const H = Math.round(vv?.height ?? window.innerHeight);
-  const s = Math.min(W / FRAME_W, H / VISIBLE_H, MAX_SCALE);
-  return { s, left: (W - FRAME_W * s) / 2, top: (H - VISIBLE_H * s) / 2 - FRAME_TOP * s, W, H };
+  const s = Math.min(W / art.w, H / visible, MAX_SCALE);
+  return { s, left: (W - art.w * s) / 2, top: (H - visible * s) / 2 - art.top * s, W, H };
 }
 
 const useIsoLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
-export function V2Stage({ children, label, className = "" }: { children: ReactNode; label?: string; className?: string }) {
+export function V2Stage({
+  children,
+  label,
+  className = "",
+  artboard = V2_ARTBOARD,
+}: {
+  children: ReactNode;
+  label?: string;
+  className?: string;
+  artboard?: Artboard;
+}) {
   const [fit, setFit] = useState<Fit | null>(null);
 
   useEffect(() => {
@@ -70,7 +90,7 @@ export function V2Stage({ children, label, className = "" }: { children: ReactNo
   }, []);
 
   useIsoLayoutEffect(() => {
-    const update = () => setFit(measure());
+    const update = () => setFit(measure(artboard));
     update();
     const late = () => window.setTimeout(update, 160);
     window.addEventListener("resize", update);
@@ -81,13 +101,13 @@ export function V2Stage({ children, label, className = "" }: { children: ReactNo
       window.removeEventListener("orientationchange", late);
       window.visualViewport?.removeEventListener("resize", update);
     };
-  }, []);
+  }, [artboard]);
 
   return (
     <section className={`od-v2 ${className}`} aria-label={label} style={fit ? { width: fit.W } : undefined}>
       {fit ? (
         <FitContext.Provider value={fit}>
-          <div className="od-v2-frame" style={{ transform: `translate(${fit.left}px, ${fit.top}px) scale(${fit.s})` }}>
+          <div className="od-v2-frame" style={{ width: artboard.w, height: artboard.h, transform: `translate(${fit.left}px, ${fit.top}px) scale(${fit.s})` }}>
             {children}
           </div>
         </FitContext.Provider>
@@ -102,7 +122,7 @@ export function box(x: number, y: number, w?: number, h?: number): CSSProperties
 
 export function V2Logo({ x = 155, y = 57, w = 92, h = 42 }: { x?: number; y?: number; w?: number; h?: number }) {
   // eslint-disable-next-line @next/next/no-img-element
-  return <img className="od-v2-logo" src={V2_LOGO} alt="offday" style={box(x, y, w, h)} draggable={false} />;
+  return <img className="od-v2-logo" src={V2_LOGO} alt="offđây" style={box(x, y, w, h)} draggable={false} />;
 }
 
 /** One of Thư's exported v2 vectors, stretched to its parent. */

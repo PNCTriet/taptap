@@ -40,7 +40,8 @@ export function parseState(raw: string | null | undefined): OffdayState {
       if (!getAnimal(id) || !d || typeof d.dataUrl !== "string") continue;
       drawings[id] = {
         dataUrl: d.dataUrl,
-        ...(typeof d.photoDataUrl === "string" ? { photoDataUrl: d.photoDataUrl } : {}),
+        // "" stands for "same picture as dataUrl", see storedState.
+        ...(typeof d.photoDataUrl === "string" ? { photoDataUrl: d.photoDataUrl || d.dataUrl } : {}),
         ...(typeof d.filterId === "string" ? { filterId: d.filterId } : {}),
         ...(typeof d.frame === "boolean" ? { frame: d.frame } : {}),
         durationSec: Number.isFinite(d.durationSec) ? d.durationSec : 0,
@@ -73,11 +74,19 @@ export function loadState(): OffdayState {
   }
 }
 
+/** Photo filters give the same picture twice. Browsers keep about 5 MB, so it is written once. */
+function storedState(s: OffdayState): OffdayState {
+  const drawings = Object.fromEntries(
+    Object.entries(s.drawings).map(([id, d]) => [id, d.photoDataUrl === d.dataUrl ? { ...d, photoDataUrl: "" } : d])
+  );
+  return { ...s, drawings };
+}
+
 /** Returns false when the browser refuses to store (quota or private mode). Progress stays in memory. */
 export function saveState(s: OffdayState): boolean {
   if (typeof window === "undefined") return false;
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(s));
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(storedState(s)));
     return true;
   } catch {
     return false;

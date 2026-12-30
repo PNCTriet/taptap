@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { ANIMALS, FIRST_ANIMAL, FREE_GUIDE_IDS, STOCK_GUIDE_IDS, STOCK_GUIDES_ENABLED, TITLES, getAnimal } from "@/data/offday/animals";
 import { BLANK_PNG, PHOTO_FILTERS, formatClock, getPhotoFilter, hasInk, isBlankDrawing, strokeToPath, strokesHitAt } from "@/lib/offday/drawing";
 import { cellPosition, pickMotion } from "@/lib/offday/map";
@@ -76,6 +76,17 @@ describe("Off Day state contract", () => {
     expect(parsed.drawings.sutu).toBeUndefined();
     expect(parsed.drawings.gau).toBeUndefined();
     expect(parsed.user).toEqual({ name: "A", email: "a@x" });
+  });
+
+  it("stores a filtered photo once and reads it back as both pictures", () => {
+    let raw = "";
+    vi.stubGlobal("window", { localStorage: { setItem: (_: string, value: string) => (raw = value) } });
+    const photo = `data:image/jpeg;base64,${"A".repeat(400)}`;
+    const s = withDrawing(emptyState(), "huou", { ...d(), dataUrl: photo, photoDataUrl: photo });
+    expect(saveState(s)).toBe(true);
+    vi.unstubAllGlobals();
+    expect(raw.split(photo)).toHaveLength(2);
+    expect(parseState(raw).drawings.huou).toMatchObject({ dataUrl: photo, photoDataUrl: photo });
   });
 
   it("keeps going when localStorage refuses the save", () => {
