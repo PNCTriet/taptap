@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { CaptionPicker } from "@/components/offday/caption-picker";
 import { OdLogo, OdPill } from "@/components/offday/ink";
 import { usePrefersReducedMotion } from "@/components/ui/use-reduced-motion";
 import { layoutWrap, tapsOf } from "@/features/offday/carousel/layout";
-import { LineSheet } from "@/features/offday/carousel/line-sheet";
 import { paintSlide, slideLayers, type SlideLayers } from "@/features/offday/carousel/paint";
 import { ERASED_S, SLIDE_H, SLIDE_W } from "@/features/offday/carousel/plan";
 import { RevealView } from "@/features/offday/carousel/reveal-view";
@@ -13,8 +13,8 @@ import { arrange, loadWrapPhotos, type WrapPhotos, type WrapScene } from "@/feat
 import type { OffdayTour } from "@/features/offday/wrapped/tour";
 import type { OffdayState } from "@/lib/offday/state";
 import { pilotLog } from "@/lib/offday/pilot-track";
-import { loadNotes, saveNotes, type WrapNotes } from "@/lib/offday/wrap-notes";
-import { nextLine, wrapSpots } from "@/lib/offday/wrap-words";
+import { loadNotes, saveNotes, withLine, withOwn, type WrapNotes } from "@/lib/offday/wrap-notes";
+import { captionChoices, captionSpot, nextLine, wrapSpots } from "@/lib/offday/wrap-words";
 
 const COPY = {
   vi: {
@@ -28,9 +28,9 @@ const COPY = {
     map: "Về bản đồ",
     swap: "Đổi ảnh bìa",
     lines: "Đổi câu khác",
-    edit: "Sửa câu",
+    edit: "Đổi câu",
     keep: "Ảnh chỉ nằm trên máy này. Nhớ lưu trước khi về nha.",
-    hint: "Chạm vào câu nào cũng sửa được.",
+    hint: "Chạm vào câu nào là đổi được câu đó.",
     album: "Album của bạn nè,\nvuốt qua coi thử!",
     again: "Xem lại lúc lật",
     walk: "Đi tiếp",
@@ -46,9 +46,9 @@ const COPY = {
     map: "Back to the map",
     swap: "Change cover photo",
     lines: "Change the words",
-    edit: "Edit the words",
+    edit: "Change",
     keep: "Your photos are only on this phone. Save before you go.",
-    hint: "Tap any words to edit them.",
+    hint: "Tap any words to change them.",
     album: "Here is your album,\nswipe through it!",
     again: "Watch the reveal",
     walk: "Keep going",
@@ -82,6 +82,7 @@ export function CarouselScreen({
   const reduced = usePrefersReducedMotion();
   const [photos, setPhotos] = useState<WrapPhotos | null>(null);
   const [notes, setNotes] = useState<WrapNotes | null>(null);
+  /** The stop whose photo is getting other words. Everything else in the wrap only swaps to another line. */
   const [editing, setEditing] = useState<string | null>(null);
   const [at, setAt] = useState(0);
   const [revealing, setRevealing] = useState(reveal);
@@ -220,7 +221,7 @@ export function CarouselScreen({
                 aria-label={`${copy.edit}: ${(scene?.words[tap.key]?.text[tap.part] ?? "").replace(/\n/g, " ")}`}
                 data-testid={`wrap-line-${tap.key}`}
                 style={{ left: `${tap.left}%`, top: `${tap.top}%`, width: `${tap.width}%`, height: `${tap.height}%` }}
-                onClick={() => setEditing(tap.key)}
+                onClick={() => (tap.key.startsWith("c:") ? setEditing(tap.key.slice(2)) : swapLines([tap.key]))}
               />
             ))}
           </div>
@@ -281,18 +282,23 @@ export function CarouselScreen({
           }}
         />
       ) : null}
-      {editing && scene && notes ? (
-        <LineSheet
-          key={`${editing}-${scene.words[editing]?.id ?? "own"}`}
-          text={scene.words[editing]?.text ?? []}
-          locale={locale}
-          onSwap={() => swapLines([editing])}
-          onClose={() => setEditing(null)}
-          onSave={(text) => {
-            change({ ...notes, own: { ...notes.own, [editing]: text } });
-            setEditing(null);
-          }}
-        />
+      {editing && scene && notes && photos ? (
+        <>
+          <div className="od-save-shade" onClick={() => setEditing(null)} aria-hidden />
+          <div className="od-ink-dl od-line" role="dialog" aria-modal="true" aria-label={copy.edit} onKeyDown={(event) => event.key === "Escape" && setEditing(null)}>
+            <p>{(scene.words[`c:${editing}`]?.text[0] ?? "").replace(/\n/g, " ")}</p>
+            <CaptionPicker
+              stop={editing}
+              choices={captionChoices(captionSpot(editing, scene.order.indexOf(editing)), scene.words, photos.facts(notes), notes, locale)}
+              picked={scene.words[`c:${editing}`]?.id ?? null}
+              own={notes.own[`c:${editing}`]?.[0] ?? null}
+              lang={locale}
+              onPick={(id) => change(withLine(notes, `c:${editing}`, id))}
+              onOwn={(typed) => change(withOwn(notes, `c:${editing}`, typed))}
+              onClose={() => setEditing(null)}
+            />
+          </div>
+        </>
       ) : null}
     </div>
   );

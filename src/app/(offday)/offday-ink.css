@@ -250,14 +250,30 @@
 .od-wrap-tools button { min-height: 44px; padding: 0 4px; border: 0; background: none; color: #111; font: 700 15px/1 "Quicksand", sans-serif; text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
 .od-wrap-note { margin: 0 20px 12px; text-align: center; font-size: 13px; line-height: 18px; }
 .od-ink-pill.is-ink { background: #111; color: #fff; }
-.od-line { box-sizing: border-box; }
-.od-line p { margin: 0 32px 12px; font-size: 18px; line-height: 24px; }
-.od-line textarea {
-  display: block; box-sizing: border-box; width: 100%; margin: 0 0 10px; padding: 10px 12px; border: 3px solid #111; border-radius: 16px;
-  background: #fff; color: #111; font: 400 22px/1.2 "Offday Marker", "Quicksand", sans-serif; text-align: center; resize: none;
+.od-line { box-sizing: border-box; display: flex; flex-direction: column; max-height: 82dvh; }
+.od-line > p { margin: 0 0 12px; min-height: 28px; font: 400 23px/28px "Offday Marker", "Quicksand", sans-serif; }
+
+/* The words under a photo: this stop's lines, lines for any stop, or your own */
+.od-words { display: flex; flex-direction: column; min-height: 0; width: 100%; }
+.od-words-tabs { display: flex; flex: none; border-bottom: 3px solid #111; }
+.od-words-tabs button {
+  flex: 1 1 auto; min-height: 44px; padding: 0 8px; border: 0; border-radius: 12px 12px 0 0; background: none; color: #111;
+  font: 700 15px/1 "Quicksand", sans-serif; white-space: nowrap; cursor: pointer;
 }
-.od-line-bar { display: flex; gap: 10px; }
-.od-line-bar .od-ink-pill { flex: 1; padding: 0 10px; min-height: 48px; font-size: 15px; }
+.od-words-tabs button[aria-pressed="true"] { background: #111; color: #fff; }
+.od-words-list { display: grid; grid-template-columns: 1fr 1fr; align-content: start; gap: 8px; min-height: 0; padding: 12px 2px; overflow-y: auto; overscroll-behavior: contain; }
+.od-words-list button {
+  min-height: 56px; padding: 6px 4px; border: 2px solid #111; border-radius: 14px; background: #fff; color: #111;
+  font: 400 18px/21px "Offday Marker", "Quicksand", sans-serif; white-space: pre-line; cursor: pointer;
+}
+.od-words-list button[aria-pressed="true"] { background: #111; color: #fff; }
+.od-words-own { padding: 14px 2px; text-align: right; }
+.od-words-own textarea {
+  display: block; box-sizing: border-box; width: 100%; padding: 12px; border: 3px solid #111; border-radius: 16px;
+  background: #fff; color: #111; font: 400 24px/1.2 "Offday Marker", "Quicksand", sans-serif; text-align: center; resize: none;
+}
+.od-words-own small { display: block; margin-top: 4px; font-size: 13px; line-height: 18px; }
+.od-words > .od-ink-pill { flex: none; align-self: center; min-width: 160px; margin-top: auto; }
 .od-wrap .od-recap-bar { margin-top: auto; padding: 0 18px; }
 @media (max-height: 700px) {
   .od-wrap .od-wrap-strip { width: min(100%, calc(47dvh * 0.8)); }
@@ -313,6 +329,11 @@
 .od-print-card .back img { width: 58%; height: auto; }
 .od-print-card .back p { margin: 0; font: 400 21px/28px "Offday Pen", "Quicksand", sans-serif; }
 .od-print .od-wrap-tools { margin-top: 4px; }
+/* While choosing words the print gets smaller but stays in sight, so every line is seen on the photo. */
+.od-print.is-editing { height: 100dvh; box-sizing: border-box; }
+.od-print.is-editing > h1, .od-print.is-editing > .od-ink-logo, .od-print.is-editing > p { display: none; }
+.od-print.is-editing .od-print-card { flex: none; width: calc(46dvh * 0.72); }
+.od-print.is-editing .od-words { flex: 1; margin-top: 6px; }
 .od-print .od-result-actions { margin-top: auto; padding-top: 8px; }
 
 /* Opening: a 24 s film of Nhi's drawings under words drawn on its clock (lib/offday/intro-motion.ts). */

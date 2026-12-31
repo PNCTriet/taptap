@@ -3,7 +3,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { usePrefersReducedMotion } from "@/components/ui/use-reduced-motion";
 import { getAnimal, type OffdaySpot } from "@/data/offday/animals";
-import { LineSheet } from "@/features/offday/carousel/line-sheet";
 import { SLIDE_H, SLIDE_W } from "@/features/offday/carousel/plan";
 import { SaveDialog, type SaveJob } from "@/features/offday/carousel/save-dialog";
 import { loadPicture, type Picture } from "@/lib/offday/canvas-kit";
@@ -11,14 +10,14 @@ import { PEN, PrintShop, caption, cardBox, landed, loadInstaxFonts, undeveloped,
 import { liveFrame, loadLivePhoto, type LivePhoto } from "@/lib/offday/live-photo";
 import { loadShots } from "@/lib/offday/shots-store";
 import type { OffdayState } from "@/lib/offday/state";
-import { loadNotes, saveNotes, type WrapNotes } from "@/lib/offday/wrap-notes";
-import { captionSpot, chooseWords, nextLine, wrapFacts } from "@/lib/offday/wrap-words";
+import { loadNotes, saveNotes, withLine, withOwn, type WrapNotes } from "@/lib/offday/wrap-notes";
+import { captionChoices, captionSpot, chooseWords, wrapFacts } from "@/lib/offday/wrap-words";
+import { CaptionPicker } from "./caption-picker";
 import { OdLogo, OdPill, type Lang } from "./ink";
 
 const COPY = {
   vi: {
-    line: "Đổi câu khác",
-    edit: "Sửa câu này",
+    line: "Đổi chữ",
     save: "Lưu tấm này",
     flip: "Lật thẻ",
     front: "Lật lại",
@@ -27,8 +26,7 @@ const COPY = {
     shot: "Ảnh vừa chụp",
   },
   en: {
-    line: "Another line",
-    edit: "Edit this line",
+    line: "Change the words",
     save: "Save this one",
     flip: "Flip",
     front: "Flip back",
@@ -145,11 +143,6 @@ export function PrintResult({
     return () => cancelAnimationFrame(raf);
   }, [live, reduced, job, reduced ? text : ""]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const swap = () => {
-    const next = nextLine(captionSpot(spot.id, state.order.indexOf(spot.id)), words, facts, notes);
-    if (next) change(next);
-  };
-
   /** The print alone on white, as a clip or a photo for a story or a post. */
   const save = () => {
     if (!live) return;
@@ -179,13 +172,13 @@ export function PrintResult({
   };
 
   return (
-    <section className="od-ink od-result od-print" aria-label={spot.name[lang]} data-testid="od-print-result">
+    <section className={`od-ink od-result od-print${editing ? " is-editing" : ""}`} aria-label={spot.name[lang]} data-testid="od-print-result">
       <OdLogo />
       <h1>{heading}</h1>
       <div className={`od-print-card${flipped ? " is-flipped" : ""}`} style={{ aspectRatio: `${VIEW_W} / ${VIEW_H}` }}>
         <div className="front" aria-hidden={flipped}>
           <canvas ref={canvasRef} width={VIEW_W * 1.5} height={VIEW_H * 1.5} role="img" aria-label={copy.shot} data-testid="od-photo-result" />
-          <button type="button" tabIndex={flipped ? -1 : 0} aria-label={`${copy.edit}: ${text.replace(/\n/g, " ")}`} onClick={() => setEditing(true)} data-testid="od-print-line" />
+          <button type="button" tabIndex={flipped ? -1 : 0} aria-label={`${copy.line}: ${text.replace(/\n/g, " ")}`} onClick={() => setEditing(true)} data-testid="od-print-line" />
         </div>
         <div className="back" aria-hidden={!flipped}>
           {getAnimal(spot.id) ? (
@@ -196,36 +189,38 @@ export function PrintResult({
         </div>
       </div>
       {notice ? <p role="status">{notice}</p> : null}
-      <div className="od-wrap-tools">
-        <button type="button" onClick={swap} disabled={flipped} data-testid="od-print-swap">
-          {copy.line}
-        </button>
-        <button type="button" onClick={() => setFlipped((on) => !on)} data-testid="od-print-flip">
-          {flipped ? copy.front : copy.flip}
-        </button>
-        <button type="button" onClick={save} disabled={!live} data-testid="od-print-save">
-          {copy.save}
-        </button>
-      </div>
-      <div className="od-result-actions">
-        <OdPill onClick={onRetake}>{copy.retake}</OdPill>
-        <OdPill className="is-ink" onClick={onContinue} data-testid="od-print-next">
-          {copy.next}
-        </OdPill>
-      </div>
       {editing ? (
-        <LineSheet
-          key={word?.id ?? "own"}
-          text={word?.text ?? []}
-          locale={lang}
-          onSwap={swap}
+        <CaptionPicker
+          stop={spot.id}
+          choices={captionChoices(captionSpot(spot.id, state.order.indexOf(spot.id)), words, facts, notes, lang)}
+          picked={word?.id ?? null}
+          own={notes.own[key]?.[0] ?? null}
+          lang={lang}
+          onPick={(id) => change(withLine(notes, key, id))}
+          onOwn={(typed) => change(withOwn(notes, key, typed))}
           onClose={() => setEditing(false)}
-          onSave={(own) => {
-            change({ ...notes, own: { ...notes.own, [key]: own } });
-            setEditing(false);
-          }}
         />
-      ) : null}
+      ) : (
+        <>
+          <div className="od-wrap-tools">
+            <button type="button" onClick={() => setEditing(true)} disabled={flipped} data-testid="od-print-swap">
+              {copy.line}
+            </button>
+            <button type="button" onClick={() => setFlipped((on) => !on)} data-testid="od-print-flip">
+              {flipped ? copy.front : copy.flip}
+            </button>
+            <button type="button" onClick={save} disabled={!live} data-testid="od-print-save">
+              {copy.save}
+            </button>
+          </div>
+          <div className="od-result-actions">
+            <OdPill onClick={onRetake}>{copy.retake}</OdPill>
+            <OdPill className="is-ink" onClick={onContinue} data-testid="od-print-next">
+              {copy.next}
+            </OdPill>
+          </div>
+        </>
+      )}
       {job ? <SaveDialog job={job} locale={lang} onClose={() => setJob(null)} /> : null}
     </section>
   );

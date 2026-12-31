@@ -8,8 +8,8 @@ import { landed, undeveloped, written } from "@/lib/offday/instax";
 import { liveFrame, type LivePhoto } from "@/lib/offday/live-photo";
 import { emptyState, type OffdayState } from "@/lib/offday/state";
 import { TEMPLATE_IDS, templateFor } from "@/lib/offday/templates";
-import { newNotes, parseNotes, type WrapNotes } from "@/lib/offday/wrap-notes";
-import { captionSpot, chooseWords, clueSpot, linesFor, nextLine, pickFinalists, wrapFacts, wrapSpots } from "@/lib/offday/wrap-words";
+import { fitOwn, newNotes, parseNotes, withLine, withOwn, type WrapNotes } from "@/lib/offday/wrap-notes";
+import { captionChoices, captionSpot, chooseWords, clueSpot, linesFor, nextLine, pickFinalists, wrapFacts, wrapSpots } from "@/lib/offday/wrap-words";
 
 const ids = [...ANIMALS, ...EGGS].map((spot) => spot.id);
 
@@ -131,6 +131,35 @@ describe("wrap lines", () => {
     const next = nextLine(captionSpot("voi", 0), words(four, own), wrapFacts(four, own, NO_GPS), own)!;
     expect(next.own["c:voi"]).toBeUndefined();
     expect(words(four, next)["c:voi"]!.id).toBe(next.picks["c:voi"]);
+  });
+
+  it("offers every stop at least five lines of its own, in both languages, apart from the shared ones", () => {
+    for (const id of [...ANIMALS, ...EGGS].map((spot) => spot.id)) {
+      const state = visit([[id, "09:12"]]);
+      const facts = wrapFacts(state, notes(), NO_GPS);
+      for (const locale of ["vi", "en"] as const) {
+        const { stop, any } = captionChoices(captionSpot(id, 0), words(state, notes(), locale), facts, notes(), locale);
+        expect(new Set(stop.map((line) => line.text)).size, id).toBeGreaterThanOrEqual(5);
+        expect(any.length, id).toBeGreaterThanOrEqual(10);
+        expect(stop.every((line) => line.id.startsWith(`${id}-`)), id).toBe(true);
+      }
+    }
+  });
+
+  it("does not offer a line that is already under another photo", () => {
+    const own = notes({ picks: { "c:voi": "chuthichchung-chuthich-1" } });
+    const { any } = captionChoices(captionSpot("huou", 1), words(four, own), wrapFacts(four, own, NO_GPS), own, "vi");
+    expect(any.some((line) => line.id === "chuthichchung-chuthich-1")).toBe(false);
+  });
+
+  it("fits typed words on two rows and gives the picked line back when they are erased", () => {
+    expect(fitOwn("  một\n\nhai  ba \nbốn")).toBe("một\nhai ba bốn");
+    expect(fitOwn("a".repeat(40)).split(" ").every((word) => word.length <= 18)).toBe(true);
+    const picked = withLine(withOwn(notes(), "c:voi", "của mình"), "c:voi", "voi-chuthich-3");
+    expect(picked.own).toEqual({});
+    const typed = withOwn(picked, "c:voi", "của mình");
+    expect(words(four, typed)["c:voi"]!.text).toEqual(["của mình"]);
+    expect(words(four, withOwn(typed, "c:voi", " "))["c:voi"]!.id).toBe("voi-chuthich-3");
   });
 
   it("reads back what it stored and refuses anything else", () => {

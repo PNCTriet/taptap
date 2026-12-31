@@ -254,6 +254,9 @@ export function linesFor(spot: WrapSpot, facts: WrapFacts, notes: WrapNotes, ban
   return plainFirst ? [...plain, ...told] : [...told, ...plain];
 }
 
+const say = (line: AnyLine, known: Record<string, string | null>, locale: "en" | "vi") =>
+  parts(line[locale]).map((text) => text.replace(/\{([^}]+)\}/g, (_, name: string) => known[name] ?? ""));
+
 export type WrapWords = Record<string, { id: string | null; text: string[]; animal?: string }>;
 
 export function chooseWords(spots: WrapSpot[], facts: WrapFacts, notes: WrapNotes, locale: "en" | "vi", bank: AnyLine[] = BANK): WrapWords {
@@ -285,11 +288,10 @@ export function chooseWords(spots: WrapSpot[], facts: WrapFacts, notes: WrapNote
         slotTold.add(`${spot.slot} ${it}`);
       }
     }
-    const known = values(facts, spot, notes, locale);
     words[spot.key] = {
       id: line?.id ?? null,
       ...(line && "animal" in line ? { animal: line.animal } : {}),
-      text: line ? parts(line[locale]).map((text) => text.replace(/\{([^}]+)\}/g, (_, name: string) => known[name] ?? "")) : [],
+      text: line ? say(line, values(facts, spot, notes, locale), locale) : [],
     };
   });
   return words;
@@ -309,4 +311,20 @@ export function nextLine(spot: WrapSpot, words: WrapWords, facts: WrapFacts, not
     return { ...notes, own, picks: { ...notes.picks, [spot.key]: line.id } };
   }
   return null;
+}
+
+export type CaptionChoice = { id: string; text: string };
+
+/** What a visitor can put under one photo: lines written for that stop only, and lines that fit any stop. */
+export function captionChoices(spot: WrapSpot, words: WrapWords, facts: WrapFacts, notes: WrapNotes, locale: "en" | "vi"): { stop: CaptionChoice[]; any: CaptionChoice[] } {
+  const elsewhere = new Set(Object.entries(words).flatMap(([key, word]) => (key !== spot.key && word.id ? [word.id] : [])));
+  const known = values(facts, spot, notes, locale);
+  const open = linesFor(spot, facts, notes).filter((line) => !elsewhere.has(line.id));
+  const own = (line: AnyLine) => line.needs?.stop?.length === 1;
+  const read = (lines: AnyLine[]) => lines.map((line) => ({ id: line.id, text: say(line, known, locale)[0]! }));
+  return {
+    stop: read(open.filter(own)),
+    // What happened at this very photo first, then the rest.
+    any: read(open.filter((line) => !own(line)).sort((a, b) => Number(!a.needs) - Number(!b.needs))),
+  };
 }

@@ -75,6 +75,29 @@ export function loadNotes(): WrapNotes {
   return made;
 }
 
+/** The white foot of a print holds two rows of handwriting. */
+export const OWN_MAX = 40;
+
+/** Makes typed words fit the foot of a print: two rows at most, and no endless word. Empty when nothing was written. */
+export function fitOwn(typed: string): string {
+  const [top = "", ...rest] = typed.split("\n").map((row) => row.trim().replace(/\s+/g, " ")).filter(Boolean);
+  return [top, rest.join(" ")].filter(Boolean).join("\n").replace(/[^\s]{18}(?=[^\s])/gu, "$& ");
+}
+
+/** The visitor's own words for a spot. Without any, the line from before comes back. */
+export function withOwn(notes: WrapNotes, key: string, typed: string): WrapNotes {
+  const own = { ...notes.own };
+  delete own[key];
+  const text = fitOwn(typed);
+  return { ...notes, own: text ? { ...own, [key]: [text] } : own };
+}
+
+/** A line from the bank for a spot, in place of whatever was there. */
+export function withLine(notes: WrapNotes, key: string, id: string): WrapNotes {
+  const next = withOwn(notes, key, "");
+  return { ...next, picks: { ...next.picks, [key]: id } };
+}
+
 /** The next photo there may get another line ("take 3, stubborn"), unless the visitor wrote their own. */
 export function addRetake(stopId: string): void {
   const notes = loadNotes();
