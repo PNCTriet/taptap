@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { maskSrc, outlineSrc, stickerSrc } from "@/data/offday/stickers";
-import { loadAnimalArt } from "@/lib/offday/animal-art";
+import { loadAnimalArt, type AnimalArt } from "@/lib/offday/animal-art";
+import { nightScene } from "@/lib/offday/special";
 import { drawCover, loadHandFont, loadPicture, makeCanvas, type Picture } from "@/lib/offday/canvas-kit";
 import { compressPhotoBlob } from "@/lib/offday/drawing";
 import { FILMS, RARE_FILM, develop, filmOf, loadFilmChoice, saveFilmChoice, stampDate, type FilmChoice } from "@/lib/offday/film";
@@ -71,6 +72,7 @@ const COPY = {
     booth: "Photobooth",
     ticket: "Ticket",
     cover: "Cover",
+    hidden: "Special",
     making: "Putting it together…",
     films: "Film",
     plain: "no film",
@@ -93,6 +95,7 @@ const COPY = {
     booth: "Photobooth",
     ticket: "Vé",
     cover: "Bìa báo",
+    hidden: "Đặc biệt",
     making: "Đang ghép ảnh…",
     films: "Film",
     plain: "không film",
@@ -166,6 +169,8 @@ export function PhotoStudio({ animalId, animalName, shortName, place, met, lang,
   const filmRef = useRef<HTMLCanvasElement>(null);
   const filmsRef = useRef<HTMLDivElement>(null);
   const swipeRef = useRef<number | null>(null);
+  const nightRef = useRef(new Map<string, HTMLCanvasElement>());
+  const nightArtRef = useRef<(AnimalArt | null)[]>([]);
   const rareOpen = isOpen("finals", met);
   const [choice, setChoice] = useState<FilmChoice>(() => {
     const kept = loadFilmChoice();
@@ -196,10 +201,26 @@ export function PhotoStudio({ animalId, animalName, shortName, place, met, lang,
     const all = [...FILMS.map((one) => one.id), ...(rareOpen ? [RARE_FILM.id] : []), null];
     pickFilm(all[(all.indexOf(choice.film) + step + all.length) % all.length]!);
   };
-  const finishFilm = (ctx: CanvasRenderingContext2D) => {
-    if (film) develop(ctx, film);
-    if (stamped) stampDate(ctx, new Date(), film);
+  /** The rare film draws the zoo at night around the visitor. Kept for each size: the viewfinder asks 25 times a second. */
+  const layNight = (ctx: CanvasRenderingContext2D) => {
+    const { width: w, height: h } = ctx.canvas;
+    const kept = nightRef.current;
+    if (!kept.has(`${w}x${h}`)) {
+      const made = nightScene(w, h, nightArtRef.current[0] ?? null, nightArtRef.current.slice(1));
+      if (!made) return;
+      kept.set(`${w}x${h}`, made);
+    }
+    ctx.drawImage(kept.get(`${w}x${h}`)!, 0, 0);
   };
+  const finishFilm = (ctx: CanvasRenderingContext2D, at = new Date()) => {
+    if (film) develop(ctx, film);
+    if (film === RARE_FILM) layNight(ctx);
+    if (stamped) stampDate(ctx, at, film);
+  };
+  const finishRef = useRef(finishFilm);
+  useEffect(() => {
+    finishRef.current = finishFilm;
+  });
 
   useEffect(() => {
     if (withTemplate) void loadInstaxFonts();
@@ -221,6 +242,21 @@ export function PhotoStudio({ animalId, animalName, shortName, place, met, lang,
       active = false;
     };
   }, [animalId]);
+
+  // The stop's own animal on the hill, and two that are awake at night behind it.
+  useEffect(() => {
+    if (!withTemplate || !rareOpen) return;
+    let active = true;
+    const friends = ["capybara", "meerkat", "soc"].filter((id) => id !== animalId).slice(0, 2);
+    void Promise.all([animalId, ...friends].map(loadAnimalArt)).then((loaded) => {
+      if (!active) return;
+      nightArtRef.current = loaded;
+      nightRef.current.clear();
+    });
+    return () => {
+      active = false;
+    };
+  }, [withTemplate, rareOpen, animalId]);
 
   // The last second of the camera, for the moving wrap. Stays on the phone.
   useEffect(() => {
@@ -254,8 +290,7 @@ export function PhotoStudio({ animalId, animalName, shortName, place, met, lang,
       last = now;
       const began = performance.now();
       grab(v, ctx, canvas.width, canvas.height, facing === "user");
-      if (film) develop(ctx, film);
-      if (stamped) stampDate(ctx, openedAt, film);
+      finishRef.current(ctx, openedAt);
       // A slow phone gets a smaller picture instead of a stuttering one.
       cost = cost * 0.9 + (performance.now() - began) * 0.1;
       if (cost > 30 && canvas.width > 300) {
@@ -398,9 +433,11 @@ export function PhotoStudio({ animalId, animalName, shortName, place, met, lang,
   const throughFilm = async (photo: string): Promise<string> => {
     if (!film && !stamped) return photo;
     const pic = await loadPicture(photo);
-    const made = pic && makeCanvas(pic.w, pic.h);
+    // The night is drawn for the print's own shape, so the picture is cut to it first.
+    const [w, h] = !pic ? [0, 0] : film === RARE_FILM ? [1080, 1440] : [pic.w, pic.h];
+    const made = pic && makeCanvas(w, h);
     if (!pic || !made) return photo;
-    made.ctx.drawImage(pic.el, 0, 0);
+    drawCover(made.ctx, pic, 0, 0, w, h);
     finishFilm(made.ctx);
     return made.canvas.toDataURL("image/jpeg", 0.88);
   };
@@ -446,21 +483,10 @@ export function PhotoStudio({ animalId, animalName, shortName, place, met, lang,
         }
       >
         {mode === "mask" ? <div className="od-cam-mask" aria-hidden /> : null}
-        <video
-          ref={videoRef}
-          playsInline
-          muted
-          autoPlay
-          className={`${facing === "user" ? "is-mirror" : ""}${mode === "mask" ? " is-cutout" : ""}`}
-          style={
-            mode === "mask"
-              ? {
-                  WebkitMaskImage: `url(${mask})`,
-                  maskImage: `url(${mask})`,
-                }
-              : undefined
-          }
-        />
+        {/* The cut-out sits on the wrapper: on the video itself it would be mirrored too, away from its outline. */}
+        <div className={`od-cam-feed${mode === "mask" ? " is-cutout" : ""}`} style={mode === "mask" ? { WebkitMaskImage: `url(${mask})`, maskImage: `url(${mask})` } : undefined}>
+          <video ref={videoRef} playsInline muted autoPlay className={facing === "user" ? "is-mirror" : undefined} />
+        </div>
         {film || stamped ? <canvas ref={filmRef} className="od-cam-film" width={480} height={640} data-testid="od-film-live" data-film={film?.id} aria-hidden /> : null}
         {told && mode === "print" ? (
           <p key={told.n} className="od-cam-told" role="status">

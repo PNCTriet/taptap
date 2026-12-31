@@ -221,8 +221,9 @@ describe("film looks", () => {
 });
 
 describe("photo templates", () => {
-  it("opens one template per station, all three in use", () => {
-    expect(new Set(ANIMALS.map((a) => templateFor(a.id)))).toEqual(new Set(TEMPLATE_IDS));
+  it("opens one template per station, and the hidden one only at hidden spots", () => {
+    expect(new Set(ANIMALS.map((a) => templateFor(a.id)))).toEqual(new Set(TEMPLATE_IDS.filter((id) => id !== "hidden")));
+    for (const egg of EGGS) expect(templateFor(egg.id)).toBe("hidden");
     for (const id of ids) expect(TEMPLATE_IDS).toContain(templateFor(id));
   });
 });

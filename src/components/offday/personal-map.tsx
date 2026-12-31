@@ -16,6 +16,7 @@ import { animalForTag, defaultTag, drawRoute, nearestNodeId, nearestUndrawn, nod
 import type { OffdayState } from "@/lib/offday/state";
 import { pilotLog } from "@/lib/offday/pilot-track";
 import { readNfcTag, webNfcSupported } from "./nfc";
+import { StopPhoto, useStopPhotos } from "./stop-photo";
 import { useLivePeers } from "./use-live";
 import { useGeolocation, useHeading } from "./use-sensors";
 import { V2Bg, V2Dim, V2Icon, V2Logo, V2Pill, V2Stage, box, stageBox, useFit, type T } from "./v2";
@@ -77,7 +78,7 @@ const px = (p: MapPoint) => ({ x: (p.x / 100) * MAP_W, y: (p.y / 100) * MAP_H })
 
 export function PersonalMap(props: PersonalMapProps) {
   return (
-    <V2Stage label={props.t({ en: "Your map", vi: "Bản đồ của bạn" })}>
+    <V2Stage label={props.t({ en: "Your map", vi: "Bản đồ của bạn" })} className={props.onWrap ? "is-mono" : ""}>
       <MapScreen {...props} />
     </V2Stage>
   );
@@ -86,6 +87,9 @@ export function PersonalMap(props: PersonalMapProps) {
 function MapScreen({ state, t, onOpen, lang, onLang, onVisited, onFinish, admin = EMPTY_ADMIN_MAP, track = null, onProfile, heading: headTo, onWrap }: PersonalMapProps) {
   const { fix, status: geoStatus, restart: restartGeo } = useGeolocation();
   const { heading, needsGesture, denied: compassDenied, request } = useHeading();
+  /** The new version shows the visitor's photos on the map; group A keeps the animal stickers. */
+  const withPhotos = Boolean(onWrap);
+  const stopPhotos = useStopPhotos(state.drawings, withPhotos);
   const [photoOpen, setPhotoOpen] = useState(false);
   const [sheet, setSheet] = useState<Sheet>("none");
   const [targetId, setTargetId] = useState<string | null>(null);
@@ -563,7 +567,7 @@ function MapScreen({ state, t, onOpen, lang, onLang, onVisited, onFinish, admin 
               ))}
             </svg>
           )}
-          {ANIMALS.map((animal) => {
+          {ANIMALS.map((animal, i) => {
             const stored = state.drawings[animal.id];
             const ink = Boolean(stored && (stored.photoDataUrl || !isBlankDrawing(stored.dataUrl)));
             const slot = slotOf(animal);
@@ -584,8 +588,12 @@ function MapScreen({ state, t, onOpen, lang, onLang, onVisited, onFinish, admin 
                 }}
               >
                 <span className={`pin${ink ? " has-photo" : ""}`}>
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={stickerSrc(animal.id)} alt="" />
+                  {withPhotos ? (
+                    <StopPhoto src={stopPhotos[animal.id]} tilt={[-5, 4, -3, 6][i % 4]} />
+                  ) : (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={stickerSrc(animal.id)} alt="" />
+                  )}
                 </span>
                 <span className="lbl">{t(animal.short)}</span>
               </button>
@@ -609,8 +617,12 @@ function MapScreen({ state, t, onOpen, lang, onLang, onVisited, onFinish, admin 
                 }}
               >
                 <span className="pin">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={stickerSrc("huou")} alt="" />
+                  {withPhotos ? (
+                    <StopPhoto src={stopPhotos[egg.id]} tilt={4} hidden />
+                  ) : (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={stickerSrc(egg.id)} alt="" />
+                  )}
                 </span>
                 <span className="lbl">{t(egg.short)}</span>
               </button>
@@ -775,8 +787,12 @@ function MapScreen({ state, t, onOpen, lang, onLang, onVisited, onFinish, admin 
                         openDirections(animal.id);
                       }}
                     >
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img className={`od-ink-sticker${done ? "" : " is-locked"}`} src={stickerSrc(animal.id)} alt="" width={72} height={72} />
+                      {withPhotos ? (
+                        <StopPhoto src={stopPhotos[animal.id]} />
+                      ) : (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img className={`od-ink-sticker${done ? "" : " is-locked"}`} src={stickerSrc(animal.id)} alt="" width={72} height={72} />
+                      )}
                       <b>{t(animal.short)}</b>
                     </button>
                   </li>

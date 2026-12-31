@@ -157,6 +157,57 @@ test.describe("Off Day ink UI", () => {
     expect(stored.drawings.huou.filterId).toBe("booth");
   });
 
+  // Every stop, both versions: its own animal, its own template, and a picture that is saved.
+  const STOPS: Record<string, string> = {
+    voi: "ticket", tegiac: "ticket", soc: "ticket", casau: "ticket",
+    huou: "booth", hama: "booth", huousao: "booth", capybara: "booth",
+    ngua: "cover", gaumeo: "cover", vooc: "cover", meerkat: "cover",
+    mimi: "hidden", honghac: "hidden", vuonbuom: "hidden", tuongech: "hidden", tuongkhi: "hidden", tuonghuou: "hidden",
+  };
+  test("all 18 stops open their own template and save it", async ({ page }) => {
+    test.setTimeout(120_000);
+    const missing: string[] = [];
+    page.on("response", (res) => {
+      if (res.url().includes("/offday/") && res.status() >= 400 && !res.url().includes("/api/")) missing.push(res.url());
+    });
+    for (const [id, template] of Object.entries(STOPS)) {
+      await open(page, `/?tag=${id}&g=B`, []);
+      const dialog = page.getByRole("dialog");
+      await expect(dialog).toHaveAttribute("data-animal", id);
+      await dialog.getByTestId("od-photo-mode-template").click();
+      await expect(dialog.getByTestId("od-template-live")).toHaveAttribute("data-template", template);
+      await dialog.locator('input[type="file"]').setInputFiles(SAMPLE);
+      await expect(page.getByTestId("od-photo-result")).toBeVisible();
+      const stored = await page.evaluate(() => JSON.parse(localStorage.getItem("taptap_offday_v1") ?? "{}"));
+      expect(stored.drawings[id].filterId).toBe(template);
+    }
+    expect(missing).toEqual([]);
+  });
+
+  test("group A: every stop has its own cut-out, lined up with its outline", async ({ page }) => {
+    for (const id of Object.keys(STOPS)) {
+      await open(page, `/?tag=${id}&g=A`, []);
+      const dialog = page.getByRole("dialog");
+      await dialog.getByRole("tab", { name: "Cutout" }).click();
+      const art = id === "tuonghuou" ? "huou" : id;
+      await expect(dialog.locator(".sil")).toHaveAttribute("src", `/offday/animals/${art}-outline.svg`);
+      const feed = dialog.locator(".od-cam-feed");
+      await expect(feed).toHaveCSS("mask-image", new RegExp(`${art}-mask\\.svg`));
+      // Mirroring belongs to the video inside; a mirrored cut-out would leave its outline.
+      await expect(feed).toHaveCSS("transform", "none");
+    }
+  });
+
+  test("the map shows the visitor's photos in group B, the animal stickers in group A", async ({ page }) => {
+    await open(page, "/?p=P01&g=B", ["voi", "mimi"]);
+    await expect(page.locator('[data-cell="voi"] .od-stop-photo img')).toHaveCount(1);
+    await expect(page.locator('[data-egg="mimi"] .od-stop-photo img')).toHaveCount(1);
+    await expect(page.locator("[data-kind=enclosure] .od-stop-photo:not(.has-photo)")).toHaveCount(11);
+    await open(page, "/?p=P01&g=A", ["voi"]);
+    await expect(page.locator('[data-cell="voi"] .pin img')).toHaveAttribute("src", "/offday/animals/voi-sticker.svg");
+    await expect(page.locator(".od-stop-photo")).toHaveCount(0);
+  });
+
   test("an instant print gets a line by itself, falls into the wrap, and the third one opens the album", async ({ page }) => {
     // A station tag as the first thing opened: the question, then straight to that station's camera.
     await page.goto("/?reset&tag=voi");

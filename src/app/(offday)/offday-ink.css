@@ -59,7 +59,9 @@
 .od-cam-mask {
   position: absolute; inset: 0; display: grid; place-items: center; background: #ffe44d;
 }
-.od-cam-view video.is-cutout, .od-cam-view .od-cam-preview.is-cutout {
+.od-cam-feed { display: contents; }
+.od-cam-feed.is-cutout { display: block; }
+.od-cam-view .od-cam-feed.is-cutout, .od-cam-view .od-cam-preview.is-cutout {
   position: absolute; left: 11%; top: 11%; width: 78%; height: 78%; object-fit: cover;
   -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat;
   -webkit-mask-position: center; mask-position: center;
@@ -182,6 +184,24 @@
 .od-v2-near.od-ink-near {
   background: #fff; border: 3.5px solid #111; border-radius: 28px;
 }
+/* The visitor's photos on the map and in its collection */
+.od-v2.is-mono .od-v2-pill.is-yellow { background: #111 !important; color: #fff !important; }
+.od-v2.is-mono .od-ink-pill.is-yellow { background: #111; color: #fff; }
+.od-stop-photo {
+  display: block; box-sizing: border-box; width: 100%; aspect-ratio: 5 / 6; padding: 6% 6% 18%;
+  background: #fff; border: 2.5px solid #111; border-radius: 5px; color: #9a9a96;
+}
+.od-stop-photo img { width: 100% !important; height: 100% !important; object-fit: cover !important; display: block; border-radius: 2px; opacity: 1 !important; filter: none !important; }
+.od-stop-photo:not(.has-photo) { border-style: dashed; padding: 0; display: grid; place-items: center; }
+.od-stop-photo svg { width: 46%; }
+.od-stop-photo.is-hidden { background: #111; border-style: solid; color: #fff; }
+.od-stop-photo i { font: 700 20px/1 "Quicksand", sans-serif; }
+.od-v2.is-mono .od-v2-mk .pin, .od-v2.is-mono .od-v2-egg .pin { width: 46px !important; min-width: 0; aspect-ratio: auto; top: 30%; }
+.od-v2.is-mono .od-v2-mk.drawn .pin { width: 58px !important; }
+.od-v2.is-mono .od-v2-mk .lbl, .od-v2.is-mono .od-v2-egg .lbl { top: 30%; margin-top: 27px; }
+.od-v2.is-mono .od-v2-mk.drawn .lbl { margin-top: 34px; }
+.od-v2.is-mono .od-ink-lib .hc { background: #111; color: #fff; }
+.od-ink-lib .od-stop-photo { width: 72px; }
 .od-ink-dl {
   position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%);
   width: min(92vw, 340px); z-index: 80; background: #fff; border: 3.5px solid #111;

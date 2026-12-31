@@ -14,28 +14,33 @@ export const ANIMAL_IDS = [
   "casau",
 ] as const;
 
+/** Hidden spots with their own drawing. */
+const HIDDEN_ART = ["mimi", "honghac", "vuonbuom", "tuongech", "tuongkhi"];
+const DRAWN: readonly string[] = [...ANIMAL_IDS, ...HIDDEN_ART];
+
 export type AnimalArtId = (typeof ANIMAL_IDS)[number];
 
 export const STICKER_SRC: Record<string, string> = Object.fromEntries(
-  ANIMAL_IDS.map((id) => [id, `/offday/animals/${id}-sticker.svg`])
+  DRAWN.map((id) => [id, `/offday/animals/${id}-sticker.svg`])
 );
 
 export const SILHOUETTE_SRC: Record<string, string> = Object.fromEntries(
-  ANIMAL_IDS.map((id) => [id, `/offday/animals/${id}-silhouette.svg`])
+  DRAWN.map((id) => [id, `/offday/animals/${id}-silhouette.svg`])
 );
 
 export const MASK_SRC: Record<string, string> = Object.fromEntries(
-  ANIMAL_IDS.map((id) => [id, `/offday/animals/${id}-mask.svg`])
+  DRAWN.map((id) => [id, `/offday/animals/${id}-mask.svg`])
 );
 
 export const OUTLINE_SRC: Record<string, string> = Object.fromEntries(
-  ANIMAL_IDS.map((id) => [id, `/offday/animals/${id}-outline.svg`])
+  DRAWN.map((id) => [id, `/offday/animals/${id}-outline.svg`])
 );
 
 export const OFFDAY_LOGO = "/offday/v2/logo.png";
 export const OFFDAY_YELLOW = "#FFE44D";
 export const OFFDAY_INK = "#111111";
 
+/** The giraffe statue is the giraffe, and so is anything unknown. */
 export function stickerSrc(id: string): string {
   return STICKER_SRC[id] ?? STICKER_SRC.huou!;
 }
