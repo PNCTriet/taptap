@@ -1,22 +1,24 @@
 /** Words over the intro film, as a function of the film's own clock, so they never drift from the picture. */
-type Copy = { chao: string; la: string; thu: string[]; hoi: string; nhip: string[]; phu: string };
+type Copy = { chao: string; di: string; mot: string; la: string; thu: string[]; hoi: string; ket: string; nhip: string[] };
 type Cue = { className: string; from: number; to: number; text: string; quick?: boolean };
 
-/** When each animal lands, in seconds of the film. The last one is where the "?" takes over. */
-const LANDS = [1.45, 2.5, 3.3, 3.95, 4.5, 4.98, 5.4, 5.95];
-export const INTRO_END = 11.75;
+/** Where each scene of the film starts, in seconds: a tap on the screen jumps to the next one. The film has a key frame at each. */
+export const INTRO_SCENES = [0, 2.75, 6, 9.5, 14.3, 16.3, 19.3, 21.4];
+/** From here on the question stands on black. */
+export const INTRO_END = 24.1;
 
+/** Every line stays up for at least 1.5 seconds, long enough to read once without hurrying. */
 const cues = (copy: Copy): Cue[] => [
-  { className: "is-big", from: 0.45, to: 1.38, text: copy.chao },
-  { className: "is-lead", from: 1.42, to: 5.95, text: copy.la },
-  ...copy.thu.map((text, i) => ({ className: "is-animal", from: LANDS[i]!, to: LANDS[i + 1]!, text, quick: true })),
-  { className: "is-big", from: 6.15, to: 7.5, text: copy.hoi },
-  { className: "is-shade", from: 8, to: 11.8, text: "" },
-  { className: "is-beat", from: 8, to: 9.1, text: copy.nhip[0]! },
-  { className: "is-beat", from: 9.15, to: 10.1, text: copy.nhip[1]! },
-  { className: "is-beat is-long", from: 10.15, to: 11.7, text: copy.nhip[2]! },
-  { className: "is-ask", from: INTRO_END, to: Infinity, text: copy.hoi },
-  { className: "is-sub", from: 12, to: Infinity, text: copy.phu },
+  { className: "is-hello", from: 0.45, to: 2.75, text: copy.chao },
+  { className: "", from: 2.95, to: 5.95, text: copy.di },
+  { className: "", from: 6.2, to: 9.45, text: copy.mot },
+  { className: "is-lead", from: 9.6, to: 14.25, text: copy.la },
+  ...copy.thu.map((text, i) => ({ className: "is-animal", from: 9.75 + i * 1.6, to: Math.min(14.25, 11.3 + i * 1.6), text, quick: true })),
+  { className: "is-ask", from: 14.5, to: 16.25, text: copy.hoi },
+  { className: "", from: 16.5, to: 18.85, text: copy.nhip[0]! },
+  { className: "is-tape", from: 19.35, to: 21.35, text: copy.nhip[1]! },
+  { className: "is-tape is-long", from: 21.5, to: 23.9, text: copy.nhip[2]! },
+  { className: "is-end", from: INTRO_END, to: Infinity, text: copy.ket },
 ];
 
 const spring = (p: number) => 1 + 2.7 * (p - 1) ** 3 + 1.7 * (p - 1) ** 2;
@@ -29,6 +31,7 @@ export function mountIntroWords(root: HTMLElement, copy: Copy): (t: number) => v
     const p = document.createElement("p");
     p.className = cue.className;
     const letters: HTMLElement[] = [];
+    const rows: HTMLElement[] = [];
     for (const line of cue.text.split("\n")) {
       const row = document.createElement("span");
       for (const word of line.split(" ")) {
@@ -41,17 +44,20 @@ export function mountIntroWords(root: HTMLElement, copy: Copy): (t: number) => v
         }
         row.append(box, " ");
       }
+      rows.push(row);
       p.append(row);
     }
     root.append(p);
-    return { cue, p, letters };
+    return { cue, p, letters, rows: cue.className.includes("is-tape") ? rows : [] };
   });
   return (t) => {
-    for (const { cue, p, letters } of items) {
+    for (const { cue, p, letters, rows } of items) {
       const on = t >= cue.from && t < cue.to;
       p.style.visibility = on ? "visible" : "hidden";
       if (!on) continue;
       p.style.opacity = String(clamp((cue.to - t) / 0.12));
+      // The strips of paper are pulled out just ahead of their letters.
+      rows.forEach((row, k) => (row.style.clipPath = `inset(-6px ${100 - 102 * clamp((t - cue.from - k * 0.13) / 0.2)}% -6px -6px)`));
       const step = Math.min(0.022, (cue.quick ? 0.1 : 0.3) / letters.length);
       letters.forEach((el, k) => {
         const at = clamp((t - cue.from - k * step) / (cue.quick ? 0.16 : 0.26));

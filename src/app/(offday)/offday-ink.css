@@ -296,21 +296,26 @@
 .od-print .od-result-actions { margin-top: auto; padding-top: 8px; }
 
 /* Opening: a 12 s film of liquid metal under words drawn on its clock (lib/offday/intro-motion.ts). */
-.od-intro { height: 100dvh; overflow: hidden; background: #000; color: #fff; }
+.od-intro { height: 100dvh; overflow: hidden; background: #fff; color: #0d0d0d; -webkit-tap-highlight-color: transparent; }
+.od-intro.is-done { background: #000; color: #fff; }
 .od-intro video, .od-intro-end { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
 .od-intro:not(.is-done) .od-intro-end { visibility: hidden; }
-.od-intro-words { position: absolute; inset: 0; bottom: var(--od-safe-bottom); text-align: center; font: 400 36px/41px "Offday Marker", "Quicksand", sans-serif; pointer-events: none; }
-.od-intro-words p { position: absolute; left: 0; right: 0; bottom: 76px; margin: 0; visibility: hidden; }
+/* The film is cut to the screen height, so the words keep their place over it in dvh. */
+.od-intro-words { position: absolute; inset: 0; text-align: center; font: 400 min(46px, 5.9dvh, 10.2vw)/1.18 "Offday Marker", "Quicksand", sans-serif; pointer-events: none; }
+.od-intro-words p { position: absolute; left: 0; right: 0; top: max(8.1dvh, calc(var(--od-safe-top) + 8px)); margin: 0; visibility: hidden; }
 .od-intro-words span { display: block; }
 .od-intro-words b { display: inline-block; font-weight: 400; white-space: nowrap; }
 .od-intro-words i { display: inline-block; font-style: normal; }
-.od-intro-words .is-lead { bottom: 114px; font-size: 26px; line-height: 29px; }
-.od-intro-words .is-animal { bottom: 58px; font-size: min(50px, 13.6vw); line-height: 56px; }
-.od-intro-words .is-beat { bottom: 0; padding: 84px 0 70px; font-size: 31px; line-height: 36px; }
-.od-intro-words .is-shade { bottom: calc(-1 * var(--od-safe-bottom)); height: 226px; background: linear-gradient(transparent, #000 42%); }
-.od-intro-words .is-long { font-size: min(26px, 7.2vw); line-height: 32px; }
-.od-intro-words .is-ask { top: calc(var(--od-safe-top) + 8.5dvh); bottom: auto; font-size: min(36px, 5.6dvh); line-height: 1.14; }
-.od-intro-words .is-sub { bottom: 104px; font-size: 18px; line-height: 23px; }
+.od-intro-words .is-hello { top: 20dvh; }
+.od-intro-words .is-lead { font-size: min(36px, 4.7dvh, 8.3vw); }
+.od-intro-words .is-animal { top: calc(max(8.1dvh, var(--od-safe-top) + 8px) + min(42px, 5.5dvh, 9.8vw)); font-size: min(65px, 8.4dvh, 14.4vw); line-height: 1.15; }
+.od-intro-words .is-ask { font-size: min(52px, 6.7dvh, 11.6vw); }
+.od-intro-words .is-long { font-size: min(39px, 5dvh, 8.6vw); line-height: 1.26; }
+.od-intro-words .is-end { top: 53.6dvh; transform: translateY(-50%); color: #fff; font-size: min(45px, 5.9dvh); line-height: 1.2; }
+/* Over the dive the picture changes all the time, so these lines sit on two strips of paper. */
+.od-intro-words .is-tape span { width: fit-content; margin: 0 auto; padding: 0.02em 0.32em; background: #fff; box-shadow: 0 0 0 3px #0d0d0d; transform: rotate(-1.5deg); }
+.od-intro-words .is-tape span + span { margin-top: 0.16em; transform: rotate(1deg); }
+.od-intro .od-skip { bottom: calc(var(--od-safe-bottom) + 14px); padding: 0 18px; background: #fff padding-box; border: 3px solid #0d0d0d; border-radius: 22px; color: #0d0d0d; mix-blend-mode: normal; }
 .od-intro > .od-ink-pill { position: absolute; left: 24px; right: 24px; bottom: calc(var(--od-safe-bottom) + 28px); animation: od-rise 0.4s backwards; }
 .od-skip { position: absolute; left: 50%; bottom: calc(var(--od-safe-bottom) + 16px); z-index: 8; min-height: 44px; padding: 0 20px; border: 0; background: none; color: #fff; mix-blend-mode: difference; transform: translateX(-50%); font: 700 15px/1 "Quicksand", sans-serif; cursor: pointer; }
 @keyframes od-pop { 0% { transform: scale(0); } }
