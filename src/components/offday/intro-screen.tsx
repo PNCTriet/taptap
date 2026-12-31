@@ -1,135 +1,102 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { usePrefersReducedMotion } from "@/components/ui/use-reduced-motion";
-import { WRAP_CLUES, WRAP_INTRO, WRAP_OPENING, WRAP_REMARKS, WRAP_RESULTS } from "@/data/offday/wrap-lines";
+import { WRAP_INTRO, WRAP_OPENING } from "@/data/offday/wrap-lines";
 import { loadInstaxFonts } from "@/lib/offday/instax";
+import { INTRO_END, mountIntroWords } from "@/lib/offday/intro-motion";
 import { OdLang, OdPill, type Lang } from "./ink";
 
-/** Matches the last delay in offday-ink.css. */
-const INTRO_MS = 9000;
-const COPY = { vi: { skip: "Bỏ qua", stops: "12 điểm", photos: "12 tấm" }, en: { skip: "Skip", stops: "12 stops", photos: "12 photos" } } as const;
-
-/** Around the greeting: left, top (% of the screen) and turn. */
-const CROWD = [
-  ["voi", 4, 4, -8], ["huou", 37, 2, 6], ["capybara", 68, 7, 10], ["hama", -4, 18, -14], ["gaumeo", 36, 17, -5], ["vooc", 72, 23, 8],
-  ["ngua", 3, 59, -6], ["soc", 70, 57, 10], ["honghac", 37, 63, -8], ["tegiac", -3, 75, 8], ["meerkat", 70, 73, 5], ["casau", 34, 79, -4],
-] as const;
-
-const art = (id: string) => `/offday/wrap/thu/${id}.svg`;
+const COPY = {
+  vi: { skip: "Bỏ qua", la: "bạn là", thu: ["voi?", "tê giác?", "hươu cao cổ?", "ngựa vằn?", "cá sấu?", "hồng hạc?", "hươu sao?"] },
+  en: { skip: "Skip", la: "are you", thu: ["an elephant?", "a rhino?", "a giraffe?", "a zebra?", "a croc?", "a flamingo?", "a deer?"] },
+} as const;
+/** How long a slow network may hold the first frame before the visitor gets the question and the button anyway. */
+const PATIENCE_MS = 4000;
 
 /**
- * Hello, the question on a slot machine that stops at "?", then the wrap in three beats.
- * Every element rests in its last pose, so skipping only switches the animations off.
+ * Liquid metal turns into the zoo, then into "?", then twelve prints explain the wrap.
+ * The film (12 s, no sound, no words) sits under words drawn on its clock. Its last frame is a still,
+ * and that still is the whole screen when the visitor skips, prefers less motion, or the phone refuses to play.
  */
 export function IntroScreen({ lang, onLang, onStart }: { lang: Lang; onLang: (lang: Lang) => void; onStart: () => void }) {
   const ask = WRAP_INTRO[lang][0]!;
+  /** Two lines at most: a third would run into the "?". */
+  const question = ask.cau.split("\n").length > 2 ? ask.cau.replace("\n", " ") : ask.cau;
   const open = WRAP_OPENING[lang];
   const copy = COPY[lang];
   const reduced = usePrefersReducedMotion();
-  const [ready, setReady] = useState(false);
-  const [skipped, setSkipped] = useState(false);
-  const done = skipped || reduced;
+  const [over, setOver] = useState(false);
+  const done = over || reduced;
+  const film = useRef<HTMLVideoElement>(null);
+  const words = useRef<HTMLDivElement>(null);
+  /** True once the film is moving: from then on the slow network timer has nothing to say. */
+  const playing = useRef(false);
 
   useEffect(() => {
-    let active = true;
-    const pictures = WRAP_RESULTS.map(({ animal }) => {
-      const img = new Image();
-      img.src = `/offday/wrap/thu/${animal}-bong.webp`;
-      return img.decode().catch(() => undefined);
-    });
-    // A slow network must not hold the camera back.
-    void Promise.race([Promise.all([loadInstaxFonts(), ...pictures]), new Promise((resolve) => window.setTimeout(resolve, 2500))]).then(() => active && setReady(true));
-    return () => {
-      active = false;
-    };
+    void loadInstaxFonts();
   }, []);
 
   useEffect(() => {
-    if (!ready || done) return;
-    const id = window.setTimeout(() => setSkipped(true), INTRO_MS);
+    if (done) return;
+    const video = film.current;
+    if (!video) return;
+    const stop = () => setOver(true);
+    // Low Power Mode on iPhone refuses to autoplay: go straight to the question.
+    video.play().catch((error: unknown) => {
+      if (!(error instanceof DOMException && error.name === "AbortError")) stop();
+    });
+    const id = window.setTimeout(() => !playing.current && stop(), PATIENCE_MS);
     return () => window.clearTimeout(id);
-  }, [ready, done]);
+  }, [done]);
 
-  const reel = [...WRAP_RESULTS, ...WRAP_RESULTS.slice(0, 5)];
+  useEffect(() => {
+    if (!words.current) return;
+    const draw = mountIntroWords(words.current, { chao: open.chao, la: copy.la, thu: [...copy.thu], hoi: question, nhip: open.nhip, phu: ask.phu });
+    if (done) {
+      draw(INTRO_END + 5);
+      return;
+    }
+    let frame = requestAnimationFrame(function tick() {
+      const video = film.current;
+      if (video) draw(video.currentTime);
+      frame = requestAnimationFrame(tick);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [ask, question, open, copy, done]);
+
   return (
-    <section className={`od-ink od-intro${ready ? " is-ready" : ""}${done ? " is-done" : ""}`} data-testid="od-intro" data-done={done || undefined}>
-      <div className="od-intro-hello" aria-hidden>
-        <i />
-        <i />
-        <i />
-        {CROWD.map(([id, x, y, deg], i) => (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img key={id} src={art(id)} alt="" style={{ left: `${x}%`, top: `${y}%`, rotate: `${deg}deg`, animationDelay: `${0.1 + i * 0.05}s` }} />
-        ))}
-        <h2>{open.chao}</h2>
-        <p>{open.gt}</p>
-      </div>
-      <div className="od-intro-night">
-        <h1>{ask.cau}</h1>
-        {open.nhip.map((line, i) => (
-          <h2 key={line} className={`beat-${i + 1}`} aria-hidden>
-            {line}
-          </h2>
-        ))}
-
-        <div className="od-intro-stage">
-          <svg className="od-intro-burst" viewBox="-100 -100 200 200" aria-hidden>
-            {Array.from({ length: 16 }, (_, i) => (
-              <line key={i} x1="0" y1={i % 2 ? -78 : -72} x2="0" y2={i % 2 ? -88 : -96} transform={`rotate(${i * 22.5 + 6})`} />
-            ))}
-          </svg>
-          <div className="od-intro-print is-one" aria-hidden>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <div><img src={art("voi")} alt="" /></div>
-            <span>1</span>
-          </div>
-          <div className="od-intro-print is-two" aria-hidden>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <div><img src={art("huou")} alt="" /></div>
-            <span>2</span>
-          </div>
-          <p className="od-intro-clue" aria-hidden>{WRAP_CLUES.find((clue) => !clue.animal && !clue.needs)?.[lang]}</p>
-          <div className="od-intro-slides" aria-hidden>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <div><b>offday</b><img src={art("voi")} alt="" /></div>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <div><img src={art("huou")} alt="" /><img src={art("hama")} alt="" /></div>
-            <div><b>{copy.stops}</b><b>{copy.photos}</b></div>
-            <div><b>{WRAP_REMARKS[1]![lang].to}</b></div>
-          </div>
-          <div className="od-intro-print is-main" aria-hidden>
-            <div>
-              <ol>
-                {reel.map((result, i) => (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <li key={i}><img src={`/offday/wrap/thu/${result.animal}-bong.webp`} alt="" /></li>
-                ))}
-                <li><b>?</b></li>
-              </ol>
-            </div>
-            <span>
-              <ol>
-                {reel.map((result, i) => (
-                  <li key={i}>{result[lang].ten}</li>
-                ))}
-                <li>???</li>
-              </ol>
-            </span>
-          </div>
-        </div>
-
-        <p className="od-intro-sub">{ask.phu}</p>
+    <section className={`od-ink od-intro${done ? " is-done" : ""}`} data-testid="od-intro" data-done={done || undefined}>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img className="od-intro-end" src="/offday/intro/end.webp" alt="" />
+      {done ? null : (
+        <video
+          ref={film}
+          src="/offday/intro/intro.mp4"
+          poster="/offday/intro/start.webp"
+          muted
+          playsInline
+          autoPlay
+          preload="auto"
+          disablePictureInPicture
+          aria-hidden
+          onPlaying={() => (playing.current = true)}
+          onEnded={() => setOver(true)}
+          onError={() => setOver(true)}
+        />
+      )}
+      <h1 className="sr-only">{ask.cau}</h1>
+      <div ref={words} className="od-intro-words" aria-hidden />
+      {done ? (
         <OdPill onClick={onStart} data-testid="od-intro-go">
           {ask.nut.charAt(0).toUpperCase() + ask.nut.slice(1)}
         </OdPill>
-      </div>
-      <OdLang lang={lang} onLang={onLang} />
-      {ready && !done ? (
-        <button type="button" className="od-skip" onClick={() => setSkipped(true)} data-testid="od-intro-skip">
+      ) : (
+        <button type="button" className="od-skip" onClick={() => setOver(true)} data-testid="od-intro-skip">
           {copy.skip}
         </button>
-      ) : null}
+      )}
+      <OdLang lang={lang} onLang={onLang} />
     </section>
   );
 }
