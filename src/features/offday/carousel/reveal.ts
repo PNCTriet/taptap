@@ -1,12 +1,14 @@
 /**
- * The moment at the last stop: every print of the day flies in on black, breaks into the shape of an animal,
- * and one flash turns the page white and tells the visitor who they are. A 9:16 clip that is watched once.
+ * The moment at the last stop. The question mark from the opening is back; every print of the day circles it, faster
+ * and faster, is pulled in, and bursts into pieces that build an animal. One flash turns the page white and says who
+ * the visitor is. A 9:16 clip that is watched once.
  */
 import { WRAP_RESULT_INTRO } from "@/data/offday/wrap-lines";
-import { MOSAIC, cellsOf, mosaicOf, mosaicPhotos } from "@/features/offday/carousel/mosaic";
+import { cellsOf, mosaicOf, mosaicPhotos } from "@/features/offday/carousel/mosaic";
 import type { WrapScene } from "@/features/offday/carousel/scene";
+import { resultOf } from "@/lib/offday/wrap-words";
 import { drawCover, makeCanvas, tinted, type Picture } from "@/lib/offday/canvas-kit";
-import { PEN, PrintShop, burst, fitWriting, jitter, underline, write, type Fitted, type Writing } from "@/lib/offday/instax";
+import { MARKER, PEN, PrintShop, burst, fitWriting, jitter, underline, write, type Fitted, type Writing } from "@/lib/offday/instax";
 
 type Ctx = CanvasRenderingContext2D;
 export const REVEAL_W = 1080;
@@ -15,7 +17,11 @@ export const REVEAL_S = 9.6;
 /** The second everything is on screen: the still, and when the buttons come in. */
 export const REVEAL_DONE = 7;
 
-const FLASH = 4.7;
+/** Prints are pulled in, then burst. */
+const PULL = 2.5;
+const BURST = 2.95;
+const FLASH = 4.8;
+const MID = { x: REVEAL_W / 2, y: 960 };
 const ANIMAL = { x: 150, y: 330, size: 780 };
 /** Where the black half begins after the flash. */
 const EDGE = 1140;
@@ -24,7 +30,6 @@ const clamp = (u: number) => Math.max(0, Math.min(1, u));
 const during = (t: number, from: number, long: number) => clamp((t - from) / long);
 const out = (u: number) => 1 - (1 - u) ** 3;
 const inOut = (u: number) => (u < 0.5 ? 4 * u ** 3 : 1 - (-2 * u + 2) ** 3 / 2);
-const back = (u: number) => 1 + 2.4 * (u - 1) ** 3 + 1.4 * (u - 1) ** 2;
 const mix = (a: number, b: number, u: number) => a + (b - a) * u;
 /** Steady scatter: the same print always flies the same way. */
 const chance = (n: number) => {
@@ -44,13 +49,7 @@ export function makeReveal(scene: WrapScene, locale: "en" | "vi", scale: number)
   const small = photos.map((pic) => square(pic, ANIMAL.size * cells[0]!.size * scale));
   const [name = "", reason = ""] = scene.words.ketqua?.text ?? [];
   const vi = locale === "vi";
-  const cols = photos.length > 9 ? 3 : 2;
-  const rows = Math.ceil(photos.length / cols);
-  const homes = photos.map((_, i) => ({
-    x: REVEAL_W / 2 + ((i % cols) - (cols - 1) / 2) * 318 + (chance(i) - 0.5) * 34,
-    y: 1010 + (Math.floor(i / cols) - (rows - 1) / 2) * 326 + (chance(i + 40) - 0.5) * 30,
-    deg: (chance(i + 80) - 0.5) * 16,
-  }));
+  const rivals = scene.finalists.length ? scene.finalists : [animal];
   const fitted = new Map<string, Fitted>();
   const say = (ctx: Ctx, text: string, y: number, writing: Omit<Writing, "align">, t: number, from: number, long: number, line = false) => {
     const u = during(t, from, long);
@@ -68,76 +67,161 @@ export function makeReveal(scene: WrapScene, locale: "en" | "vi", scale: number)
     ctx.restore();
   };
 
+  const mark = (ctx: Ctx, size: number, deg: number) => {
+    if (size < 4) return;
+    ctx.save();
+    ctx.translate(MID.x, MID.y);
+    ctx.rotate((deg * Math.PI) / 180);
+    ctx.font = `400 ${size}px ${MARKER}`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "alphabetic";
+    ctx.fillStyle = "#fff";
+    const m = ctx.measureText("?");
+    ctx.fillText("?", (m.actualBoundingBoxLeft - m.actualBoundingBoxRight) / 2, (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2);
+    ctx.restore();
+  };
+
+  /** Where print i is on its way around the question mark. `z` is 1 in front, -1 behind. */
+  const orbit = (i: number, t: number) => {
+    const come = out(during(t, 0.3 + i * 0.09, 0.7));
+    const pull = during(t, PULL + (i % 4) * 0.03, 0.34) ** 2;
+    const turn = (i / photos.length) * Math.PI * 2 * 5 + 1.2 * t + 0.62 * t ** 2.7;
+    const z = Math.sin(turn);
+    const reach = mix(1500, 400, come) * (1 - pull);
+    const level = ((i + 0.5) / photos.length - 0.5) * 1180;
+    return { x: MID.x + Math.cos(turn) * reach, y: MID.y + mix(level + z * 60, 0, pull), z, size: (0.72 + 0.34 * z) * (1 - 0.75 * pull), deg: Math.cos(turn) * 14 + (chance(i) - 0.5) * 16, shown: come > 0 && pull < 1 };
+  };
+
   const before = (ctx: Ctx, t: number) => {
     ctx.fillStyle = "#0d0d0d";
     ctx.fillRect(0, 0, REVEAL_W, REVEAL_H);
-    const shake = during(t, 3.9, FLASH - 3.9) ** 2 * 20;
+    if (t < BURST) {
+      const ring = photos.map((pic, i) => ({ pic, i, now: orbit(i, t) })).filter(({ now }) => now.shown).sort((a, b) => a.now.z - b.now.z);
+      const draw = (front: boolean) => {
+        for (const { pic, i, now } of ring)
+          if (now.z >= 0 === front)
+            // Two fainter copies behind each print once it is fast.
+            for (const lag of t > 1.3 ? [0.05, 0.025, 0] : [0]) {
+              const at = lag ? orbit(i, t - lag) : now;
+              shop.print(ctx, { pic }, { kind: "square", w: 300, cx: at.x, cy: at.y, deg: at.deg }, { scale: at.size, alpha: lag ? 0.22 : 1 });
+            }
+      };
+      draw(false);
+      const beat = 1 + 0.05 * Math.sin(t * 9) * during(t, 0.6, 1.4);
+      const gone = during(t, PULL + 0.1, 0.34);
+      mark(ctx, 1080 * beat * (1 - gone ** 3) * (1 + 0.25 * Math.sin(gone * Math.PI)), jitter(t).deg * 3 - 4);
+      draw(true);
+      if (t < PULL) say(ctx, vi ? `${photos.length} điểm, ${photos.length} tấm` : `${photos.length} stops, ${photos.length} photos`, 130, { size: 108, max: 960, rows: 1, color: "#fff" }, t, 0.5, 0.6);
+      return;
+    }
+
+    const s = t - BURST;
+    const shake = during(t, 4, FLASH - 4) ** 2 * 26 + (1 - during(t, BURST, 0.3)) * 22;
+    const zoom = 1 + 0.16 * during(t, 3.7, FLASH - 3.7) ** 2;
     ctx.save();
-    ctx.translate((chance(Math.floor(t * 30)) - 0.5) * shake, (chance(Math.floor(t * 30) + 9) - 0.5) * shake);
-
-    if (t < 3.2)
-      photos.forEach((pic, i) => {
-        const home = homes[i]!;
-        const fly = during(t, 0.35 + i * 0.13, 0.5);
-        const gone = during(t, 2.55 + i * 0.02, 0.22);
-        if (!fly || gone >= 1) return;
-        const side = i % 2 ? 1 : -1;
-        const u = back(fly);
-        shop.print(ctx, { pic }, { kind: "square", w: 280, cx: mix(home.x + side * 900, home.x, u), cy: mix(home.y + (chance(i + 7) - 0.5) * 1500, home.y, u), deg: home.deg + (1 - fly) * side * 120 }, { scale: mix(1.7, 1, out(fly)), alpha: 1 - gone });
-      });
-
-    // Each print breaks up, and its pieces find their place in the animal.
-    if (t > 2.5)
-      cells.forEach((cell, i) => {
-        const home = homes[cell.photo]!;
-        const u = inOut(during(t, 2.55 + chance(i + 200) * 0.45, 0.85));
-        const side = ANIMAL.size * cell.size;
-        const x = mix(home.x, ANIMAL.x + (cell.x + cell.size / 2) * ANIMAL.size, u);
-        const y = mix(home.y, ANIMAL.y + 190 + (cell.y + cell.size / 2) * ANIMAL.size, u);
-        const swirl = Math.sin(u * Math.PI) * (chance(i + 300) - 0.5) * 520;
-        const grow = 1 + Math.sin(u * Math.PI) * 0.7;
-        ctx.save();
-        ctx.translate(x + swirl, y - Math.abs(swirl) * 0.5);
-        ctx.rotate((1 - u) * (chance(i + 400) - 0.5) * 6);
-        ctx.scale(grow, grow);
-        ctx.fillStyle = "#fbfbf9";
-        ctx.fillRect(-side / 2 + 1, -side / 2 + 1, side - 2, side - 2);
-        ctx.drawImage(small[cell.photo]!, -side / 2 + 6, -side / 2 + 6, side - 12, side - 12);
-        ctx.restore();
-      });
+    ctx.translate(MID.x + (chance(Math.floor(t * 30)) - 0.5) * shake, MID.y + (chance(Math.floor(t * 30) + 9) - 0.5) * shake);
+    ctx.scale(zoom, zoom);
+    ctx.translate(-MID.x, -MID.y);
+    if (s < 0.55) {
+      ctx.strokeStyle = `rgba(255,255,255,${1 - s / 0.55})`;
+      ctx.lineWidth = 60 * (1 - s / 0.55);
+      ctx.beginPath();
+      ctx.arc(MID.x, MID.y, 80 + out(s / 0.55) * 1000, 0, Math.PI * 2);
+      ctx.stroke();
+      burst(ctx, MID.x, MID.y, 120, 900, s / 0.55, "#fff");
+    }
+    // Pieces fly out from the middle, turn around, and find their place in the animal.
+    cells.forEach((cell, i) => {
+      const u = inOut(during(s, chance(i + 200) * 0.22, 0.95));
+      const side = ANIMAL.size * cell.size;
+      const to = { x: ANIMAL.x + (cell.x + cell.size / 2) * ANIMAL.size, y: MID.y - ANIMAL.size / 2 + (cell.y + cell.size / 2) * ANIMAL.size };
+      const way = chance(i + 300) * Math.PI * 2;
+      const far = { x: MID.x + Math.cos(way) * 1250, y: MID.y + Math.sin(way) * 1700 };
+      const along = (a: number, b: number, c: number) => (1 - u) ** 2 * a + 2 * u * (1 - u) * b + u * u * c;
+      const grow = 1 + Math.sin(u * Math.PI) * 1.5;
+      ctx.save();
+      ctx.translate(along(MID.x, far.x, to.x), along(MID.y, far.y, to.y));
+      ctx.rotate((1 - u) * (chance(i + 400) - 0.5) * 14);
+      ctx.scale(grow, grow);
+      ctx.fillStyle = "#fbfbf9";
+      ctx.fillRect(-side / 2 + 1, -side / 2 + 1, side - 2, side - 2);
+      ctx.drawImage(small[cell.photo]!, -side / 2 + 6, -side / 2 + 6, side - 12, side - 12);
+      ctx.restore();
+    });
     ctx.restore();
-    if (t < 2.6) say(ctx, vi ? `${photos.length} điểm, ${photos.length} tấm` : `${photos.length} stops, ${photos.length} photos`, 150, { size: 104, max: 960, rows: 1, color: "#fff" }, t, 0.2, 0.6);
-    else {
-      say(ctx, WRAP_RESULT_INTRO[locale], 260, { size: 120, max: 980, rows: 1, color: "#fff" }, t, 2.8, 0.6);
-      say(ctx, "???", 1420, { size: 260, max: 900, rows: 1, color: "#fff" }, t, 3.6, 0.4);
+    say(ctx, WRAP_RESULT_INTRO[locale], 230, { size: 120, max: 980, rows: 1, color: "#fff" }, t, 3.4, 0.5);
+    // The finalists' names take turns, faster and faster.
+    const flick = during(t, 3.8, FLASH - 3.8);
+    if (flick) {
+      const turn = Math.floor(3 * flick + 9 * flick ** 2.4);
+      const id = rivals[turn % rivals.length]!;
+      say(ctx, rivals.length > 1 ? resultOf(id)[locale].ten : "???", 1490, { size: 190, max: 940, rows: 1, color: "#fff" }, t, 3.8, 0.01);
     }
   };
 
   const after = (ctx: Ctx, t: number) => {
+    const s = t - FLASH;
+    const hit = (1 - clamp(s / 0.35)) * 30;
     ctx.fillStyle = "#fff";
     ctx.fillRect(0, 0, REVEAL_W, REVEAL_H);
-    const s = t - FLASH;
+    ctx.save();
+    ctx.translate((chance(Math.floor(t * 30)) - 0.5) * hit, (chance(Math.floor(t * 30) + 9) - 0.5) * hit);
+    // The day's prints rain down both sides behind the animal.
+    photos.forEach((pic, i) => {
+      const deep = 0.5 + chance(i + 610) * 0.25;
+      const y = -260 - chance(i + 620) * 1500 + s * 620 * deep;
+      const loop = ((y + 300) % 1900) - 300;
+      const x = (i % 2 ? 1 : 0) * REVEAL_W + (i % 2 ? -1 : 1) * (chance(i + 630) * 80 - 40);
+      if (y > -260) shop.print(ctx, { pic }, { kind: "square", w: 300, cx: x, cy: loop, deg: (chance(i + 640) - 0.5) * 60 + Math.sin(t * 1.6 + i) * 9 }, { scale: deep });
+    });
     ctx.fillStyle = "#0d0d0d";
-    ctx.fill(torn(mix(REVEAL_H + 60, EDGE, out(clamp(s / 0.45)))));
-    burst(ctx, REVEAL_W / 2, ANIMAL.y + ANIMAL.size / 2, 330, 760, s / 0.8, "#111");
-    const pop = mix(1.45, 1, back(clamp(s / 0.4)));
-    const drift = 1 + 0.03 * inOut(clamp(s / 5));
+    ctx.fill(torn(mix(REVEAL_H + 60, EDGE, out(clamp(s / 0.3)))));
+    burst(ctx, REVEAL_W / 2, ANIMAL.y + ANIMAL.size / 2, 330, 860, s / 0.7, "#111");
+    const slam = clamp(s / 0.26);
+    const pop = mix(1.9, 1, out(slam)) * (1 + 0.05 * Math.sin(clamp((s - 0.26) / 0.3) * Math.PI));
+    const drift = 1 + 0.035 * inOut(clamp(s / 5));
     const move = jitter(t);
     ctx.save();
     ctx.translate(REVEAL_W / 2, ANIMAL.y + ANIMAL.size / 2);
     ctx.rotate((move.deg * Math.PI) / 180);
     ctx.scale(pop * drift, pop * drift);
-    ctx.drawImage(whole.el, -ANIMAL.size / 2, -ANIMAL.size / 2, (ANIMAL.size * whole.w) / MOSAIC, (ANIMAL.size * whole.h) / MOSAIC);
+    ctx.drawImage(whole.el, -ANIMAL.size / 2, -ANIMAL.size / 2, ANIMAL.size, ANIMAL.size);
     ctx.restore();
-    say(ctx, WRAP_RESULT_INTRO[locale], 180, { size: 120, max: 980, rows: 1, color: "#111" }, t, 0, 0.1);
-    say(ctx, name, 1175, { size: 236, max: 960, rows: 1, color: "#fff" }, t, FLASH + 0.3, 0.7, true);
-    say(ctx, reason, 1470, { size: 58, font: PEN, max: 940, rows: 4, lead: 1.2, color: "#fff" }, t, FLASH + 1.4, 0.9);
+    for (let i = 0; i < 46; i++) {
+      // Torn paper, thrown up from the edge and falling back.
+      const v = chance(i + 700);
+      const x = REVEAL_W / 2 + (chance(i + 710) - 0.5) * 1500 * Math.min(1.2, s) + (chance(i + 720) - 0.5) * 500;
+      const y = EDGE - (900 + v * 900) * s + 950 * s * s;
+      if (y > REVEAL_H || s > 3) continue;
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(t * (4 + v * 6));
+      ctx.scale(1, Math.cos(t * (5 + v * 5)));
+      ctx.fillStyle = y > EDGE ? "#fff" : "#0d0d0d";
+      ctx.fillRect(-13, -9, 26, 18);
+      ctx.restore();
+    }
+    say(ctx, WRAP_RESULT_INTRO[locale], 160, { size: 104, max: 800, rows: 1, color: "#111" }, t, 0, 0.1);
+    const land = clamp((s - 0.12) / 0.2);
+    if (land > 0 && land < 1) {
+      const size = mix(2.6, 1, out(land));
+      ctx.save();
+      ctx.globalAlpha = land;
+      ctx.translate(REVEAL_W / 2, 1300);
+      ctx.scale(size, size);
+      ctx.translate(-REVEAL_W / 2, -1300);
+      say(ctx, name, 1175, { size: 236, max: 960, rows: 1, color: "#fff" }, t, 0, 0.1);
+      ctx.restore();
+    }
+    if (land === 1) say(ctx, name, 1175, { size: 236, max: 960, rows: 1, color: "#fff" }, t, FLASH + 0.3, 0.01, true);
+    say(ctx, reason, 1530, { size: 56, font: PEN, max: 940, rows: 4, lead: 1.2, color: "#fff" }, t, FLASH + 0.9, 0.9);
     if (logo) {
       ctx.globalAlpha = during(t, FLASH + 1.2, 0.3);
       ctx.drawImage(logo.el, 420, 1790, 240, (240 * logo.h) / logo.w);
       ctx.globalAlpha = 1;
     }
-    const flash = 1 - during(t, FLASH, 0.35);
+    ctx.restore();
+    const flash = 1 - during(t, FLASH, 0.3);
     if (flash) {
       ctx.fillStyle = `rgba(255,255,255,${flash})`;
       ctx.fillRect(0, 0, REVEAL_W, REVEAL_H);

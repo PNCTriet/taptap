@@ -239,6 +239,11 @@
 .od-line-bar { display: flex; gap: 10px; }
 .od-line-bar .od-ink-pill { flex: 1; padding: 0 10px; min-height: 48px; font-size: 15px; }
 .od-wrap .od-recap-bar { margin-top: auto; padding: 0 18px; }
+@media (max-height: 700px) {
+  .od-wrap .od-wrap-strip { width: min(100%, calc(47dvh * 0.8)); }
+  .od-wrap .od-wrap-head { margin: 6px 20px 8px; font-size: 17px; line-height: 21px; }
+  .od-ink.od-finals h1 { font-size: 34px; line-height: 38px; }
+}
 .od-wrap .od-recap-bar .od-ink-pill { padding: 0 12px; }
 
 /* Instant print: camera, the print coming out, the growing wrap */
@@ -392,7 +397,7 @@
 /* From the top, so the black end of the clip runs into the black behind the buttons. */
 .od-reveal { height: 100dvh; display: flex; align-items: flex-start; justify-content: center; }
 .od-reveal canvas { display: block; max-width: 100%; max-height: 100dvh; }
-.od-reveal-bar { position: absolute; left: 0; right: 0; bottom: calc(var(--od-safe-bottom) + 14px); display: flex; gap: 12px; padding: 0 20px; animation: od-rise 0.4s backwards; }
+.od-reveal-bar { position: absolute; left: 0; right: 0; bottom: 0; display: flex; gap: 12px; padding: 12px 20px calc(var(--od-safe-bottom) + 18px); background: #0d0d0d; animation: od-rise 0.4s backwards; }
 .od-reveal-bar .od-ink-pill { flex: 1; padding: 0 10px; }
 @media (prefers-reduced-motion: reduce) { .od-finals *, .od-reveal-bar { animation: none !important; } }
 
@@ -402,9 +407,9 @@
 .od-goals li.is-met { background: #111; }
 .od-strip-clue { box-sizing: border-box; display: flex; align-items: center; justify-content: center; gap: 14px; margin: 14px 0 0; padding: 0 20px; }
 .od-strip-clue > span { flex: none; display: flex; gap: 6px; padding: 8px; overflow: hidden; }
-.od-strip-clue img { width: 76px; height: 76px; object-fit: contain; }
-.od-strip-clue img + img, .od-strip-clue img:has(+ img) { width: 58px; height: 58px; }
-.od-strip-clue p { margin: 0; white-space: pre-line; font: 400 19px/24px "Offday Pen", "Quicksand", sans-serif; }
+.od-strip-clue img { --s: clamp(72px, 16dvh, 144px); width: var(--s); height: var(--s); object-fit: contain; }
+.od-strip-clue img + img, .od-strip-clue img:has(+ img) { --s: clamp(54px, 10.5dvh, 90px); }
+.od-strip-clue p { margin: 0; white-space: pre-line; font: 400 21px/26px "Offday Pen", "Quicksand", sans-serif; }
 .od-strip-clue small { display: block; margin-bottom: 2px; font: 700 13px/18px "Quicksand", sans-serif; }
 .od-strip { display: flex; flex-direction: column; align-items: center; padding: calc(var(--od-safe-top) + 16px) 0 calc(var(--od-safe-bottom) + 16px); }
 .od-strip h1 { margin: 16px 30px 0; text-wrap: balance; text-align: center; white-space: pre-line; font: 400 34px/40px "Offday Marker", "Quicksand", sans-serif; }
@@ -438,8 +443,16 @@
 .od-strip-next { margin: 0 20px 14px; text-align: center; font-size: 16px; line-height: 22px; }
 .od-strip-next small { display: block; font-size: 14px; }
 .od-strip-bar { box-sizing: border-box; display: flex; gap: 12px; width: 100%; padding: 0 20px; }
+.od-strip .od-strip-bar { position: sticky; z-index: 3; bottom: 0; padding-block: 6px; background: #fff; }
 .od-strip-bar .od-ink-pill { flex: 1; padding: 0 12px; }
-.od-strip .od-wrap-note { margin: 14px 24px 0; }
+.od-strip .od-wrap-note { margin: 8px 24px 0; }
+@media (max-height: 700px) {
+  .od-strip { padding-top: calc(var(--od-safe-top) + 10px); }
+  .od-goals { margin-top: 10px; }
+  .od-strip h1 { margin-top: 10px; font-size: 28px; line-height: 32px; }
+  .od-strip-clue { margin-top: 4px; }
+  .od-strip-clue img { --s: 72px; }
+}
 @media (prefers-reduced-motion: reduce) {
   .od-strip-fall ol.is-ready li.is-new { animation: none; }
   .od-print-card .front, .od-print-card .back { transition: none; }
@@ -454,8 +467,8 @@
 .od-save-shade { position: fixed; inset: 0; z-index: 79; background: rgba(28, 28, 30, 0.6); }
 .od-save p { margin: 0; font-size: 18px; line-height: 24px; }
 .od-save .od-save-tip { margin: 10px 0 14px; font-size: 14px; line-height: 20px; }
-.od-save .od-ink-dl-opts button { padding: 0 8px; line-height: 1.2; }
+.od-save .od-ink-dl-opts button { padding: 0 8px; background: #fff; line-height: 1.2; }
 .od-save .od-ink-dl-opts button:disabled { opacity: 0.4; cursor: default; }
 .od-save-bar { height: 22px; margin: 18px 0 6px; border: 3px solid #111; border-radius: 12px; overflow: hidden; background: #fff; }
-.od-save-bar span { display: block; height: 100%; background: #ffe44d; transition: width 0.15s linear; }
+.od-save-bar span { display: block; height: 100%; background: #111; transition: width 0.15s linear; }
 .od-save-close { margin-top: 10px; min-height: 44px; padding: 0 16px; border: 0; background: none; color: #111; font: 700 14px/1 "Quicksand", sans-serif; text-decoration: underline; cursor: pointer; }

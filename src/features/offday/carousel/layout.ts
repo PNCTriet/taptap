@@ -175,7 +175,7 @@ export function layoutWrap(scene: WrapScene, locale: Locale): Slide[] {
     ],
     notes: [
       { text: WRAP_RESULT_INTRO[locale], x: 62, y: 90, deg: -3, writing: { size: 92, max: 900, rows: 1 }, ink: [0.8, 1.5] },
-      { text: "???", x: 440, y: 500, deg: 0, writing: { size: 300, max: 480, rows: 1 }, ink: [1.5, 2.3] },
+      { text: "???", x: 404, y: 500, deg: 0, writing: { size: 300, max: 480, rows: 1 }, ink: [1.5, 2.3] },
       {
         text: vi ? `còn ${togo} điểm nữa\nmới lật kết quả` : `${togo} more stops\nuntil the reveal`,
         x: 300, y: 1130, deg: -2, writing: { size: 66, max: 720, rows: 2, lead: 1.1 }, ink: [3.2, 4],
@@ -188,9 +188,9 @@ export function layoutWrap(scene: WrapScene, locale: Locale): Slide[] {
   const duel: Slide = {
     cards: finalists.map((id, i) => ({
       kind: "tall" as const,
-      cx: i ? 776 : 306,
-      cy: i ? 634 : 574,
-      w: 390,
+      cx: i ? 780 : 300,
+      cy: i ? 596 : 546,
+      w: 360,
       deg: i ? 4 : -4,
       extra: scene.shadows[id] ? { pic: scene.shadows[id], id, look: "drawn" as const } : undefined,
       label: resultOf(id)[locale].ten,
@@ -200,7 +200,7 @@ export function layoutWrap(scene: WrapScene, locale: Locale): Slide[] {
     notes: [
       { text: milestone.chungket[0]!.to, x: 62, y: 44, deg: -3, writing: { size: 88, max: 940, rows: 2, lead: 1.02 }, ink: [0.8, 1.6] },
       ...finalists.map((id, i): Note => ({
-        text: WRAP_FINALISTS[id]?.[locale] ?? "", x: i ? 600 : 96, y: i ? 976 : 914, deg: i ? 2 : -2, writing: { size: 42, font: PEN, max: 430, rows: 3 }, ink: span(2.8 + i * 0.6, 0.6),
+        text: WRAP_FINALISTS[id]?.[locale] ?? "", x: i ? 596 : 112, y: i ? 930 : 868, deg: i ? 2 : -2, writing: { size: 42, font: PEN, max: 430, rows: 3 }, ink: span(2.8 + i * 0.6, 0.6),
       })),
       { text: milestone.chungket[0]!.ke, x: 270, y: 1150, deg: -2, writing: { size: 62, max: 560, rows: 2, lead: 1.1 }, ink: [4, 4.8] },
     ],

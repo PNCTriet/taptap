@@ -1,13 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { ANIMALS, EGGS, getSpot } from "@/data/offday/animals";
-import { WRAP_LINES, WRAP_RESULTS } from "@/data/offday/wrap-lines";
+import { WRAP_CLUES, WRAP_FINALISTS, WRAP_LINES, WRAP_RESULTS } from "@/data/offday/wrap-lines";
+import { goalText, justOpened } from "@/data/offday/milestones";
 import { LOOP_S, planWrap, stackOf } from "@/features/offday/carousel/plan";
 import { landed, undeveloped, written } from "@/lib/offday/instax";
 import { liveFrame, type LivePhoto } from "@/lib/offday/live-photo";
 import { emptyState, type OffdayState } from "@/lib/offday/state";
 import { TEMPLATE_IDS, templateFor } from "@/lib/offday/templates";
 import { newNotes, parseNotes, type WrapNotes } from "@/lib/offday/wrap-notes";
-import { captionSpot, chooseWords, linesFor, nextLine, wrapFacts, wrapSpots } from "@/lib/offday/wrap-words";
+import { captionSpot, chooseWords, clueSpot, linesFor, nextLine, pickFinalists, wrapFacts, wrapSpots } from "@/lib/offday/wrap-words";
 
 const ids = [...ANIMALS, ...EGGS].map((spot) => spot.id);
 
@@ -136,6 +137,48 @@ describe("wrap lines", () => {
     expect(parseNotes(JSON.stringify(own))).toEqual(own);
     expect(parseNotes("{}")).toBeNull();
     expect(parseNotes("not json")).toBeNull();
+  });
+});
+
+describe("milestones", () => {
+  const morning = (n: number) => visit(ANIMALS.slice(0, n).map((a, i) => [a.id, `${String(9 + Math.floor(i / 6)).padStart(2, "0")}:${String((i % 6) * 10).padStart(2, "0")}`]));
+
+  it("opens the album at 3, the finals at 8 and the wrap at 12", () => {
+    expect([1, 3, 4, 8, 11, 12].map(justOpened)).toEqual([null, "album", null, "finals", null, "wrapped"]);
+    for (const n of [0, 2, 5, 11, 12]) expect(goalText(n, "vi")).not.toMatch(/[{}]/);
+    expect(goalText(5, "vi")).toContain("3");
+  });
+
+  it("builds a short album that never names the visitor's animal", () => {
+    for (const n of [3, 8, 11]) {
+      const state = morning(n);
+      const plan = planWrap(state.order, undefined, true);
+      expect(plan.slides).toBe(plan.mids.length + 2);
+      expect(wrapSpots(state.order, plan.mids.length, true).some((spot) => spot.slot === "ketqua")).toBe(false);
+    }
+  });
+
+  it("picks two different finalists, and the result is one of them whatever happens later", () => {
+    for (let seed = 1; seed <= 40; seed++) {
+      const at8 = morning(8);
+      const own = notes({ seed });
+      const pair = pickFinalists(wrapFacts(at8, own, NO_GPS), own);
+      expect(new Set(pair).size).toBe(2);
+      for (const id of pair) expect(WRAP_FINALISTS[id]!.vi).toBeTruthy();
+      const later = notes({ seed, finalists: pair, retakes: { voi: 5 } });
+      const result = Object.values(words(morning(12), later, "vi", { km: 5, startedAt: null })).find((word) => word.animal);
+      expect(pair).toContain(result!.animal);
+    }
+  });
+
+  it("gives a new clue after every stop, about the finalists only once they are known", () => {
+    const own = notes({ finalists: ["soc", "capybara"] });
+    const state = morning(12);
+    for (let i = 8; i < 11; i++)
+      for (const line of linesFor(clueSpot(state.order[i]!, i), wrapFacts(state, own, NO_GPS), own)) {
+        const animal = WRAP_CLUES.find((clue) => clue.id === line.id)!.animal;
+        if (animal) expect(["soc", "capybara"]).toContain(animal);
+      }
   });
 });
 

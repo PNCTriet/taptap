@@ -24,6 +24,8 @@ async function open(page: import("@playwright/test").Page, path: string, drawing
   await page.goto(path);
 }
 
+const TWELVE = ["voi", "huou", "hama", "ngua", "casau", "tegiac", "capybara", "soc", "gaumeo", "huousao", "vooc", "meerkat"];
+
 const SAMPLE = {
   name: "zoo.png",
   mimeType: "image/png",
@@ -83,15 +85,16 @@ test.describe("Off Day ink UI", () => {
   });
 
   test("Finish the walk → confirm → recap, souvenir and persona", async ({ page }) => {
-    await open(page, "/", ["voi"]);
+    await open(page, "/", TWELVE);
     await expect(page.getByTestId("od-map")).toBeVisible();
     await page.getByRole("button", { name: "Finish the walk" }).click();
     await page.getByRole("button", { name: "Confirm" }).click();
     await expect(page).toHaveURL(/\/wrapped$/);
+    await page.getByTestId("od-reveal-next").click();
     await expect(page.getByTestId("wrapped-carousel")).toBeVisible();
-    await expect(page.getByTestId("wrap-slide-5")).toBeAttached();
+    await expect(page.getByTestId("wrap-slide-7")).toBeAttached();
     await page.getByTestId("wrap-save").click();
-    await expect(page.getByTestId("od-save")).toContainText("Save 5 slides");
+    await expect(page.getByTestId("od-save")).toContainText("Save 7 slides");
     await page.getByRole("button", { name: "Close" }).click();
     await page.getByRole("button", { name: "Continue" }).click();
     await expect(page.getByTestId("wrapped-strava")).toBeVisible();
@@ -153,7 +156,7 @@ test.describe("Off Day ink UI", () => {
     expect(stored.drawings.huou.filterId).toBe("booth");
   });
 
-  test("an instant print gets a line by itself, falls into the wrap, and the third one opens it", async ({ page }) => {
+  test("an instant print gets a line by itself, falls into the wrap, and the third one opens the album", async ({ page }) => {
     // A station tag as the first thing opened: the question, then straight to that station's camera.
     await page.goto("/?reset&tag=voi");
     await page.getByTestId("od-intro-go").click();
@@ -178,12 +181,39 @@ test.describe("Off Day ink UI", () => {
     await expect(page.locator('[data-testid="wrap-line-c:hama"]')).toHaveAccessibleName(`Edit the words: ${line}`);
 
     // Editing is a choice: tap a line, write, done.
-    await page.getByTestId("wrap-line-bia").click();
+    await page.getByTestId("wrap-line-album").click();
     await page.getByRole("textbox").fill("our own words");
     await page.getByRole("button", { name: "Done" }).click();
-    await expect(page.getByTestId("wrap-line-bia")).toHaveAccessibleName("Edit the words: our own words");
+    await expect(page.getByTestId("wrap-line-album")).toHaveAccessibleName("Edit the words: our own words");
     await page.reload();
-    await expect(page.getByTestId("wrap-line-bia")).toHaveAccessibleName("Edit the words: our own words");
+    await expect(page.getByTestId("wrap-line-album")).toHaveAccessibleName("Edit the words: our own words");
+
+    // The album is a stop on the way: it saves on its own and leads back to the map.
+    await page.getByTestId("wrap-save").click();
+    await expect(page.getByTestId("od-save")).toContainText("Save 3 slides");
+    await page.getByRole("button", { name: "Close" }).click();
+    await page.getByRole("button", { name: "Keep going" }).click();
+    await expect(page.getByTestId("od-map")).toBeVisible();
+  });
+
+  test("milestones: the album before the last stop, two finalists at 8, the reveal and the wrap at 12", async ({ page }) => {
+    await open(page, "/?tag=soc", TWELVE.slice(0, 7));
+    await page.locator('input[type="file"]').setInputFiles(SAMPLE);
+    await page.getByTestId("od-print-next").click();
+    await page.getByTestId("od-strip-finals").click();
+    const pair = (await page.getByTestId("od-finals").getAttribute("data-pair"))!.split(",");
+    expect(new Set(pair).size).toBe(2);
+    await page.getByTestId("od-finals-album").click();
+    await expect(page.getByTestId("wrapped-carousel")).toBeVisible();
+    await expect(page.getByTestId("od-reveal")).toHaveCount(0);
+
+    await open(page, "/wrapped", TWELVE);
+    await expect(page.getByTestId("od-reveal")).toBeVisible();
+    await page.getByTestId("od-reveal-next").click();
+    await expect(page.getByTestId("wrapped-carousel")).toBeVisible();
+    await page.getByTestId("wrap-slide-7").scrollIntoViewIfNeeded();
+    await page.getByTestId("wrap-reveal-again").click();
+    await expect(page.getByTestId("od-reveal")).toBeVisible();
   });
 
   test("the growing wrap points to the nearest stop on the map", async ({ page }) => {
