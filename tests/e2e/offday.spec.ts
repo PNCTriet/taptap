@@ -83,6 +83,12 @@ test.describe("Off Day ink UI", () => {
     await page.getByRole("button", { name: "Finish the walk" }).click();
     await page.getByRole("button", { name: "Confirm" }).click();
     await expect(page).toHaveURL(/\/wrapped$/);
+    await expect(page.getByTestId("wrapped-carousel")).toBeVisible();
+    await expect(page.getByTestId("wrap-slide-3")).toBeAttached();
+    await page.getByTestId("wrap-save").click();
+    await expect(page.getByTestId("od-save")).toContainText("Save 3 slides");
+    await page.getByRole("button", { name: "Close" }).click();
+    await page.getByRole("button", { name: "Continue" }).click();
     await expect(page.getByTestId("wrapped-strava")).toBeVisible();
     await page.getByRole("button", { name: "Download" }).click();
     await expect(page.getByText("Download as")).toBeVisible();
@@ -109,7 +115,8 @@ test.describe("Off Day ink UI", () => {
     const dialog = page.getByRole("dialog");
     await expect(dialog).toHaveAccessibleName("Take a photo");
     await expect(dialog).toHaveAttribute("data-animal", "voi");
-    await expect(dialog.getByRole("tab", { name: "Frame" })).toHaveAttribute("aria-selected", "true");
+    await expect(dialog.getByRole("tab", { name: "Ticket" })).toHaveAttribute("aria-selected", "true");
+    await expect(dialog.getByTestId("od-template-live")).toBeVisible();
 
     await dialog.getByTestId("od-lang").click();
     await expect(dialog.getByRole("tab", { name: "Khung" })).toBeVisible();
@@ -127,6 +134,18 @@ test.describe("Off Day ink UI", () => {
     const stored = await page.evaluate(() => JSON.parse(localStorage.getItem("taptap_offday_v1") ?? "{}"));
     expect(stored.drawings.voi.photoDataUrl).toMatch(/^data:image\/jpeg;base64,/);
     expect(stored.drawings.voi.filterId).toBe("scatter");
+  });
+
+  test("each stop opens its template: photobooth strip from the library", async ({ page }) => {
+    await open(page, "/?tag=huou", []);
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByRole("tab", { name: "Photobooth" })).toHaveAttribute("aria-selected", "true");
+    await dialog.locator('input[type="file"]').setInputFiles([SAMPLE, SAMPLE]);
+    await expect(page.getByTestId("od-photo-result")).toBeVisible();
+    await page.getByTestId("od-template-save").click();
+    await expect(page.getByTestId("od-save")).toContainText("Save for Instagram");
+    const stored = await page.evaluate(() => JSON.parse(localStorage.getItem("taptap_offday_v1") ?? "{}"));
+    expect(stored.drawings.huou.filterId).toBe("booth");
   });
 
   test("locate button asks for GPS and explains an uncalibrated map", async ({ page, context }) => {

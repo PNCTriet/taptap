@@ -3,12 +3,13 @@
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { useExplorer } from "@/context/explorer-context";
-import { ANIMALS, getSpot, isEgg } from "@/data/offday/animals";
+import { ANIMALS, getSpot, isEgg, type OffdaySpot } from "@/data/offday/animals";
 import { STICKER_SCATTER } from "@/data/offday/stickers";
 import { OFFDAY_BYPASS_MANDATORY_LOGIN } from "@/lib/offday/auth-access";
 import { WRAPPED_PATH } from "@/lib/offday/map";
 import { syncMedia } from "@/lib/offday/media-sync";
 import { pilotLog } from "@/lib/offday/pilot-track";
+import { clearShots } from "@/lib/offday/shots-store";
 import { emptyState, loadState, resetState, saveState, withDrawing, type OffdayDrawing, type OffdayState } from "@/lib/offday/state";
 import { OdLang, OdLogo, OdPill, OdScreen, OdSticker, type Lang, type T } from "./ink";
 import { PhotoStop } from "./photo-stop";
@@ -28,6 +29,14 @@ type Screen =
 
 /** Local stand-in when Google sign-in is not set up (preview builds). */
 const GUEST = { name: "Guest", email: "" };
+
+/** Where this enclosure sits in the visit (1-based), counting it as next when it is new. Null for a hidden spot. */
+function placeOf(state: OffdayState, spot: OffdaySpot): number | null {
+  if (isEgg(spot)) return null;
+  const order = state.order.filter((id) => ANIMALS.some((animal) => animal.id === id));
+  const at = order.indexOf(spot.id);
+  return (at < 0 ? order.length : at) + 1;
+}
 
 function ensureGuestLocalState(loaded: OffdayState): OffdayState {
   if (!OFFDAY_BYPASS_MANDATORY_LOGIN || loaded.user) return loaded;
@@ -64,7 +73,10 @@ export function OffDayApp() {
     const params = new URLSearchParams(window.location.search);
     const resetting = params.has("reset");
     let loaded = resetting ? resetState() : loadState();
-    if (resetting) resetTrack();
+    if (resetting) {
+      resetTrack();
+      void clearShots();
+    }
     const tag = getSpot(params.get("tag"));
 
     if (params.get("auth_error")) {
@@ -231,6 +243,7 @@ export function OffDayApp() {
         <PhotoStop
           key={screen.runId}
           spot={spot}
+          place={placeOf(state, spot)}
           lang={lang}
           onLang={setLang}
           onCancel={() => {
@@ -255,6 +268,8 @@ export function OffDayApp() {
           animal={spot}
           drawing={drawing}
           count={place >= 0 ? `${place + 1}/${ANIMALS.length}` : t({ en: "Hidden spot", vi: "Điểm ẩn" })}
+          place={placeOf(state, spot)}
+          lang={lang}
           t={t}
           onContinue={afterResult}
           onRetake={() => {

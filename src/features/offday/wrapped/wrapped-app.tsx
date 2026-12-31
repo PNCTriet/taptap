@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { OdLang, type Lang } from "@/components/offday/ink";
+import { CarouselScreen } from "@/features/offday/carousel/carousel-screen";
 import { CollectionScreen } from "@/features/offday/wrapped/collection-screen";
 import { wrappedCopy } from "@/features/offday/wrapped/copy";
 import { DownloadDialog } from "@/features/offday/wrapped/download";
@@ -16,9 +17,10 @@ import { loadState, saveState, type OffdayState } from "@/lib/offday/state";
 import { loadTrack, saveTrack, type OffdayTrack } from "@/lib/offday/track";
 import { pageLoadMs, pilotLog } from "@/lib/offday/pilot-track";
 
-type ScreenId = "strava" | "collection" | "titles";
+type DownloadScreen = "strava" | "collection" | "titles";
+type ScreenId = "carousel" | DownloadScreen;
 
-const KIND: Record<ScreenId, WrappedKind> = { strava: "map", collection: "show", titles: "badge" };
+const KIND: Record<DownloadScreen, WrappedKind> = { strava: "map", collection: "show", titles: "badge" };
 function visitorName(state: OffdayState | null): string {
   const name = state?.user?.name ?? "";
   return name === "Guest" ? "" : name;
@@ -30,7 +32,7 @@ export function WrappedApp() {
   const router = useRouter();
   const [state, setState] = useState<OffdayState | null>(null);
   const [demo, setDemo] = useState(false);
-  const [screen, setScreen] = useState<ScreenId>("strava");
+  const [screen, setScreen] = useState<ScreenId>("carousel");
   const [assets, setAssets] = useState<ExportAssets | null>(null);
   const [download, setDownload] = useState<WrappedKind | null>(null);
   const [track, setTrack] = useState<OffdayTrack | null>(null);
@@ -67,7 +69,9 @@ export function WrappedApp() {
   const tour = useMemo(() => (state ? computeTour(state, live) : null), [state, live]);
   const toMap = () => router.push("/?step=map");
   const toProfile = () => router.push("/?step=profile");
-  const openDownload = () => setDownload(KIND[screen]);
+  const openDownload = () => {
+    if (screen !== "carousel") setDownload(KIND[screen]);
+  };
 
   const setName = (name: string) => {
     if (!name || name === visitorName(state)) return;
@@ -85,6 +89,8 @@ export function WrappedApp() {
         <OdLang lang={language} onLang={setLanguage} />
         {!state || !tour ? (
           <p className="od-recap-caption">{copy.opening}</p>
+        ) : screen === "carousel" ? (
+          <CarouselScreen state={state} tour={tour} locale={language} onMap={toMap} onNext={() => setScreen("strava")} />
         ) : screen === "strava" ? (
           <StravaScreen tour={tour} assets={assets} locale={language} onReplay={toMap} onNext={() => setScreen("collection")} onDownload={openDownload} />
         ) : screen === "collection" ? (

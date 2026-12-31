@@ -1,23 +1,27 @@
 "use client";
 
 import type { OffdaySpot } from "@/data/offday/animals";
+import { saveShots } from "@/lib/offday/shots-store";
 import type { OffdayDrawing } from "@/lib/offday/state";
+import { isTemplate } from "@/lib/offday/templates";
 import type { LocalizedText } from "@/types/domain";
 import { PhotoStudio, type PhotoShot } from "./photo-studio";
 
 type Lang = "en" | "vi";
 
 /**
- * The visit at an enclosure or easter egg: take a photo with one of three filters.
+ * The visit at an enclosure or easter egg: take a photo with the template this stop opens, or one of three filters.
  */
 export function PhotoStop({
   spot,
+  place,
   lang,
   onLang,
   onCancel,
   onSubmit,
 }: {
   spot: OffdaySpot;
+  place: number | null;
   lang: Lang;
   onLang: (lang: Lang) => void;
   onCancel: () => void;
@@ -28,15 +32,18 @@ export function PhotoStop({
     <PhotoStudio
       animalId={spot.id}
       animalName={name}
+      shortName={spot.short}
+      place={place}
       lang={lang}
       onLang={onLang}
       onCancel={onCancel}
       onConfirm={(shot: PhotoShot) => {
+        void saveShots(spot.id, { photos: shot.photos, burst: shot.burst });
         onSubmit(spot.id, {
           dataUrl: shot.dataUrl,
           photoDataUrl: shot.dataUrl,
           filterId: shot.mode,
-          frame: shot.mode !== "scatter",
+          frame: shot.mode !== "scatter" && !isTemplate(shot.mode),
           durationSec: 1,
           autoSubmit: false,
           createdAt: new Date().toISOString(),

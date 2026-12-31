@@ -2,8 +2,21 @@
 
 import { useEffect, useRef, useState } from "react";
 import { maskSrc, outlineSrc, stickerSrc } from "@/data/offday/stickers";
+import { loadAnimalArt } from "@/lib/offday/animal-art";
+import { drawCover, loadHandFont, loadPicture, makeCanvas, type Picture } from "@/lib/offday/canvas-kit";
 import { compressPhotoBlob } from "@/lib/offday/drawing";
 import { PHOTO_MODES, renderFilterShot, type PhotoMode } from "@/lib/offday/filters";
+import { cutPerson } from "@/lib/offday/person-segment";
+import {
+  BOOTH_SHOTS,
+  TEMPLATE_H,
+  TEMPLATE_W,
+  isTemplate,
+  loadTemplateArt,
+  paintTemplate,
+  templateFor,
+  type TemplateArt,
+} from "@/lib/offday/templates";
 import type { LocalizedText } from "@/types/domain";
 import { pilotLog } from "@/lib/offday/pilot-track";
 import { OdLang, OdLogo, type Lang } from "./ink";
@@ -11,11 +24,19 @@ import { OdLang, OdLogo, type Lang } from "./ink";
 export interface PhotoShot {
   mode: PhotoMode;
   dataUrl: string;
+  /** Plain photos behind the picture (four for a photobooth strip). */
+  photos: string[];
+  /** The second before the shutter, oldest first. Empty for a library photo. */
+  burst: string[];
 }
 
 interface PhotoStudioProps {
   animalId: string;
   animalName: LocalizedText;
+  /** Printed on the templates. */
+  shortName: LocalizedText;
+  /** 1-based position among the enclosures, null for a hidden spot. */
+  place: number | null;
   lang: Lang;
   onLang: (lang: Lang) => void;
   onCancel: () => void;
@@ -35,6 +56,10 @@ const COPY = {
     close: "Close",
     dialog: "Take a photo",
     zoom: "1x",
+    booth: "Photobooth",
+    ticket: "Ticket",
+    cover: "Cover",
+    making: "Putting it together…",
   },
   vi: {
     frame: "Khung",
@@ -48,8 +73,30 @@ const COPY = {
     close: "Đóng",
     dialog: "Chụp ảnh",
     zoom: "1x",
+    booth: "Photobooth",
+    ticket: "Vé",
+    cover: "Bìa báo",
+    making: "Đang ghép ảnh…",
   },
 } as const;
+
+/** One frame every 130 ms, the last 8 kept: about the second before the shutter. */
+const BURST_EVERY_MS = 130;
+const BURST_KEEP = 8;
+const LIVE_W = 540;
+const LIVE_H = 720;
+const wait = (ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms));
+
+/** Centre 3:4 crop of the camera, mirrored for the front camera. */
+function grab(v: HTMLVideoElement, ctx: CanvasRenderingContext2D, w: number, h: number, mirror: boolean) {
+  ctx.save();
+  if (mirror) {
+    ctx.translate(w, 0);
+    ctx.scale(-1, 1);
+  }
+  drawCover(ctx, { el: v, w: v.videoWidth, h: v.videoHeight }, 0, 0, w, h, 0.5);
+  ctx.restore();
+}
 
 const FRAME_IDS = ["huou", "voi", "ngua", "soc", "gaumeo"];
 const SCATTER = [
@@ -61,8 +108,13 @@ const SCATTER = [
   { id: "hama", left: "0%", top: "42%", size: 56, rot: -10 },
 ];
 
-export function PhotoStudio({ animalId, animalName, lang, onLang, onCancel, onConfirm }: PhotoStudioProps) {
-  const [mode, setMode] = useState<PhotoMode>("frame");
+export function PhotoStudio({ animalId, animalName, shortName, place, lang, onLang, onCancel, onConfirm }: PhotoStudioProps) {
+  const template = templateFor(animalId);
+  const [mode, setMode] = useState<PhotoMode>(template);
+  const [count, setCount] = useState<number | null>(null);
+  const [flash, setFlash] = useState(0);
+  const [art, setArt] = useState<TemplateArt | null>(null);
+  const [openedAt] = useState(() => new Date());
   const [facing, setFacing] = useState<"user" | "environment">("user");
   const [camError, setCamError] = useState(false);
   const [camReady, setCamReady] = useState(false);
@@ -72,8 +124,71 @@ export function PhotoStudio({ animalId, animalName, lang, onLang, onCancel, onCo
   const streamRef = useRef<MediaStream | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const name = lang === "vi" ? animalName.vi : animalName.en;
+  const short = lang === "vi" ? shortName.vi : shortName.en;
   const mask = maskSrc(animalId);
   const outline = outlineSrc(animalId);
+  const liveRef = useRef<HTMLCanvasElement>(null);
+  const boothRef = useRef<Picture[]>([]);
+  const burstRef = useRef<HTMLCanvasElement[]>([]);
+  const aliveRef = useRef(true);
+  const onTemplate = isTemplate(mode);
+
+  useEffect(() => {
+    aliveRef.current = true;
+    return () => {
+      aliveRef.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    void Promise.all([loadTemplateArt(loadAnimalArt(animalId)), loadHandFont()]).then(([loaded]) => {
+      if (active) setArt(loaded);
+    });
+    return () => {
+      active = false;
+    };
+  }, [animalId]);
+
+  // The last second of the camera, for the moving wrap. Stays on the phone.
+  useEffect(() => {
+    if (!camReady) return;
+    burstRef.current = [];
+    const id = window.setInterval(() => {
+      const v = videoRef.current;
+      if (!v?.videoWidth) return;
+      const kept = burstRef.current;
+      const spare = kept.length >= BURST_KEEP ? kept.shift()! : makeCanvas(360, 480)?.canvas;
+      const ctx = spare?.getContext("2d");
+      if (!spare || !ctx) return;
+      grab(v, ctx, spare.width, spare.height, facing === "user");
+      kept.push(spare);
+    }, BURST_EVERY_MS);
+    return () => window.clearInterval(id);
+  }, [camReady, facing]);
+
+  // Live view of a template: the same painter that makes the saved picture.
+  useEffect(() => {
+    if (!isTemplate(mode) || !art) return;
+    const ctx = liveRef.current?.getContext("2d");
+    const frame = makeCanvas(LIVE_W, LIVE_H);
+    if (!ctx || !frame) return;
+    let raf = 0;
+    const tick = () => {
+      raf = requestAnimationFrame(tick);
+      const v = videoRef.current;
+      let now: Picture | null = null;
+      if (v?.videoWidth) {
+        grab(v, frame.ctx, LIVE_W, LIVE_H, facing === "user");
+        now = { el: frame.canvas, w: LIVE_W, h: LIVE_H };
+      }
+      const photos = mode === "booth" ? [...boothRef.current, ...(boothRef.current.length < BOOTH_SHOTS ? [now] : [])] : [now];
+      ctx.setTransform(0.5, 0, 0, 0.5, 0, 0);
+      paintTemplate(ctx, mode, art, { name: short, at: openedAt, place, locale: lang }, photos);
+    };
+    tick();
+    return () => cancelAnimationFrame(raf);
+  }, [mode, art, facing, short, place, lang, openedAt]);
 
   useEffect(() => {
     let active = true;
@@ -112,56 +227,80 @@ export function PhotoStudio({ animalId, animalName, lang, onLang, onCancel, onCo
     };
   }, [facing, animalId]);
 
-  const finish = async (src: string) => {
-    setBusy(true);
-    try {
-      const url = await renderFilterShot(src, animalId, mode);
-      onConfirm({ mode, dataUrl: url });
-    } finally {
-      setBusy(false);
-    }
+  /** Builds the saved picture. The plain photos and the burst go along for the wrap. */
+  const finish = async (photos: string[], burst: string[]) => {
+    let dataUrl = photos[0]!;
+    if (isTemplate(mode)) {
+      const made = makeCanvas(TEMPLATE_W, TEMPLATE_H);
+      const loaded = await Promise.all(photos.map(loadPicture));
+      const person = mode === "cover" ? await cutPerson(photos[0]!) : null;
+      if (made && art) {
+        paintTemplate(made.ctx, mode, art, { name: short, at: new Date(), place, locale: lang }, loaded, 0, person);
+        dataUrl = made.canvas.toDataURL("image/jpeg", 0.86);
+      }
+    } else dataUrl = await renderFilterShot(photos[0]!, animalId, mode);
+    if (aliveRef.current) onConfirm({ mode, dataUrl, photos, burst });
+  };
+
+  const snapOne = (width: number): string | null => {
+    const v = videoRef.current;
+    const made = v?.videoWidth ? makeCanvas(width, (width * 4) / 3) : null;
+    if (!v || !made) return null;
+    grab(v, made.ctx, made.canvas.width, made.canvas.height, facing === "user");
+    setFlash((n) => n + 1);
+    return made.canvas.toDataURL("image/jpeg", 0.88);
   };
 
   const snapPhoto = async () => {
-    const v = videoRef.current;
-    if (!v || !v.videoWidth || !v.videoHeight || busy) return;
+    if (busy || !camReady) return;
     setBusy(true);
     try {
-      const c = document.createElement("canvas");
-      const targetRatio = 3 / 4;
-      let sw = v.videoWidth;
-      let sh = v.videoHeight;
-      if (sw / sh > targetRatio) sw = sh * targetRatio;
-      else sh = sw / targetRatio;
-      c.width = Math.round(sw);
-      c.height = Math.round(sh);
-      const ctx = c.getContext("2d");
-      if (!ctx) return;
-      const sx = (v.videoWidth - sw) / 2;
-      const sy = (v.videoHeight - sh) / 2;
-      if (facing === "user") {
-        ctx.translate(c.width, 0);
-        ctx.scale(-1, 1);
+      const shots: string[] = [];
+      if (mode === "booth") {
+        boothRef.current = [];
+        for (let i = 0; i < BOOTH_SHOTS; i++) {
+          for (let left = i === 0 ? 3 : 2; left > 0; left--) {
+            setCount(left);
+            await wait(700);
+            if (!aliveRef.current) return;
+          }
+          setCount(null);
+          const shot = snapOne(720);
+          if (!shot) return;
+          shots.push(shot);
+          const pic = await loadPicture(shot);
+          if (pic) boothRef.current = [...boothRef.current, pic];
+          await wait(350);
+        }
+      } else {
+        const shot = snapOne(1080);
+        if (shot) shots.push(shot);
       }
-      ctx.drawImage(v, sx, sy, sw, sh, 0, 0, c.width, c.height);
-      const blob = await new Promise<Blob | null>((resolve) => c.toBlob(resolve, "image/jpeg", 0.92));
-      const compressed = blob ? await compressPhotoBlob(blob) : c.toDataURL("image/jpeg", 0.88);
-      if (compressed) await finish(compressed);
+      if (!shots.length) return;
+      const burst = mode === "booth" ? [] : burstRef.current.map((c) => c.toDataURL("image/jpeg", 0.72));
+      await finish(shots, burst);
     } finally {
-      setBusy(false);
+      if (aliveRef.current) {
+        boothRef.current = [];
+        setCount(null);
+        setBusy(false);
+      }
     }
   };
 
   const onPickFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+    const files = [...(e.target.files ?? [])].slice(0, mode === "booth" ? BOOTH_SHOTS : 1);
     e.target.value = "";
-    if (!file || busy) return;
+    if (!files.length || busy) return;
     setBusy(true);
     try {
-      const compressed = await compressPhotoBlob(file);
-      if (compressed) await finish(compressed);
+      const picked = (await Promise.all(files.map((file) => compressPhotoBlob(file)))).filter(Boolean);
+      if (!picked.length) return;
+      // Fewer than four from the library: repeat them down the strip.
+      const photos = mode === "booth" ? Array.from({ length: BOOTH_SHOTS }, (_, i) => picked[i % picked.length]!) : picked;
+      await finish(photos, []);
     } finally {
-      setBusy(false);
+      if (aliveRef.current) setBusy(false);
     }
   };
 
@@ -175,9 +314,9 @@ export function PhotoStudio({ animalId, animalName, lang, onLang, onCancel, onCo
         <OdLang lang={lang} onLang={onLang} />
       </div>
 
-      <input ref={fileRef} type="file" accept="image/*" className="sr-only" onChange={(e) => void onPickFile(e)} />
+      <input ref={fileRef} type="file" accept="image/*" multiple={mode === "booth"} className="sr-only" onChange={(e) => void onPickFile(e)} />
 
-      <div className={`od-cam-view${mode === "mask" ? " is-mask" : ""}`}>
+      <div className={`od-cam-view${mode === "mask" ? " is-mask" : ""}${onTemplate ? " is-template" : ""}`}>
         {mode === "mask" ? <div className="od-cam-mask" aria-hidden /> : null}
         <video
           ref={videoRef}
@@ -228,6 +367,19 @@ export function PhotoStudio({ animalId, animalName, lang, onLang, onCancel, onCo
             ))}
           </div>
         ) : null}
+        {onTemplate ? (
+          <canvas ref={liveRef} className="od-cam-live" width={TEMPLATE_W / 2} height={TEMPLATE_H / 2} data-testid="od-template-live" data-template={mode} aria-hidden />
+        ) : null}
+        {flash ? <div key={flash} className="od-cam-flash" aria-hidden /> : null}
+        {count !== null ? (
+          <div className="od-cam-count" role="status">
+            {count}
+          </div>
+        ) : busy && mode !== "booth" ? (
+          <div className="od-cam-empty">
+            <p>{copy.making}</p>
+          </div>
+        ) : null}
         {!camReady ? (
           <div className="od-cam-empty">
             <p>{camError ? copy.camOff : copy.camWait}</p>
@@ -236,20 +388,21 @@ export function PhotoStudio({ animalId, animalName, lang, onLang, onCancel, onCo
       </div>
 
       <div className="od-cam-filters" role="tablist" aria-label={copy.dialog}>
-        {PHOTO_MODES.map((id) => (
+        {[template, ...PHOTO_MODES].map((id) => (
           <button
             key={id}
             type="button"
             role="tab"
             aria-selected={mode === id}
-            data-testid={id === "frame" ? "od-photo-mode-pose" : id === "scatter" ? "od-photo-mode-collage" : "od-photo-mode-mask"}
+            disabled={busy}
+            data-testid={isTemplate(id) ? "od-photo-mode-template" : id === "frame" ? "od-photo-mode-pose" : id === "scatter" ? "od-photo-mode-collage" : "od-photo-mode-mask"}
             className={mode === id ? "is-on" : undefined}
             onClick={() => {
               setMode(id);
               pilotLog("filter_chosen", { stationId: animalId, step: "camera", payload: { filterId: id } });
             }}
           >
-            {id === "frame" ? copy.frame : id === "mask" ? copy.mask : copy.scatter}
+            {copy[id]}
           </button>
         ))}
       </div>
