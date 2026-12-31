@@ -6,7 +6,7 @@ import { usePrefersReducedMotion } from "@/components/ui/use-reduced-motion";
 import { layoutWrap, tapsOf } from "@/features/offday/carousel/layout";
 import { LineSheet } from "@/features/offday/carousel/line-sheet";
 import { paintSlide, slideLayers, type SlideLayers } from "@/features/offday/carousel/paint";
-import { SLIDE_H, SLIDE_W } from "@/features/offday/carousel/plan";
+import { ERASED_S, SLIDE_H, SLIDE_W } from "@/features/offday/carousel/plan";
 import { RevealView } from "@/features/offday/carousel/reveal-view";
 import { SaveDialog, type SaveJob } from "@/features/offday/carousel/save-dialog";
 import { arrange, loadWrapPhotos, type WrapPhotos, type WrapScene } from "@/features/offday/carousel/scene";
@@ -139,7 +139,8 @@ export function CarouselScreen({
     const layers: SlideLayers[] = [];
     let raf = 0;
     let last = 0;
-    const started = performance.now();
+    // Each slide starts empty when it comes into view, so swiping always shows it being made.
+    const cameIn: (number | null)[] = [];
     const paint = (now: number) => {
       if (!reduced) raf = requestAnimationFrame(paint);
       if (now - last < 1000 / 31) return;
@@ -148,11 +149,15 @@ export function CarouselScreen({
       if (!strip) return;
       const place = strip.scrollLeft / Math.max(1, strip.clientWidth);
       for (let i = 0; i < scene.plan.slides; i++) {
-        if (!reduced && Math.abs(i - place) >= 1) continue;
+        if (!reduced && Math.abs(i - place) >= 1) {
+          cameIn[i] = null;
+          continue;
+        }
         const ctx = canvasRefs.current[i]?.getContext("2d");
         if (!ctx) continue;
         layers[i] ??= slideLayers(scene, i, VIEW, locale);
-        paintSlide(ctx, scene, layers[i]!, reduced ? 0 : Math.max(0, now - started) / 1000, VIEW);
+        const since = (cameIn[i] ??= now);
+        paintSlide(ctx, scene, layers[i]!, reduced ? 0 : ERASED_S + (now - since) / 1000, VIEW);
       }
     };
     if (reduced) paint(1000);

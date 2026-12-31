@@ -465,9 +465,10 @@
 
 /* Save for Instagram */
 .od-save-shade { position: fixed; inset: 0; z-index: 79; background: rgba(28, 28, 30, 0.6); }
+.od-save { color: #111; }
 .od-save p { margin: 0; font-size: 18px; line-height: 24px; }
 .od-save .od-save-tip { margin: 10px 0 14px; font-size: 14px; line-height: 20px; }
-.od-save .od-ink-dl-opts button { padding: 0 8px; background: #fff; line-height: 1.2; }
+.od-save .od-ink-dl-opts button { padding: 0 8px; background: #fff; color: #111; line-height: 1.2; }
 .od-save .od-ink-dl-opts button:disabled { opacity: 0.4; cursor: default; }
 .od-save-bar { height: 22px; margin: 18px 0 6px; border: 3px solid #111; border-radius: 12px; overflow: hidden; background: #fff; }
 .od-save-bar span { display: block; height: 100%; background: #111; transition: width 0.15s linear; }

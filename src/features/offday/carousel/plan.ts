@@ -5,6 +5,8 @@
 export const SLIDE_W = 1080;
 export const SLIDE_H = 1350;
 export const LOOP_S = 6;
+/** Where in the loop the slide is empty and about to be made again. */
+export const ERASED_S = 0.75;
 export const FPS = 30;
 const MID_MAX = 4;
 
