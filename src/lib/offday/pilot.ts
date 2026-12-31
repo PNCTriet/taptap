@@ -39,6 +39,7 @@ export const PILOT_EVENT_TYPES = [
   "photo_save",
   "map_open",
   "nfc_photo_open",
+  "milestone",
   "wrap_open",
   "wrap_download",
   "client_error",

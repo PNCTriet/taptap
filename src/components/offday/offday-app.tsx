@@ -1,31 +1,45 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useExplorer } from "@/context/explorer-context";
 import { ANIMALS, getSpot, isEgg, type OffdaySpot } from "@/data/offday/animals";
 import { STICKER_SCATTER } from "@/data/offday/stickers";
+import { computeTour } from "@/features/offday/wrapped/tour";
 import { OFFDAY_BYPASS_MANDATORY_LOGIN } from "@/lib/offday/auth-access";
 import { WRAPPED_PATH } from "@/lib/offday/map";
 import { syncMedia } from "@/lib/offday/media-sync";
 import { pilotLog } from "@/lib/offday/pilot-track";
 import { clearShots } from "@/lib/offday/shots-store";
 import { emptyState, loadState, resetState, saveState, withDrawing, type OffdayDrawing, type OffdayState } from "@/lib/offday/state";
+import { readPilotGroup, rememberPilotGroup, showsNewWrap } from "@/lib/offday/pilot-group";
+import { addRetake, clearNotes } from "@/lib/offday/wrap-notes";
 import { OdLang, OdLogo, OdPill, OdScreen, OdSticker, type Lang, type T } from "./ink";
+import { FinalsScreen } from "./finals-screen";
+import { IntroScreen } from "./intro-screen";
 import { PhotoStop } from "./photo-stop";
 import { PersonalMap } from "./personal-map";
+import { PrintResult } from "./print-result";
 import { ProfileScreen } from "./profile-screen";
 import { ResultScreen } from "./result-screen";
 import { useAdminMap } from "./use-admin-map";
+import { hasLang, useLang } from "./use-lang";
 import { useTrackRecorder } from "./use-track";
+import { WrapStrip } from "./wrap-strip";
 
 type Screen =
   | { name: "loading" }
+  /** The question the walk answers, once, before wherever the link was going. */
+  | { name: "intro"; next: Screen }
   | { name: "profile" }
   | { name: "photo"; animalId: string; runId: number }
   | { name: "result"; animalId: string }
+  /** The growing wrap. `added` is the print that falls in; none when opened from the map. */
+  | { name: "strip"; added: string | null }
+  /** The eighth stop: two animals left. */
+  | { name: "finals" }
   | { name: "login" }
-  | { name: "map" };
+  | { name: "map"; to?: string };
 
 /** Local stand-in when Google sign-in is not set up (preview builds). */
 const GUEST = { name: "Guest", email: "" };
@@ -51,7 +65,7 @@ function ensureGuestLocalState(loaded: OffdayState): OffdayState {
  */
 export function OffDayApp() {
   const { isAuthenticated, isSupabaseConfigured, signInWithGoogle, signOut, user, authError, hydrated } = useExplorer();
-  const [lang, setLang] = useState<Lang>("en");
+  const [lang, setLang] = useLang();
   const t: T = (text) => text[lang];
   const router = useRouter();
   const [state, setState] = useState<OffdayState>(emptyState);
@@ -66,8 +80,13 @@ export function OffDayApp() {
   };
 
   const admin = useAdminMap();
-  const recording = Boolean(state.user) && (screen.name === "map" || screen.name === "photo" || screen.name === "result" || screen.name === "profile");
+  const recording = Boolean(state.user) && (screen.name === "map" || screen.name === "photo" || screen.name === "result" || screen.name === "strip" || screen.name === "finals" || screen.name === "profile");
   const { track, reset: resetTrack } = useTrackRecorder(recording);
+  /** What the lines may say about the walk so far. Same sum as on the wrap, so the two never disagree. */
+  const walk = useMemo(() => {
+    const tour = computeTour(state, { track, affine: admin.affine });
+    return { km: tour.source === "gps" ? tour.distanceMeters / 1000 : null, startedAt: track?.startedAt ?? null };
+  }, [state, track, admin.affine]);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -76,35 +95,41 @@ export function OffDayApp() {
     if (resetting) {
       resetTrack();
       void clearShots();
+      clearNotes();
     }
     const tag = getSpot(params.get("tag"));
+    // The tracker also does this, but only after this screen has chosen what to show.
+    rememberPilotGroup(params.get("g"));
+    if (showsNewWrap(readPilotGroup()) && !hasLang() && navigator.language.startsWith("vi")) setLang("vi");
+    const fresh = !loaded.onboarded && !loaded.order.length && showsNewWrap(readPilotGroup());
+    const begin = (next: Screen) => setScreen(fresh ? { name: "intro", next } : next);
 
     if (params.get("auth_error")) {
       loaded = ensureGuestLocalState(loaded);
       setState(loaded);
-      setScreen(OFFDAY_BYPASS_MANDATORY_LOGIN ? { name: "map" } : { name: "login" });
+      begin(OFFDAY_BYPASS_MANDATORY_LOGIN ? { name: "map" } : { name: "login" });
       setSignInError("callback_failed");
     } else if (params.get("step") === "profile" && (loaded.user || OFFDAY_BYPASS_MANDATORY_LOGIN)) {
       loaded = ensureGuestLocalState(loaded);
       setState(loaded);
-      setScreen({ name: "profile" });
+      begin({ name: "profile" });
     } else if (tag) {
       if (loaded.user || OFFDAY_BYPASS_MANDATORY_LOGIN) {
         loaded = ensureGuestLocalState(loaded);
         setState(loaded);
-        setScreen({ name: "photo", animalId: tag.id, runId: Date.now() });
+        begin({ name: "photo", animalId: tag.id, runId: Date.now() });
       } else {
         setState(loaded);
         setPendingTag(tag.id);
-        setScreen({ name: "login" });
+        begin({ name: "login" });
       }
     } else if (loaded.user || OFFDAY_BYPASS_MANDATORY_LOGIN) {
       loaded = ensureGuestLocalState(loaded);
       setState(loaded);
-      setScreen({ name: "map" });
+      begin({ name: "map" });
     } else {
       setState(loaded);
-      setScreen({ name: "login" });
+      begin({ name: "login" });
     }
     if (params.has("tag") || params.has("step") || params.has("auth_error") || params.has("reset")) {
       window.history.replaceState(null, "", window.location.pathname);
@@ -171,16 +196,17 @@ export function OffDayApp() {
     [update]
   );
 
-  const afterResult = () => {
+  const afterResult = (added: string) => {
+    const next: Screen = showsNewWrap(readPilotGroup()) ? { name: "strip", added } : { name: "map" };
     if (OFFDAY_BYPASS_MANDATORY_LOGIN) {
       if (!state.user && !isAuthenticated) {
         update((s) => ({ ...s, user: s.user ?? GUEST }));
       }
-      setScreen({ name: "map" });
+      setScreen(next);
       return;
     }
     if (!state.user && !isAuthenticated) setScreen({ name: "login" });
-    else setScreen({ name: "map" });
+    else setScreen(next);
   };
 
   const signIn = async () => {
@@ -213,6 +239,18 @@ export function OffDayApp() {
   switch (screen.name) {
     case "loading":
       content = null;
+      break;
+    case "intro":
+      content = (
+        <IntroScreen
+          lang={lang}
+          onLang={setLang}
+          onStart={() => {
+            update((s) => ({ ...s, onboarded: true }));
+            setScreen(screen.next.name === "photo" ? { ...screen.next, runId: Date.now() } : screen.next);
+          }}
+        />
+      );
       break;
     case "profile":
       content = (
@@ -263,7 +301,24 @@ export function OffDayApp() {
       const spot = getSpot(screen.animalId);
       const drawing = state.drawings[screen.animalId];
       const place = spot && !isEgg(spot) ? state.order.filter((id) => ANIMALS.some((animal) => animal.id === id)).indexOf(spot.id) : -1;
-      content = spot && drawing ? (
+      const retake = () => {
+        pilotLog("retake", { stationId: screen.animalId, step: "result" });
+        addRetake(screen.animalId);
+        startPhoto(screen.animalId);
+      };
+      const notice = saveNote ? t({ en: "This phone could not store it. The photo is still on screen.", vi: "Máy không lưu được. Ảnh vẫn ở trên màn hình." }) : null;
+      content = spot && drawing?.filterId === "print" ? (
+        <PrintResult
+          spot={spot}
+          state={state}
+          walk={walk}
+          heading={place >= 0 ? `${t(spot.short)} · ${place + 1}/${ANIMALS.length}` : t(spot.short)}
+          lang={lang}
+          onContinue={() => afterResult(spot.id)}
+          onRetake={retake}
+          notice={notice}
+        />
+      ) : spot && drawing ? (
         <ResultScreen
           animal={spot}
           drawing={drawing}
@@ -271,16 +326,29 @@ export function OffDayApp() {
           place={placeOf(state, spot)}
           lang={lang}
           t={t}
-          onContinue={afterResult}
-          onRetake={() => {
-            pilotLog("retake", { stationId: spot.id, step: "result" });
-            startPhoto(spot.id);
-          }}
-          notice={saveNote ? t({ en: "This phone could not store it. The photo is still on screen.", vi: "Máy không lưu được. Ảnh vẫn ở trên màn hình." }) : null}
+          onContinue={() => afterResult(spot.id)}
+          onRetake={retake}
+          notice={notice}
         />
       ) : null;
       break;
     }
+    case "strip":
+      content = (
+        <WrapStrip
+          state={state}
+          added={screen.added}
+          walk={walk}
+          lang={lang}
+          onMap={(to) => setScreen({ name: "map", to })}
+          onOpen={() => router.push(WRAPPED_PATH)}
+          onFinals={() => setScreen({ name: "finals" })}
+        />
+      );
+      break;
+    case "finals":
+      content = <FinalsScreen state={state} walk={walk} lang={lang} onAlbum={() => router.push(WRAPPED_PATH)} onNext={() => setScreen({ name: "map" })} />;
+      break;
     case "login":
       content = (
         <Login
@@ -301,6 +369,8 @@ export function OffDayApp() {
           lang={lang}
           onLang={setLang}
           onOpen={startPhoto}
+          heading={screen.to}
+          onWrap={showsNewWrap(readPilotGroup()) ? () => setScreen({ name: "strip", added: null }) : undefined}
           admin={admin}
           track={track}
           onProfile={() => setScreen({ name: "profile" })}

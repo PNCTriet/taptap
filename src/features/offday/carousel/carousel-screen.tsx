@@ -3,17 +3,56 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { OdLogo, OdPill } from "@/components/offday/ink";
 import { usePrefersReducedMotion } from "@/components/ui/use-reduced-motion";
+import { layoutWrap, tapsOf } from "@/features/offday/carousel/layout";
+import { LineSheet } from "@/features/offday/carousel/line-sheet";
 import { paintSlide, slideLayers, type SlideLayers } from "@/features/offday/carousel/paint";
 import { SLIDE_H, SLIDE_W } from "@/features/offday/carousel/plan";
+import { RevealView } from "@/features/offday/carousel/reveal-view";
 import { SaveDialog, type SaveJob } from "@/features/offday/carousel/save-dialog";
-import { loadWrapScene, readCover, saveCover, type WrapScene } from "@/features/offday/carousel/scene";
+import { arrange, loadWrapPhotos, type WrapPhotos, type WrapScene } from "@/features/offday/carousel/scene";
 import type { OffdayTour } from "@/features/offday/wrapped/tour";
 import type { OffdayState } from "@/lib/offday/state";
 import { pilotLog } from "@/lib/offday/pilot-track";
+import { loadNotes, saveNotes, type WrapNotes } from "@/lib/offday/wrap-notes";
+import { nextLine, wrapSpots } from "@/lib/offday/wrap-words";
 
 const COPY = {
-  vi: { head: "Wrap của bạn xong rồi nè,\nvuốt qua coi thử!", making: "Đang ghép wrap từ ảnh của bạn…", strip: "Wrap của bạn, vuốt ngang để xem", prev: "Slide trước", next: "Slide sau", save: "Lưu đăng IG", more: "Tiếp tục", map: "Về bản đồ", swap: "Đổi ảnh bìa" },
-  en: { head: "Your wrap is ready,\nswipe through it!", making: "Putting your photos together…", strip: "Your wrap, swipe sideways", prev: "Previous slide", next: "Next slide", save: "Save for IG", more: "Continue", map: "Back to the map", swap: "Change cover photo" },
+  vi: {
+    head: "Wrap của bạn xong rồi nè,\nvuốt qua coi thử!",
+    making: "Đang ghép wrap từ ảnh của bạn…",
+    strip: "Wrap của bạn, vuốt ngang để xem",
+    prev: "Slide trước",
+    next: "Slide sau",
+    save: "Lưu đăng IG",
+    more: "Tiếp tục",
+    map: "Về bản đồ",
+    swap: "Đổi ảnh bìa",
+    lines: "Đổi câu khác",
+    edit: "Sửa câu",
+    keep: "Ảnh chỉ nằm trên máy này. Nhớ lưu trước khi về nha.",
+    hint: "Chạm vào câu nào cũng sửa được.",
+    album: "Album của bạn nè,\nvuốt qua coi thử!",
+    again: "Xem lại lúc lật",
+    walk: "Đi tiếp",
+  },
+  en: {
+    head: "Your wrap is ready,\nswipe through it!",
+    making: "Putting your photos together…",
+    strip: "Your wrap, swipe sideways",
+    prev: "Previous slide",
+    next: "Next slide",
+    save: "Save for IG",
+    more: "Continue",
+    map: "Back to the map",
+    swap: "Change cover photo",
+    lines: "Change the words",
+    edit: "Edit the words",
+    keep: "Your photos are only on this phone. Save before you go.",
+    hint: "Tap any words to edit them.",
+    album: "Here is your album,\nswipe through it!",
+    again: "Watch the reveal",
+    walk: "Keep going",
+  },
 } as const;
 
 /** Slides are drawn at this share of 1080x1350 on screen; files are always full size. */
@@ -24,48 +63,79 @@ export function CarouselScreen({
   state,
   tour,
   locale,
+  album = false,
+  reveal = false,
   onMap,
   onNext,
 }: {
   state: OffdayState;
   tour: OffdayTour;
   locale: "en" | "vi";
+  /** Open before the end of the walk: photos only, the result stays secret. */
+  album?: boolean;
+  /** Plays the moment the visitor finds out which animal they are, before the wrap. */
+  reveal?: boolean;
   onMap: () => void;
   onNext: () => void;
 }) {
   const copy = COPY[locale];
   const reduced = usePrefersReducedMotion();
-  const [loaded, setLoaded] = useState<WrapScene | null>(null);
-  const [coverId, setCoverId] = useState<string | null>(null);
+  const [photos, setPhotos] = useState<WrapPhotos | null>(null);
+  const [notes, setNotes] = useState<WrapNotes | null>(null);
+  const [editing, setEditing] = useState<string | null>(null);
   const [at, setAt] = useState(0);
+  const [revealing, setRevealing] = useState(reveal);
   const [job, setJob] = useState<SaveJob | null>(null);
   const stripRef = useRef<HTMLDivElement>(null);
   const canvasRefs = useRef<(HTMLCanvasElement | null)[]>([]);
 
-  const stops = useMemo(() => loaded?.plan.mids.flat() ?? [], [loaded]);
-  const scene = useMemo<WrapScene | null>(() => (loaded ? { ...loaded, coverId: coverId ?? loaded.coverId } : null), [loaded, coverId]);
+  const scene = useMemo<WrapScene | null>(() => (photos && notes ? arrange(photos, notes, locale, album) : null), [photos, notes, locale, album]);
+  const layout = useMemo(() => (scene ? layoutWrap(scene, locale) : []), [scene, locale]);
 
   useEffect(() => {
     let active = true;
-    void loadWrapScene(state, tour).then((next) => {
+    void loadWrapPhotos(state, tour).then((next) => {
       if (!active) return;
-      setCoverId(readCover(next.plan.mids.flat()));
-      setLoaded(next);
+      setNotes(loadNotes());
+      setPhotos(next);
     });
     return () => {
       active = false;
     };
   }, [state, tour]);
 
+  // The album keeps its title, so the wrap at the end can open with another one.
+  const title = album ? scene?.words.album?.id : null;
+  useEffect(() => {
+    if (!title || !notes || notes.picks.album === title) return;
+    const next = { ...notes, picks: { ...notes.picks, album: title } };
+    setNotes(next);
+    saveNotes(next);
+  }, [title, notes]);
+
+  const change = (next: WrapNotes) => {
+    setNotes(next);
+    saveNotes(next);
+  };
+
   const swapCover = () => {
-    const next = stops[(stops.indexOf(scene?.coverId ?? "") + 1) % stops.length]!;
-    setCoverId(next);
-    saveCover(next);
+    if (!scene || !notes) return;
+    change({ ...notes, cover: scene.order[(scene.order.indexOf(scene.coverId ?? "") + 1) % scene.order.length]! });
+  };
+
+  /** Another true line for each of these spots. */
+  const swapLines = (keys: string[]) => {
+    if (!photos || !notes || !scene) return;
+    let next = notes;
+    for (const spot of wrapSpots(scene.order, scene.plan.mids.length, album)) {
+      if (keys.includes(spot.key)) next = nextLine(spot, arrange(photos, next, locale, album).words, photos.facts(next), next) ?? next;
+    }
+    change(next);
   };
 
   // Only the slides in view are painted. The loop pauses while files are being made.
   useEffect(() => {
-    if (!scene || job) return;
+    if (!scene || job || editing || revealing) return;
     const layers: SlideLayers[] = [];
     let raf = 0;
     let last = 0;
@@ -81,14 +151,14 @@ export function CarouselScreen({
         if (!reduced && Math.abs(i - place) >= 1) continue;
         const ctx = canvasRefs.current[i]?.getContext("2d");
         if (!ctx) continue;
-        layers[i] ??= slideLayers(scene, i, VIEW);
-        paintSlide(ctx, scene, layers[i]!, i, reduced ? 0 : Math.max(0, now - started) / 1000, VIEW, locale);
+        layers[i] ??= slideLayers(scene, i, VIEW, locale);
+        paintSlide(ctx, scene, layers[i]!, reduced ? 0 : Math.max(0, now - started) / 1000, VIEW);
       }
     };
     if (reduced) paint(1000);
     else raf = requestAnimationFrame(paint);
     return () => cancelAnimationFrame(raf);
-  }, [scene, reduced, locale, job]);
+  }, [scene, reduced, locale, job, editing, revealing]);
 
   const slides = useMemo(() => (scene ? Array.from({ length: scene.plan.slides }, (_, i) => i) : []), [scene]);
 
@@ -102,23 +172,24 @@ export function CarouselScreen({
   const save = () => {
     if (!scene) return;
     setJob({
-      stem: "offday-wrap",
+      stem: album ? "offday-album" : "offday-wrap",
       paints: slides.map((i) => {
         let layers: SlideLayers | null = null;
         return (ctx: CanvasRenderingContext2D, t: number) => {
-          layers ??= slideLayers(scene, i, 1);
-          paintSlide(ctx, scene, layers, i, t, 1, locale);
+          layers ??= slideLayers(scene, i, 1, locale);
+          paintSlide(ctx, scene, layers, t, 1);
         };
       }),
     });
   };
 
+  if (revealing && scene) return <RevealView scene={scene} locale={locale} onDone={() => setRevealing(false)} />;
   return (
-    <div className="od-ink od-recap od-wrap" data-testid="wrapped-carousel" data-cover={scene?.coverId ?? undefined}>
+    <div className="od-ink od-recap od-wrap" data-testid="wrapped-carousel" data-album={album || undefined} data-cover={scene?.coverId ?? undefined}>
       <div className="od-recap-head">
         <OdLogo />
       </div>
-      <h1 className="od-wrap-head">{scene ? copy.head : copy.making}</h1>
+      <h1 className="od-wrap-head">{scene ? (album ? copy.album : copy.head) : copy.making}</h1>
       <div
         ref={stripRef}
         className="od-wrap-strip"
@@ -128,15 +199,26 @@ export function CarouselScreen({
         onScroll={(e) => setAt(Math.round(e.currentTarget.scrollLeft / Math.max(1, e.currentTarget.clientWidth)))}
       >
         {slides.map((i) => (
-          <canvas
-            key={i}
-            ref={(el) => {
-              canvasRefs.current[i] = el;
-            }}
-            width={SLIDE_W * VIEW}
-            height={SLIDE_H * VIEW}
-            data-testid={`wrap-slide-${i + 1}`}
-          />
+          <div key={i} className="od-wrap-slide">
+            <canvas
+              ref={(el) => {
+                canvasRefs.current[i] = el;
+              }}
+              width={SLIDE_W * VIEW}
+              height={SLIDE_H * VIEW}
+              data-testid={`wrap-slide-${i + 1}`}
+            />
+            {tapsOf(layout[i]!).map((tap) => (
+              <button
+                key={`${tap.key}-${tap.part}`}
+                type="button"
+                aria-label={`${copy.edit}: ${(scene?.words[tap.key]?.text[tap.part] ?? "").replace(/\n/g, " ")}`}
+                data-testid={`wrap-line-${tap.key}`}
+                style={{ left: `${tap.left}%`, top: `${tap.top}%`, width: `${tap.width}%`, height: `${tap.height}%` }}
+                onClick={() => setEditing(tap.key)}
+              />
+            ))}
+          </div>
         ))}
       </div>
       <div className="od-wrap-dots">
@@ -152,28 +234,59 @@ export function CarouselScreen({
           ›
         </button>
       </div>
-      {stops.length > 1 && at === 0 ? (
-        <div className="od-wrap-cover">
-          <button type="button" onClick={swapCover} data-testid="wrap-cover-swap">
-            {copy.swap}
-          </button>
-        </div>
+      {scene && notes ? (
+        <>
+          <div className="od-wrap-tools">
+            <button type="button" onClick={() => swapLines([...new Set(tapsOf(layout[at] ?? layout[0]!).map((tap) => tap.key))])} data-testid="wrap-lines-swap">
+              {copy.lines}
+            </button>
+            {!album && at === slides.length - 1 ? (
+              <button type="button" onClick={() => setRevealing(true)} data-testid="wrap-reveal-again">
+                {copy.again}
+              </button>
+            ) : null}
+            {scene.order.length > 1 && at === 0 ? (
+              <button type="button" onClick={swapCover} data-testid="wrap-cover-swap">
+                {copy.swap}
+              </button>
+            ) : null}
+          </div>
+          <p className="od-wrap-note" data-testid="wrap-note">
+            {notes.saved < scene.order.length ? copy.keep : copy.hint}
+          </p>
+        </>
       ) : null}
       <div className="od-recap-bar">
         <button type="button" className="od-recap-icon" aria-label={copy.map} onClick={onMap}>
           ←
         </button>
-        <OdPill yellow onClick={save} disabled={!scene} data-testid="wrap-save">
+        <OdPill className="is-ink" onClick={save} disabled={!scene} data-testid="wrap-save">
           {copy.save}
         </OdPill>
-        <OdPill onClick={onNext}>{copy.more}</OdPill>
+        <OdPill onClick={album ? onMap : onNext}>{album ? copy.walk : copy.more}</OdPill>
       </div>
       {job ? (
         <SaveDialog
           job={job}
           locale={locale}
           onClose={() => setJob(null)}
-          onDone={(ok, kind) => pilotLog("wrap_download", { step: "wrap", payload: { ok, kind } })}
+          onDone={(ok, kind) => {
+            pilotLog("wrap_download", { step: "wrap", payload: { ok, kind, ...(album ? { album } : {}) } });
+            if (ok && notes && scene) change({ ...notes, saved: scene.order.length });
+          }}
+        />
+      ) : null}
+      {editing && scene && notes ? (
+        <LineSheet
+          key={`${editing}-${scene.words[editing]?.id ?? "own"}`}
+          text={scene.words[editing]?.text ?? []}
+          locale={locale}
+          onSwap={() => swapLines([editing])}
+          onClose={() => setEditing(null)}
+          onSave={(text) => {
+            change({ ...notes, own: { ...notes.own, [editing]: text } });
+            setEditing(null);
+          }}
         />
       ) : null}
     </div>

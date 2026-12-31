@@ -37,6 +37,17 @@ export function makeCanvas(w: number, h: number): { canvas: HTMLCanvasElement; c
   return ctx ? { canvas, ctx } : null;
 }
 
+/** The same shape in one flat colour: black line art and the logo on a black page. */
+export function tinted(pic: Picture, color: string): Picture {
+  const made = makeCanvas(pic.w, pic.h);
+  if (!made) return pic;
+  made.ctx.drawImage(pic.el, 0, 0, pic.w, pic.h);
+  made.ctx.globalCompositeOperation = "source-in";
+  made.ctx.fillStyle = color;
+  made.ctx.fillRect(0, 0, pic.w, pic.h);
+  return { el: made.canvas, w: pic.w, h: pic.h };
+}
+
 /** object-fit: cover, with `fy` choosing how high in the picture to look (faces sit above the middle). */
 export function drawCover(ctx: CanvasRenderingContext2D, pic: Picture, x: number, y: number, w: number, h: number, fy = 0.35) {
   const k = Math.max(w / pic.w, h / pic.h);

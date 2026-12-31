@@ -16,8 +16,8 @@ export async function canMakeClips(width: number, height: number): Promise<boole
   }
 }
 
-/** A seamless loop as MP4, frame by frame, so a slow phone gives the same clip as a fast one. */
-export async function makeClip(width: number, height: number, paint: FramePainter, onProgress?: (u: number) => void): Promise<Blob> {
+/** A clip as MP4, frame by frame, so a slow phone gives the same clip as a fast one. */
+export async function makeClip(width: number, height: number, paint: FramePainter, onProgress?: (u: number) => void, seconds = LOOP_S): Promise<Blob> {
   const { BufferTarget, CanvasSource, Mp4OutputFormat, Output } = await import("mediabunny");
   const made = makeCanvas(width, height);
   if (!made) throw new Error("canvas");
@@ -26,7 +26,7 @@ export async function makeClip(width: number, height: number, paint: FramePainte
   const source = new CanvasSource(made.canvas, { codec: "avc", bitrate: BITRATE, keyFrameInterval: 1 });
   output.addVideoTrack(source, { frameRate: FPS });
   await output.start();
-  const frames = LOOP_S * FPS;
+  const frames = Math.round(seconds * FPS);
   for (let i = 0; i < frames; i++) {
     paint(made.ctx, i / FPS);
     await source.add(i / FPS, 1 / FPS);
@@ -40,10 +40,10 @@ export async function makeClip(width: number, height: number, paint: FramePainte
   return new Blob([target.buffer], { type: "video/mp4" });
 }
 
-export async function makeStill(width: number, height: number, paint: FramePainter): Promise<Blob> {
+export async function makeStill(width: number, height: number, paint: FramePainter, at = 0): Promise<Blob> {
   const made = makeCanvas(width, height);
   if (!made) throw new Error("canvas");
-  paint(made.ctx, 0);
+  paint(made.ctx, at);
   return canvasToBlob(made.canvas);
 }
 

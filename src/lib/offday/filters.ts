@@ -9,8 +9,8 @@ import { ANIMAL_IDS, OFFDAY_INK, OFFDAY_YELLOW, maskSrc, outlineSrc, stickerSrc 
 import type { TemplateId } from "./templates";
 
 export type FilterMode = "frame" | "mask" | "scatter";
-/** What the camera can make: the three filters, or the template this station opens. */
-export type PhotoMode = FilterMode | TemplateId;
+/** What the camera can make: an instant print for the wrap, the three filters, or the template this station opens. */
+export type PhotoMode = "print" | FilterMode | TemplateId;
 
 export const PHOTO_MODES: FilterMode[] = ["frame", "mask", "scatter"];
 

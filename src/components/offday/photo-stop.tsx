@@ -3,7 +3,7 @@
 import type { OffdaySpot } from "@/data/offday/animals";
 import { saveShots } from "@/lib/offday/shots-store";
 import type { OffdayDrawing } from "@/lib/offday/state";
-import { isTemplate } from "@/lib/offday/templates";
+import { addTaken } from "@/lib/offday/wrap-notes";
 import type { LocalizedText } from "@/types/domain";
 import { PhotoStudio, type PhotoShot } from "./photo-studio";
 
@@ -37,13 +37,18 @@ export function PhotoStop({
       lang={lang}
       onLang={onLang}
       onCancel={onCancel}
-      onConfirm={(shot: PhotoShot) => {
-        void saveShots(spot.id, { photos: shot.photos, burst: shot.burst });
+      onConfirm={async (shot: PhotoShot) => {
+        addTaken(spot.id, shot.selfie, shot.secs);
+        // The next screens read the photo back from the phone. A stuck store must not hold the visitor here.
+        await Promise.race([
+          saveShots(spot.id, { photos: shot.photos, burst: shot.burst }),
+          new Promise((resolve) => window.setTimeout(resolve, 1500)),
+        ]);
         onSubmit(spot.id, {
           dataUrl: shot.dataUrl,
           photoDataUrl: shot.dataUrl,
           filterId: shot.mode,
-          frame: shot.mode !== "scatter" && !isTemplate(shot.mode),
+          frame: shot.mode === "frame" || shot.mode === "mask",
           durationSec: 1,
           autoSubmit: false,
           createdAt: new Date().toISOString(),

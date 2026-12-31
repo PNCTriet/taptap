@@ -1,52 +1,45 @@
 import { describe, expect, it } from "vitest";
-import { ANIMALS, EGGS } from "@/data/offday/animals";
-import { wrapLine } from "@/data/offday/wrap-copy";
-import { FRAME_STEP, LOOP_S, PICK_X, SLIDE_W, countUp, framesOn, mixRoll, planWrap } from "@/features/offday/carousel/plan";
-import { boil } from "@/lib/offday/canvas-kit";
+import { ANIMALS, EGGS, getSpot } from "@/data/offday/animals";
+import { WRAP_LINES, WRAP_RESULTS } from "@/data/offday/wrap-lines";
+import { LOOP_S, planWrap, stackOf } from "@/features/offday/carousel/plan";
+import { landed, undeveloped, written } from "@/lib/offday/instax";
 import { liveFrame, type LivePhoto } from "@/lib/offday/live-photo";
+import { emptyState, type OffdayState } from "@/lib/offday/state";
 import { TEMPLATE_IDS, templateFor } from "@/lib/offday/templates";
+import { newNotes, parseNotes, type WrapNotes } from "@/lib/offday/wrap-notes";
+import { captionSpot, chooseWords, linesFor, nextLine, wrapFacts, wrapSpots } from "@/lib/offday/wrap-words";
+
+const ids = [...ANIMALS, ...EGGS].map((spot) => spot.id);
+
+/** A visit on `day`, one photo at each [station, time]. */
+function visit(stops: [string, string][], day = "2027-01-03"): OffdayState {
+  return {
+    ...emptyState(),
+    drawings: Object.fromEntries(stops.map(([id, at]) => [id, { dataUrl: "data:,", durationSec: 1, autoSubmit: false, createdAt: new Date(`${day}T${at}:00`).toISOString() }])),
+    order: stops.map(([id]) => id),
+  };
+}
+const notes = (more: Partial<WrapNotes> = {}): WrapNotes => ({ ...newNotes(), seed: 7, ...more });
+const NO_GPS = { km: null, startedAt: null };
+const words = (state: OffdayState, own = notes(), locale: "vi" | "en" = "vi", walk: { km: number | null; startedAt: number | null } = NO_GPS) =>
+  chooseWords(wrapSpots(state.order, planWrap(state.order).mids.length), wrapFacts(state, own, walk), own, locale);
+
+const four = visit([["voi", "09:12"], ["huou", "09:47"], ["hama", "10:38"], ["capybara", "11:05"]]);
 
 describe("wrap plan", () => {
-  it("has a cover, one to three photo slides, and a finish", () => {
-    expect([1, 2, 3, 5, 12].map((n) => planWrap(ANIMALS.slice(0, n).map((a) => a.id)).slides)).toEqual([3, 4, 5, 5, 5]);
+  it("has five slides from the first photo and grows to eight", () => {
+    expect([1, 2, 3, 4, 5, 7, 12, 18].map((n) => planWrap(ids.slice(0, n)).slides)).toEqual([5, 5, 5, 5, 5, 6, 7, 8]);
   });
 
-  it("keeps every station once, in visit order, even with all 18 spots", () => {
-    const all = [...ANIMALS, ...EGGS].map((spot) => spot.id);
-    const plan = planWrap(all);
-    expect(plan.mids.flat()).toEqual(all);
-    expect(Math.max(...plan.mids.map((ids) => ids.length))).toBeLessThanOrEqual(6);
-    expect(planWrap(["voi", "huou", "ngua", "hama"]).mids).toEqual([["voi", "huou"], ["ngua"], ["hama"]]);
-  });
-});
-
-describe("wrap film", () => {
-  it("shows the same frames on both sides of every join, and covers each row", () => {
-    for (const slides of [3, 4, 5]) {
-      for (let i = 0; i < slides; i++) {
-        const here = framesOn(i, slides, 9);
-        for (let row = 0; row < 4; row++) {
-          const xs = here.filter((f) => f.row === row).map((f) => f.x);
-          expect(xs[0]).toBeLessThanOrEqual(i * SLIDE_W);
-          expect(xs[xs.length - 1]! + FRAME_STEP).toBeGreaterThanOrEqual((i + 1) * SLIDE_W);
-        }
-        if (i === slides - 1) continue;
-        const join = (i + 1) * SLIDE_W;
-        const across = (f: { x: number }) => f.x < join && f.x + FRAME_STEP > join;
-        expect(here.filter(across)).toEqual(framesOn(i + 1, slides, 9).filter(across));
-      }
-      expect(framesOn(slides - 1, slides, 9).some((f) => f.row === 0 && f.x === (slides - 1) * SLIDE_W + PICK_X)).toBe(true);
+  it("shows every stop large once, the cover photo first", () => {
+    for (let n = 1; n <= ids.length; n++) {
+      const order = ids.slice(0, n);
+      const plan = planWrap(order, order[n - 1]);
+      expect(plan.cover[0]).toBe(order[n - 1]);
+      expect([...plan.cover, ...plan.mids.flat()].sort()).toEqual([...order].sort());
+      expect(Math.max(...plan.mids.map((mid) => mid.length))).toBeLessThanOrEqual(4);
+      expect(new Set(stackOf(order)).size).toBe(Math.min(5, n));
     }
-  });
-
-  it("fills a short visit with drawings and leaves a long one alone", () => {
-    const drawings = [1, 2, 3, 4, 5, 6, 7, 8];
-    const one = mixRoll([100], drawings);
-    expect(one).toHaveLength(9);
-    expect(one).toContain(100);
-    expect(mixRoll([100, 101, 102, 103, 104], drawings).filter((n) => n >= 100)).toEqual([100, 101, 102, 103, 104]);
-    const many = Array.from({ length: 12 }, (_, i) => 100 + i);
-    expect(mixRoll(many, drawings)).toEqual(many);
   });
 });
 
@@ -54,14 +47,16 @@ describe("wrap loop", () => {
   const pic = (w: number) => ({ el: {} as CanvasImageSource, w, h: 1 });
   const live: LivePhoto = { photos: [pic(99)], burst: [1, 2, 3, 4].map(pic) };
 
-  it("starts and ends on the real numbers and the real photo", () => {
-    expect(countUp(0)).toBe(1);
-    expect(countUp(0.5)).toBe(0);
-    expect(countUp(LOOP_S - 0.01)).toBe(1);
+  it("is complete on the first frame and again at the end", () => {
+    for (const t of [0, LOOP_S - 0.01]) {
+      expect(written(t, [3, 4])).toEqual([0, 1]);
+      expect(landed(t, [1, 1.2]).alpha).toBe(1);
+      expect(undeveloped(t, [1, 2])).toBe(0);
+    }
+    expect(landed(0.8, [1, 1.2]).alpha).toBe(0);
+    expect(undeveloped(0.8, [1, 2])).toBe(1);
     expect(liveFrame(live, 0)?.w).toBe(99);
-    expect(liveFrame(live, 1.2)?.w).toBe(4);
     expect(liveFrame(live, 2.1)?.w).toBe(1);
-    expect(boil(LOOP_S)).toBe(boil(0));
   });
 
   it("flips through a photobooth strip and holds a photo with no burst", () => {
@@ -71,12 +66,82 @@ describe("wrap loop", () => {
   });
 });
 
-describe("photo templates", () => {
-  it("opens one template per station, all three in use, with a line of copy for each spot", () => {
-    expect(new Set(ANIMALS.map((a) => templateFor(a.id)))).toEqual(new Set(TEMPLATE_IDS));
-    for (const spot of [...ANIMALS, ...EGGS]) {
-      expect(TEMPLATE_IDS).toContain(templateFor(spot.id));
-      for (const lang of ["vi", "en"] as const) expect(wrapLine(spot.id)[lang].split("\n")).toHaveLength(2);
+describe("wrap lines", () => {
+  it("has unique ids, real stations and both languages", () => {
+    const all = [...WRAP_LINES, ...WRAP_RESULTS];
+    expect(new Set(all.map((line) => line.id)).size).toBe(all.length);
+    for (const line of all) {
+      expect(Object.values(line.vi).join("")).not.toBe("");
+      expect(Object.values(line.en).join("")).not.toBe("");
+      for (const id of [...(line.needs?.stop ?? []), ...("animal" in line ? [line.animal] : [])]) expect(getSpot(id)?.id).toBe(id);
     }
+  });
+
+  it("fills every place for any visit, with no blanks and no line used twice", () => {
+    for (const locale of ["vi", "en"] as const) {
+      for (let n = 1; n <= ids.length; n++) {
+        const state = visit(ids.slice(0, n).map((id, i) => [id, `${String(9 + Math.floor(i / 6)).padStart(2, "0")}:${String((i % 6) * 10).padStart(2, "0")}`]));
+        const chosen = Object.values(words(state, notes({ seed: n }), locale));
+        for (const word of chosen) {
+          expect(word.id).not.toBeNull();
+          expect(word.text.join("")).not.toMatch(/[{}]|undefined|null/);
+        }
+        expect(new Set(chosen.map((word) => word.id)).size).toBe(chosen.length);
+      }
+    }
+  });
+
+  it("gives two phones on the same walk different lines, and one phone the same lines", () => {
+    const of = (seed: number) => JSON.stringify(words(four, notes({ seed })));
+    expect(of(1)).toBe(of(1));
+    expect(of(1)).not.toBe(of(2));
+  });
+
+  it("keeps a photo's line while the walk goes on", () => {
+    const first = visit([["voi", "09:12"]]);
+    const own = notes();
+    const line = chooseWords([captionSpot("voi", 0)], wrapFacts(first, own, NO_GPS), own, "vi")["c:voi"]!;
+    expect(words(four, notes({ picks: { "c:voi": line.id! } }))["c:voi"]).toEqual(line);
+  });
+
+  it("only says what the phone knows", () => {
+    const facts = wrapFacts(four, notes(), NO_GPS);
+    const open = wrapSpots(four.order, 1).flatMap((spot) => linesFor(spot, facts, notes()));
+    expect(open.some((line) => line.needs?.minKm || line.needs?.noSelfie || line.needs?.minRetakes)).toBe(false);
+    const walked = wrapFacts(four, notes({ retakes: { voi: 4 } }), { km: 3.4, startedAt: null });
+    const more = linesFor({ key: "bia", slot: "bia" }, walked, notes({ retakes: { voi: 4 } }));
+    expect(more.some((line) => line.needs?.minKm)).toBe(true);
+    expect(more.some((line) => line.needs?.minTopRetakes)).toBe(true);
+  });
+
+  it("leaves weekday jokes out on a holiday", () => {
+    const weekday = (day: string) => {
+      const state = visit([["voi", "09:12"]], day);
+      return linesFor({ key: "bia", slot: "bia" }, wrapFacts(state, notes(), NO_GPS), notes()).some((line) => line.needs?.weekday);
+    };
+    expect(weekday("2027-01-04")).toBe(true);
+    expect(weekday("2027-01-01")).toBe(false);
+  });
+
+  it("swaps a line for another true one and drops the visitor's own words", () => {
+    const own = notes({ own: { "c:voi": ["của mình"] } });
+    expect(words(four, own)["c:voi"]!.text).toEqual(["của mình"]);
+    const next = nextLine(captionSpot("voi", 0), words(four, own), wrapFacts(four, own, NO_GPS), own)!;
+    expect(next.own["c:voi"]).toBeUndefined();
+    expect(words(four, next)["c:voi"]!.id).toBe(next.picks["c:voi"]);
+  });
+
+  it("reads back what it stored and refuses anything else", () => {
+    const own = notes({ retakes: { voi: 2 }, taken: { voi: { selfie: true, secs: 9 } }, cover: "voi", saved: 3 });
+    expect(parseNotes(JSON.stringify(own))).toEqual(own);
+    expect(parseNotes("{}")).toBeNull();
+    expect(parseNotes("not json")).toBeNull();
+  });
+});
+
+describe("photo templates", () => {
+  it("opens one template per station, all three in use", () => {
+    expect(new Set(ANIMALS.map((a) => templateFor(a.id)))).toEqual(new Set(TEMPLATE_IDS));
+    for (const id of ids) expect(TEMPLATE_IDS).toContain(templateFor(id));
   });
 });

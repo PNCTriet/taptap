@@ -16,6 +16,7 @@ import {
   templateFor,
   type TemplateArt,
 } from "@/lib/offday/templates";
+import { loadInstaxFonts } from "@/lib/offday/instax";
 import type { LocalizedText } from "@/types/domain";
 import { readPilotGroup, showsNewWrap } from "@/lib/offday/pilot-group";
 import { pilotLog } from "@/lib/offday/pilot-track";
@@ -28,6 +29,10 @@ export interface PhotoShot {
   photos: string[];
   /** The second before the shutter, oldest first. Empty for a library photo. */
   burst: string[];
+  /** Front camera. False for the back camera and for a library photo. */
+  selfie: boolean;
+  /** Seconds the camera was open. */
+  secs: number;
 }
 
 interface PhotoStudioProps {
@@ -40,11 +45,12 @@ interface PhotoStudioProps {
   lang: Lang;
   onLang: (lang: Lang) => void;
   onCancel: () => void;
-  onConfirm: (shot: PhotoShot) => void;
+  onConfirm: (shot: PhotoShot) => void | Promise<void>;
 }
 
 const COPY = {
   en: {
+    print: "Instant",
     frame: "Frame",
     mask: "Cutout",
     scatter: "Stickers",
@@ -62,6 +68,7 @@ const COPY = {
     making: "Putting it together…",
   },
   vi: {
+    print: "Lấy liền",
     frame: "Khung",
     mask: "Bóng thú",
     scatter: "Sticker",
@@ -98,6 +105,15 @@ function grab(v: HTMLVideoElement, ctx: CanvasRenderingContext2D, w: number, h: 
   ctx.restore();
 }
 
+/** The copy kept with the visit. The full photo is in the phone's photo store, which has more room. */
+async function smaller(photo: string): Promise<string> {
+  const pic = await loadPicture(photo);
+  const made = pic && makeCanvas(720, 960);
+  if (!pic || !made) return photo;
+  drawCover(made.ctx, pic, 0, 0, 720, 960, 0.5);
+  return made.canvas.toDataURL("image/jpeg", 0.82);
+}
+
 const FRAME_IDS = ["huou", "voi", "ngua", "soc", "gaumeo"];
 const SCATTER = [
   { id: "huou", left: "2%", top: "4%", size: 64, rot: -16 },
@@ -111,7 +127,7 @@ const SCATTER = [
 export function PhotoStudio({ animalId, animalName, shortName, place, lang, onLang, onCancel, onConfirm }: PhotoStudioProps) {
   const template = templateFor(animalId);
   const [withTemplate] = useState(() => showsNewWrap(readPilotGroup()));
-  const [mode, setMode] = useState<PhotoMode>(withTemplate ? template : "frame");
+  const [mode, setMode] = useState<PhotoMode>(withTemplate ? "print" : "frame");
   const [count, setCount] = useState<number | null>(null);
   const [flash, setFlash] = useState(0);
   const [art, setArt] = useState<TemplateArt | null>(null);
@@ -133,6 +149,10 @@ export function PhotoStudio({ animalId, animalName, shortName, place, lang, onLa
   const burstRef = useRef<HTMLCanvasElement[]>([]);
   const aliveRef = useRef(true);
   const onTemplate = isTemplate(mode);
+
+  useEffect(() => {
+    if (withTemplate) void loadInstaxFonts();
+  }, [withTemplate]);
 
   useEffect(() => {
     aliveRef.current = true;
@@ -229,7 +249,8 @@ export function PhotoStudio({ animalId, animalName, shortName, place, lang, onLa
   }, [facing, animalId]);
 
   /** Builds the saved picture. The plain photos and the burst go along for the wrap. */
-  const finish = async (photos: string[], burst: string[]) => {
+  const finish = async (photos: string[], burst: string[], selfie: boolean) => {
+    const secs = (Date.now() - openedAt.getTime()) / 1000;
     let dataUrl = photos[0]!;
     if (isTemplate(mode)) {
       const made = makeCanvas(TEMPLATE_W, TEMPLATE_H);
@@ -238,8 +259,9 @@ export function PhotoStudio({ animalId, animalName, shortName, place, lang, onLa
         paintTemplate(made.ctx, mode, art, { name: short, at: new Date(), place, locale: lang }, loaded);
         dataUrl = made.canvas.toDataURL("image/jpeg", 0.86);
       }
-    } else dataUrl = await renderFilterShot(photos[0]!, animalId, mode);
-    if (aliveRef.current) onConfirm({ mode, dataUrl, photos, burst });
+    } else if (mode === "print") dataUrl = await smaller(photos[0]!);
+    else dataUrl = await renderFilterShot(photos[0]!, animalId, mode);
+    if (aliveRef.current) await onConfirm({ mode, dataUrl, photos, burst, selfie, secs });
   };
 
   const snapOne = (width: number): string | null => {
@@ -278,7 +300,7 @@ export function PhotoStudio({ animalId, animalName, shortName, place, lang, onLa
       }
       if (!shots.length) return;
       const burst = mode === "booth" ? [] : burstRef.current.map((c) => c.toDataURL("image/jpeg", 0.72));
-      await finish(shots, burst);
+      await finish(shots, burst, facing === "user");
     } finally {
       if (aliveRef.current) {
         boothRef.current = [];
@@ -298,14 +320,14 @@ export function PhotoStudio({ animalId, animalName, shortName, place, lang, onLa
       if (!picked.length) return;
       // Fewer than four from the library: repeat them down the strip.
       const photos = mode === "booth" ? Array.from({ length: BOOTH_SHOTS }, (_, i) => picked[i % picked.length]!) : picked;
-      await finish(photos, []);
+      await finish(photos, [], false);
     } finally {
       if (aliveRef.current) setBusy(false);
     }
   };
 
   return (
-    <div className="od-ink od-cam" role="dialog" aria-modal="true" aria-label={copy.dialog} data-testid="od-photo-live" data-animal={animalId}>
+    <div className={`od-ink od-cam${withTemplate ? " is-mono" : ""}`} role="dialog" aria-modal="true" aria-label={copy.dialog} data-testid="od-photo-live" data-animal={animalId}>
       <div className="od-cam-head">
         <button type="button" className="od-cam-close" aria-label={copy.close} onClick={onCancel}>
           ×
@@ -316,7 +338,7 @@ export function PhotoStudio({ animalId, animalName, shortName, place, lang, onLa
 
       <input ref={fileRef} type="file" accept="image/*" multiple={mode === "booth"} className="sr-only" onChange={(e) => void onPickFile(e)} />
 
-      <div className={`od-cam-view${mode === "mask" ? " is-mask" : ""}${onTemplate ? " is-template" : ""}`}>
+      <div className={`od-cam-view${mode === "mask" ? " is-mask" : ""}${onTemplate ? " is-template" : ""}${mode === "print" ? " is-print" : ""}`}>
         {mode === "mask" ? <div className="od-cam-mask" aria-hidden /> : null}
         <video
           ref={videoRef}
@@ -367,6 +389,7 @@ export function PhotoStudio({ animalId, animalName, shortName, place, lang, onLa
             ))}
           </div>
         ) : null}
+        {mode === "print" ? <p className="od-cam-foot">{short}</p> : null}
         {onTemplate ? (
           <canvas ref={liveRef} className="od-cam-live" width={TEMPLATE_W / 2} height={TEMPLATE_H / 2} data-testid="od-template-live" data-template={mode} aria-hidden />
         ) : null}
@@ -388,14 +411,14 @@ export function PhotoStudio({ animalId, animalName, shortName, place, lang, onLa
       </div>
 
       <div className="od-cam-filters" role="tablist" aria-label={copy.dialog}>
-        {(withTemplate ? [template, ...PHOTO_MODES] : PHOTO_MODES).map((id) => (
+        {(withTemplate ? (["print", template, ...PHOTO_MODES] as PhotoMode[]) : PHOTO_MODES).map((id) => (
           <button
             key={id}
             type="button"
             role="tab"
             aria-selected={mode === id}
             disabled={busy}
-            data-testid={isTemplate(id) ? "od-photo-mode-template" : id === "frame" ? "od-photo-mode-pose" : id === "scatter" ? "od-photo-mode-collage" : "od-photo-mode-mask"}
+            data-testid={id === "print" ? "od-photo-mode-print" : isTemplate(id) ? "od-photo-mode-template" : id === "frame" ? "od-photo-mode-pose" : id === "scatter" ? "od-photo-mode-collage" : "od-photo-mode-mask"}
             className={mode === id ? "is-on" : undefined}
             onClick={() => {
               setMode(id);

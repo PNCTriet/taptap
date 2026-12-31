@@ -34,9 +34,14 @@ const SAMPLE = {
 };
 
 test.describe("Off Day ink UI", () => {
-  test("guest → map → collection, with no intro or story", async ({ page }) => {
+  test("one question once, then guest → map → collection", async ({ page }) => {
     await page.goto("/?reset");
     await expect(page).toHaveURL(/\/$/);
+    await expect(page.getByTestId("od-intro")).toBeVisible();
+    await page.getByTestId("od-intro-go").click();
+    await expect(page.getByTestId("od-map")).toBeVisible();
+    await page.reload();
+    await expect(page.getByTestId("od-map")).toBeVisible();
     await expect(page.getByTestId("od-intro")).toHaveCount(0);
     await expect(page.getByTestId("od-story")).toHaveCount(0);
     await expect(page.getByText("Sign in to explore!")).toHaveCount(0);
@@ -84,9 +89,9 @@ test.describe("Off Day ink UI", () => {
     await page.getByRole("button", { name: "Confirm" }).click();
     await expect(page).toHaveURL(/\/wrapped$/);
     await expect(page.getByTestId("wrapped-carousel")).toBeVisible();
-    await expect(page.getByTestId("wrap-slide-3")).toBeAttached();
+    await expect(page.getByTestId("wrap-slide-5")).toBeAttached();
     await page.getByTestId("wrap-save").click();
-    await expect(page.getByTestId("od-save")).toContainText("Save 3 slides");
+    await expect(page.getByTestId("od-save")).toContainText("Save 5 slides");
     await page.getByRole("button", { name: "Close" }).click();
     await page.getByRole("button", { name: "Continue" }).click();
     await expect(page.getByTestId("wrapped-strava")).toBeVisible();
@@ -115,8 +120,7 @@ test.describe("Off Day ink UI", () => {
     const dialog = page.getByRole("dialog");
     await expect(dialog).toHaveAccessibleName("Take a photo");
     await expect(dialog).toHaveAttribute("data-animal", "voi");
-    await expect(dialog.getByRole("tab", { name: "Ticket" })).toHaveAttribute("aria-selected", "true");
-    await expect(dialog.getByTestId("od-template-live")).toBeVisible();
+    await expect(dialog.getByRole("tab", { name: "Instant" })).toHaveAttribute("aria-selected", "true");
 
     await dialog.getByTestId("od-lang").click();
     await expect(dialog.getByRole("tab", { name: "Khung" })).toBeVisible();
@@ -139,7 +143,8 @@ test.describe("Off Day ink UI", () => {
   test("each stop opens its template: photobooth strip from the library", async ({ page }) => {
     await open(page, "/?tag=huou", []);
     const dialog = page.getByRole("dialog");
-    await expect(dialog.getByRole("tab", { name: "Photobooth" })).toHaveAttribute("aria-selected", "true");
+    await dialog.getByRole("tab", { name: "Photobooth" }).click();
+    await expect(dialog.getByTestId("od-template-live")).toBeVisible();
     await dialog.locator('input[type="file"]').setInputFiles([SAMPLE, SAMPLE]);
     await expect(page.getByTestId("od-photo-result")).toBeVisible();
     await page.getByTestId("od-template-save").click();
@@ -148,13 +153,62 @@ test.describe("Off Day ink UI", () => {
     expect(stored.drawings.huou.filterId).toBe("booth");
   });
 
+  test("an instant print gets a line by itself, falls into the wrap, and the third one opens it", async ({ page }) => {
+    // A station tag as the first thing opened: the question, then straight to that station's camera.
+    await page.goto("/?reset&tag=voi");
+    await page.getByTestId("od-intro-go").click();
+    await expect(page.getByTestId("od-photo-live")).toHaveAttribute("data-animal", "voi");
+    const clues = new Set<string>();
+    for (const [i, id] of ["voi", "huou", "hama"].entries()) {
+      if (i) await page.goto(`/?tag=${id}`);
+      await page.locator('input[type="file"]').setInputFiles(SAMPLE);
+      await expect(page.getByTestId("od-photo-result")).toBeVisible();
+      await expect(page.getByTestId("od-print-line")).toHaveAccessibleName(/^Edit this line: .+/);
+      await page.getByTestId("od-print-next").click();
+      const strip = page.getByTestId("od-wrap-strip");
+      await expect(strip).toHaveAttribute("data-count", String(i + 1));
+      await expect(strip.getByTestId("od-strip-next")).toBeVisible();
+      await expect(strip.getByTestId("od-strip-open")).toHaveCount(i === 2 ? 1 : 0);
+      clues.add(await strip.getByTestId("od-strip-clue").innerText());
+    }
+    expect(clues.size).toBe(3);
+    const line = (await page.locator('li[data-stop="hama"] span').innerText()).replace(/\s+/g, " ");
+    await page.getByTestId("od-strip-open").click();
+    await expect(page.getByTestId("wrap-note")).toContainText("only on this phone");
+    await expect(page.locator('[data-testid="wrap-line-c:hama"]')).toHaveAccessibleName(`Edit the words: ${line}`);
+
+    // Editing is a choice: tap a line, write, done.
+    await page.getByTestId("wrap-line-bia").click();
+    await page.getByRole("textbox").fill("our own words");
+    await page.getByRole("button", { name: "Done" }).click();
+    await expect(page.getByTestId("wrap-line-bia")).toHaveAccessibleName("Edit the words: our own words");
+    await page.reload();
+    await expect(page.getByTestId("wrap-line-bia")).toHaveAccessibleName("Edit the words: our own words");
+  });
+
+  test("the growing wrap points to the nearest stop on the map", async ({ page }) => {
+    await open(page, "/?step=map", ["voi"]);
+    await page.getByTestId("od-wrap-progress").click();
+    await expect(page.getByTestId("od-wrap-strip")).toHaveAttribute("data-count", "1");
+    await page.getByTestId("od-strip-go").click();
+    await expect(page.getByTestId("od-map")).toBeVisible();
+    await expect(page.getByRole("button", { name: /Directions|Dẫn đường|Start/ })).toBeVisible();
+  });
+
   test("pilot group A keeps the old camera and recap; a group B link switches the phone", async ({ page }) => {
+    await page.goto("/?reset&p=P01&g=A");
+    await expect(page.getByTestId("od-map")).toBeVisible();
+    await expect(page.getByTestId("od-intro")).toHaveCount(0);
     await open(page, "/?p=P01&g=A", ["huou"]);
     await expect(page.getByTestId("od-map")).toBeVisible();
     // Station tags carry no group: the phone has to remember it.
     await page.goto("/?tag=voi&src=nfc");
     await expect(page.getByRole("tab", { name: "Frame" })).toHaveAttribute("aria-selected", "true");
     await expect(page.getByRole("tab")).toHaveCount(3);
+    await page.locator('input[type="file"]').setInputFiles(SAMPLE);
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
+    await expect(page.getByTestId("od-map")).toBeVisible();
+    await expect(page.getByTestId("od-wrap-progress")).toHaveCount(0);
     await page.goto("/wrapped");
     await expect(page.getByTestId("wrapped-strava")).toBeVisible();
     await expect(page.getByTestId("wrapped-carousel")).toHaveCount(0);
@@ -162,8 +216,8 @@ test.describe("Off Day ink UI", () => {
     await page.goto("/?p=P06&g=b");
     await expect(page.getByTestId("od-map")).toBeVisible();
     await page.goto("/?tag=voi&src=nfc");
-    await expect(page.getByRole("tab", { name: "Ticket" })).toHaveAttribute("aria-selected", "true");
-    await expect(page.getByRole("tab")).toHaveCount(4);
+    await expect(page.getByRole("tab", { name: "Instant" })).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByRole("tab")).toHaveCount(5);
     await page.goto("/wrapped");
     await expect(page.getByTestId("wrapped-carousel")).toBeVisible();
   });

@@ -1,5 +1,7 @@
 "use client";
 
+import { goalText, nextMilestone } from "@/data/offday/milestones";
+import { WRAP_PAUSE } from "@/data/offday/wrap-lines";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ANIMALS, EGGS, getSpot, type OffdaySpot } from "@/data/offday/animals";
 import { stickerSrc } from "@/data/offday/stickers";
@@ -31,6 +33,10 @@ interface PersonalMapProps {
   /** The visit's recorded GPS track, drawn as the walked trail. */
   track?: OffdayTrack | null;
   onProfile?: () => void;
+  /** Opens on the way to this stop. */
+  heading?: string;
+  /** Opens the growing wrap. */
+  onWrap?: () => void;
 }
 
 /** Within this distance of an enclosure's surveyed GPS point the visitor has arrived (m). */
@@ -77,7 +83,7 @@ export function PersonalMap(props: PersonalMapProps) {
   );
 }
 
-function MapScreen({ state, t, onOpen, lang, onLang, onVisited, onFinish, admin = EMPTY_ADMIN_MAP, track = null, onProfile }: PersonalMapProps) {
+function MapScreen({ state, t, onOpen, lang, onLang, onVisited, onFinish, admin = EMPTY_ADMIN_MAP, track = null, onProfile, heading: headTo, onWrap }: PersonalMapProps) {
   const { fix, status: geoStatus, restart: restartGeo } = useGeolocation();
   const { heading, needsGesture, denied: compassDenied, request } = useHeading();
   const [photoOpen, setPhotoOpen] = useState(false);
@@ -227,6 +233,12 @@ function MapScreen({ state, t, onOpen, lang, onLang, onVisited, onFinish, admin 
     setTagError("");
     setSheet("directions");
   }
+
+  useEffect(() => {
+    if (headTo) openDirections(headTo);
+    // Only when the map opens for that stop.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [headTo]);
 
   function goPhoto(id: string) {
     onVisited?.(id);
@@ -660,6 +672,12 @@ function MapScreen({ state, t, onOpen, lang, onLang, onVisited, onFinish, admin 
 
       {sheet !== "directions" && (
         <>
+          {onWrap ? (
+            <button type="button" className="od-v2-abs od-v2-wrap" onClick={onWrap} data-testid="od-wrap-progress">
+              <i aria-hidden />
+              {goalText(count, lang)}
+            </button>
+          ) : null}
           <button type="button" className="od-v2-fab" style={box(308, 513, 73, 75)} aria-label={t({ en: `Collection, ${count}/${ANIMALS.length}`, vi: `Bộ sưu tập, ${count}/${ANIMALS.length}` })} onClick={() => setSheet("list")}>
             <V2Bg name="fab_lib.svg" />
             <V2Icon name="ic_lib.svg" size={32} style={{ position: "absolute", left: 20, top: 11 }} />
@@ -825,7 +843,7 @@ function MapScreen({ state, t, onOpen, lang, onLang, onVisited, onFinish, admin 
           <div className="od-v2-card" style={box(46, 350)} role="dialog" aria-modal="true" aria-labelledby="od-cf-text">
             <V2Bg name="confirm_card.svg" />
             <p id="od-cf-text" style={{ top: 30 }}>
-              {t({ en: "Finish the walk?", vi: "Bạn muốn\nhoàn thành hành trình" })}
+              {onWrap && nextMilestone(count) ? WRAP_PAUSE[lang].ve2 : t({ en: "Finish the walk?", vi: "Bạn muốn\nhoàn thành hành trình" })}
             </p>
             <button type="button" className="od-v2-link" style={box(40, 84, 90, 40)} onClick={() => setSheet("none")}>
               {t({ en: "Back", vi: "Quay lại" })}
