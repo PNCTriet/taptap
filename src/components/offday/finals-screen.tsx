@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { animalsMet, isOpen, nextMilestone } from "@/data/offday/milestones";
 import { WRAP_FINALISTS, WRAP_MILESTONES } from "@/data/offday/wrap-lines";
+import { RARE_FILM } from "@/lib/offday/film";
 import { loadInstaxFonts } from "@/lib/offday/instax";
 import type { OffdayState } from "@/lib/offday/state";
 import { loadNotes, saveNotes, type WrapNotes } from "@/lib/offday/wrap-notes";
@@ -11,8 +12,8 @@ import { OdPill, type Lang } from "./ink";
 import type { Walk } from "./print-result";
 
 const COPY = {
-  vi: { album: "Coi album đen", next: "Đi tiếp", togo: (n: number) => `Còn ${n} điểm` },
-  en: { album: "See the black album", next: "Keep going", togo: (n: number) => `${n} stops to go` },
+  vi: { album: "Coi album đen", next: "Đi tiếp", togo: (n: number) => `Còn ${n} điểm`, film: (name: string) => `Camera có thêm film "${name}"` },
+  en: { album: "See the black album", next: "Keep going", togo: (n: number) => `${n} stops to go`, film: (name: string) => `New film in your camera: "${name}"` },
 } as const;
 
 /** Settles the two finalists once, at the eighth stop, and keeps them. */
@@ -60,6 +61,7 @@ export function FinalsScreen({ state, walk, lang, onAlbum, onNext }: { state: Of
       <p className="od-finals-togo">
         {goal ? <small>{copy.togo(goal.at - animalsMet(state))}</small> : null}
         {text.ke}
+        {goal ? <small className="od-finals-film">{copy.film(RARE_FILM.name[lang])}</small> : null}
       </p>
       <div className="od-strip-bar">
         <OdPill className="is-ghost" onClick={onAlbum} data-testid="od-finals-album">

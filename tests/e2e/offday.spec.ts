@@ -196,6 +196,24 @@ test.describe("Off Day ink UI", () => {
     await expect(page.getByTestId("od-map")).toBeVisible();
   });
 
+  test("film looks: the choice is kept, and the rare film opens at the finals", async ({ page }) => {
+    await open(page, "/?tag=voi", []);
+    await expect(page.getByTestId("od-film-nang")).toHaveAttribute("aria-pressed", "true");
+    await page.getByTestId("od-film-dem").click();
+    await expect(page.getByTestId("od-film-dem")).toHaveAttribute("aria-pressed", "false");
+    await expect(page.getByRole("status")).toContainText("stop 8");
+    await page.getByTestId("od-film-den").click();
+    await page.locator('input[type="file"]').setInputFiles(SAMPLE);
+    await expect(page.getByTestId("od-photo-result")).toBeVisible();
+
+    await open(page, "/?tag=ngua", TWELVE.filter((id) => id !== "ngua").slice(0, 8));
+    await expect(page.getByTestId("od-film-den")).toHaveAttribute("aria-pressed", "true");
+    await page.getByTestId("od-film-dem").click();
+    await expect(page.getByTestId("od-film-dem")).toHaveAttribute("aria-pressed", "true");
+    await page.getByRole("tab", { name: "Frame" }).click();
+    await expect(page.getByTestId("od-film-dem")).toHaveCount(0);
+  });
+
   test("milestones: the album before the last stop, two finalists at 8, the reveal and the wrap at 12", async ({ page }) => {
     await open(page, "/?tag=soc", TWELVE.slice(0, 7));
     await page.locator('input[type="file"]').setInputFiles(SAMPLE);

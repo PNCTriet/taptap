@@ -5,6 +5,7 @@ import { maskSrc, outlineSrc, stickerSrc } from "@/data/offday/stickers";
 import { loadAnimalArt } from "@/lib/offday/animal-art";
 import { drawCover, loadHandFont, loadPicture, makeCanvas, type Picture } from "@/lib/offday/canvas-kit";
 import { compressPhotoBlob } from "@/lib/offday/drawing";
+import { FILMS, RARE_FILM, develop, filmOf, loadFilmChoice, saveFilmChoice, stampDate, type FilmChoice } from "@/lib/offday/film";
 import { PHOTO_MODES, renderFilterShot, type PhotoMode } from "@/lib/offday/filters";
 import {
   BOOTH_SHOTS,
@@ -20,6 +21,7 @@ import { loadInstaxFonts } from "@/lib/offday/instax";
 import type { LocalizedText } from "@/types/domain";
 import { readPilotGroup, showsNewWrap } from "@/lib/offday/pilot-group";
 import { pilotLog } from "@/lib/offday/pilot-track";
+import { isOpen, milestoneAt } from "@/data/offday/milestones";
 import { OdLang, OdLogo, type Lang } from "./ink";
 
 export interface PhotoShot {
@@ -33,6 +35,8 @@ export interface PhotoShot {
   selfie: boolean;
   /** Seconds the camera was open. */
   secs: number;
+  /** The film look, for an instant print. */
+  film: string | null;
 }
 
 interface PhotoStudioProps {
@@ -42,6 +46,8 @@ interface PhotoStudioProps {
   shortName: LocalizedText;
   /** 1-based position among the enclosures, null for a hidden spot. */
   place: number | null;
+  /** Animals photographed so far; the rare film opens at the finals. */
+  met: number;
   lang: Lang;
   onLang: (lang: Lang) => void;
   onCancel: () => void;
@@ -66,6 +72,10 @@ const COPY = {
     ticket: "Ticket",
     cover: "Cover",
     making: "Putting it together…",
+    films: "Film",
+    plain: "no film",
+    locked: (n: number) => `Rare film. Opens at stop ${n}`,
+    stamp: "Print the date on the photo",
   },
   vi: {
     print: "Lấy liền",
@@ -84,6 +94,10 @@ const COPY = {
     ticket: "Vé",
     cover: "Bìa báo",
     making: "Đang ghép ảnh…",
+    films: "Film",
+    plain: "không film",
+    locked: (n: number) => `Film hiếm, tới điểm ${n} mới mở`,
+    stamp: "In ngày chụp lên ảnh",
   },
 } as const;
 
@@ -124,7 +138,8 @@ const SCATTER = [
   { id: "hama", left: "0%", top: "42%", size: 56, rot: -10 },
 ];
 
-export function PhotoStudio({ animalId, animalName, shortName, place, lang, onLang, onCancel, onConfirm }: PhotoStudioProps) {
+export function PhotoStudio({ animalId, animalName, shortName, place, met, lang, onLang, onCancel, onConfirm }: PhotoStudioProps) {
+  const copy = COPY[lang];
   const template = templateFor(animalId);
   const [withTemplate] = useState(() => showsNewWrap(readPilotGroup()));
   const [mode, setMode] = useState<PhotoMode>(withTemplate ? "print" : "frame");
@@ -136,7 +151,6 @@ export function PhotoStudio({ animalId, animalName, shortName, place, lang, onLa
   const [camError, setCamError] = useState(false);
   const [camReady, setCamReady] = useState(false);
   const [busy, setBusy] = useState(false);
-  const copy = COPY[lang];
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -149,6 +163,43 @@ export function PhotoStudio({ animalId, animalName, shortName, place, lang, onLa
   const burstRef = useRef<HTMLCanvasElement[]>([]);
   const aliveRef = useRef(true);
   const onTemplate = isTemplate(mode);
+  const filmRef = useRef<HTMLCanvasElement>(null);
+  const filmsRef = useRef<HTMLDivElement>(null);
+  const swipeRef = useRef<number | null>(null);
+  const rareOpen = isOpen("finals", met);
+  const [choice, setChoice] = useState<FilmChoice>(() => {
+    const kept = loadFilmChoice();
+    return kept.film === RARE_FILM.id && !rareOpen ? { ...kept, film: FILMS[0]!.id } : kept;
+  });
+  const [told, setTold] = useState<{ text: string; n: number } | null>(null);
+  const film = mode === "print" ? filmOf(choice.film) : null;
+  const stamped = mode === "print" && choice.stamp;
+
+  const tell = (text: string) => setTold((last) => ({ text, n: (last?.n ?? 0) + 1 }));
+  const choose = (next: FilmChoice) => {
+    setChoice(next);
+    saveFilmChoice(next);
+  };
+  const pickFilm = (id: string | null) => {
+    if (busy) return;
+    if (id === RARE_FILM.id && !rareOpen) return tell(copy.locked(milestoneAt("finals")));
+    choose({ ...choice, film: id });
+    tell(filmOf(id)?.name[lang] ?? copy.plain);
+    pilotLog("filter_chosen", { stationId: animalId, step: "camera", payload: { filterId: "print", film: id ?? "none" } });
+  };
+  // Keeps the chosen film in sight in its row.
+  useEffect(() => {
+    filmsRef.current?.querySelector('[aria-pressed="true"]')?.scrollIntoView({ inline: "center", block: "nearest" });
+  }, [choice.film, mode]);
+  /** Swiping the picture goes through the films, like the filters people know. */
+  const nextFilm = (step: number) => {
+    const all = [...FILMS.map((one) => one.id), ...(rareOpen ? [RARE_FILM.id] : []), null];
+    pickFilm(all[(all.indexOf(choice.film) + step + all.length) % all.length]!);
+  };
+  const finishFilm = (ctx: CanvasRenderingContext2D) => {
+    if (film) develop(ctx, film);
+    if (stamped) stampDate(ctx, new Date(), film);
+  };
 
   useEffect(() => {
     if (withTemplate) void loadInstaxFonts();
@@ -187,6 +238,35 @@ export function PhotoStudio({ animalId, animalName, shortName, place, lang, onLa
     }, BURST_EVERY_MS);
     return () => window.clearInterval(id);
   }, [camReady, facing]);
+
+  // Live view through the film: the same code that develops the saved photo.
+  useEffect(() => {
+    const canvas = filmRef.current;
+    const ctx = canvas?.getContext("2d", { willReadFrequently: true });
+    if (!canvas || !ctx || !camReady || !(film || stamped)) return;
+    let raf = 0;
+    let last = 0;
+    let cost = 0;
+    const tick = (now: number) => {
+      raf = requestAnimationFrame(tick);
+      const v = videoRef.current;
+      if (!v?.videoWidth || now - last < 1000 / 25) return;
+      last = now;
+      const began = performance.now();
+      grab(v, ctx, canvas.width, canvas.height, facing === "user");
+      if (film) develop(ctx, film);
+      if (stamped) stampDate(ctx, openedAt, film);
+      // A slow phone gets a smaller picture instead of a stuttering one.
+      cost = cost * 0.9 + (performance.now() - began) * 0.1;
+      if (cost > 30 && canvas.width > 300) {
+        canvas.width = 300;
+        canvas.height = 400;
+        cost = 0;
+      }
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [camReady, facing, film, stamped, openedAt]);
 
   // Live view of a template: the same painter that makes the saved picture.
   useEffect(() => {
@@ -261,7 +341,7 @@ export function PhotoStudio({ animalId, animalName, shortName, place, lang, onLa
       }
     } else if (mode === "print") dataUrl = await smaller(photos[0]!);
     else dataUrl = await renderFilterShot(photos[0]!, animalId, mode);
-    if (aliveRef.current) await onConfirm({ mode, dataUrl, photos, burst, selfie, secs });
+    if (aliveRef.current) await onConfirm({ mode, dataUrl, photos, burst, selfie, secs, film: film?.id ?? null });
   };
 
   const snapOne = (width: number): string | null => {
@@ -269,6 +349,7 @@ export function PhotoStudio({ animalId, animalName, shortName, place, lang, onLa
     const made = v?.videoWidth ? makeCanvas(width, (width * 4) / 3) : null;
     if (!v || !made) return null;
     grab(v, made.ctx, made.canvas.width, made.canvas.height, facing === "user");
+    finishFilm(made.ctx);
     setFlash((n) => n + 1);
     return made.canvas.toDataURL("image/jpeg", 0.88);
   };
@@ -299,7 +380,11 @@ export function PhotoStudio({ animalId, animalName, shortName, place, lang, onLa
         if (shot) shots.push(shot);
       }
       if (!shots.length) return;
-      const burst = mode === "booth" ? [] : burstRef.current.map((c) => c.toDataURL("image/jpeg", 0.72));
+      const burst = mode === "booth" ? [] : burstRef.current.map((c) => {
+              const ctx = c.getContext("2d");
+              if (ctx) finishFilm(ctx);
+              return c.toDataURL("image/jpeg", 0.72);
+            });
       await finish(shots, burst, facing === "user");
     } finally {
       if (aliveRef.current) {
@@ -308,6 +393,16 @@ export function PhotoStudio({ animalId, animalName, shortName, place, lang, onLa
         setBusy(false);
       }
     }
+  };
+
+  const throughFilm = async (photo: string): Promise<string> => {
+    if (!film && !stamped) return photo;
+    const pic = await loadPicture(photo);
+    const made = pic && makeCanvas(pic.w, pic.h);
+    if (!pic || !made) return photo;
+    made.ctx.drawImage(pic.el, 0, 0);
+    finishFilm(made.ctx);
+    return made.canvas.toDataURL("image/jpeg", 0.88);
   };
 
   const onPickFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -319,7 +414,7 @@ export function PhotoStudio({ animalId, animalName, shortName, place, lang, onLa
       const picked = (await Promise.all(files.map((file) => compressPhotoBlob(file)))).filter(Boolean);
       if (!picked.length) return;
       // Fewer than four from the library: repeat them down the strip.
-      const photos = mode === "booth" ? Array.from({ length: BOOTH_SHOTS }, (_, i) => picked[i % picked.length]!) : picked;
+      const photos = mode === "booth" ? Array.from({ length: BOOTH_SHOTS }, (_, i) => picked[i % picked.length]!) : await Promise.all(picked.map(throughFilm));
       await finish(photos, [], false);
     } finally {
       if (aliveRef.current) setBusy(false);
@@ -338,7 +433,18 @@ export function PhotoStudio({ animalId, animalName, shortName, place, lang, onLa
 
       <input ref={fileRef} type="file" accept="image/*" multiple={mode === "booth"} className="sr-only" onChange={(e) => void onPickFile(e)} />
 
-      <div className={`od-cam-view${mode === "mask" ? " is-mask" : ""}${onTemplate ? " is-template" : ""}${mode === "print" ? " is-print" : ""}`}>
+      <div className={`od-cam-view${mode === "mask" ? " is-mask" : ""}${onTemplate ? " is-template" : ""}${mode === "print" ? " is-print" : ""}${film || stamped ? " is-film" : ""}`}
+        onPointerDown={mode === "print" ? (e) => (swipeRef.current = e.clientX) : undefined}
+        onPointerUp={
+          mode === "print"
+            ? (e) => {
+                const by = e.clientX - (swipeRef.current ?? e.clientX);
+                swipeRef.current = null;
+                if (Math.abs(by) > 40) nextFilm(by < 0 ? 1 : -1);
+              }
+            : undefined
+        }
+      >
         {mode === "mask" ? <div className="od-cam-mask" aria-hidden /> : null}
         <video
           ref={videoRef}
@@ -355,6 +461,12 @@ export function PhotoStudio({ animalId, animalName, shortName, place, lang, onLa
               : undefined
           }
         />
+        {film || stamped ? <canvas ref={filmRef} className="od-cam-film" width={480} height={640} data-testid="od-film-live" data-film={film?.id} aria-hidden /> : null}
+        {told && mode === "print" ? (
+          <p key={told.n} className="od-cam-told" role="status">
+            {told.text}
+          </p>
+        ) : null}
         {mode === "mask" ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img className="sil" src={outline} alt="" />
@@ -410,6 +522,22 @@ export function PhotoStudio({ animalId, animalName, shortName, place, lang, onLa
         ) : null}
       </div>
 
+      {mode === "print" ? (
+        <div ref={filmsRef} className="od-cam-films" role="group" aria-label={copy.films}>
+          {[...FILMS, RARE_FILM].map((one) => {
+            const locked = one === RARE_FILM && !rareOpen;
+            return (
+              <button key={one.id} type="button" aria-pressed={film === one} className={locked ? "is-locked" : undefined} disabled={busy} onClick={() => pickFilm(one.id)} data-testid={`od-film-${one.id}`}>
+                {locked ? <span aria-label={copy.locked(milestoneAt("finals"))}>???</span> : one.name[lang]}
+              </button>
+            );
+          })}
+          <button type="button" aria-pressed={film === null} disabled={busy} onClick={() => pickFilm(null)} data-testid="od-film-none">
+            {copy.plain}
+          </button>
+        </div>
+      ) : null}
+
       <div className="od-cam-filters" role="tablist" aria-label={copy.dialog}>
         {(withTemplate ? (["print", template, ...PHOTO_MODES] as PhotoMode[]) : PHOTO_MODES).map((id) => (
           <button
@@ -431,9 +559,15 @@ export function PhotoStudio({ animalId, animalName, shortName, place, lang, onLa
       </div>
 
       <div className="od-cam-controls">
-        <button type="button" className="od-cam-zoom" aria-label={copy.zoom}>
-          {copy.zoom}
-        </button>
+        {mode === "print" ? (
+          <button type="button" className="od-cam-zoom is-stamp" aria-label={copy.stamp} aria-pressed={choice.stamp} disabled={busy} onClick={() => choose({ ...choice, stamp: !choice.stamp })} data-testid="od-film-stamp">
+            {`’${String(openedAt.getFullYear()).slice(2)}`}
+          </button>
+        ) : (
+          <button type="button" className="od-cam-zoom" aria-label={copy.zoom}>
+            {copy.zoom}
+          </button>
+        )}
         <button type="button" className="od-cam-shutter" aria-label={copy.shutter} onClick={() => void snapPhoto()} disabled={!camReady || busy} data-testid="od-photo-shutter">
           <span />
         </button>

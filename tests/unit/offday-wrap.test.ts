@@ -3,6 +3,7 @@ import { ANIMALS, EGGS, getSpot } from "@/data/offday/animals";
 import { WRAP_CLUES, WRAP_FINALISTS, WRAP_LINES, WRAP_RESULTS } from "@/data/offday/wrap-lines";
 import { goalText, justOpened } from "@/data/offday/milestones";
 import { LOOP_S, planWrap, stackOf } from "@/features/offday/carousel/plan";
+import { FILMS, RARE_FILM, developPixels, filmOf, skinness, toneCurve } from "@/lib/offday/film";
 import { landed, undeveloped, written } from "@/lib/offday/instax";
 import { liveFrame, type LivePhoto } from "@/lib/offday/live-photo";
 import { emptyState, type OffdayState } from "@/lib/offday/state";
@@ -179,6 +180,43 @@ describe("milestones", () => {
         const animal = WRAP_CLUES.find((clue) => clue.id === line.id)!.animal;
         if (animal) expect(["soc", "capybara"]).toContain(animal);
       }
+  });
+});
+
+describe("film looks", () => {
+  const through = (rgb: number[], id: string) => {
+    const px = new Uint8ClampedArray([...rgb, 255]);
+    developPixels(px, filmOf(id)!);
+    return [...px.slice(0, 3)] as [number, number, number];
+  };
+  const hue = ([r, g, b]: number[]) => (g! - b!) / (r! - b!);
+
+  it("never darkens a brighter tone", () => {
+    for (const film of [...FILMS, RARE_FILM]) {
+      const curve = toneCurve(film.tone);
+      for (let v = 1; v < 256; v++) expect(curve[v]!).toBeGreaterThanOrEqual(curve[v - 1]!);
+    }
+  });
+
+  it("keeps skin skin-coloured, light to dark", () => {
+    for (const skin of [[236, 194, 168], [214, 160, 124], [178, 122, 88], [132, 86, 60]]) {
+      expect(skinness(...(skin as [number, number, number]))).toBeGreaterThan(0.6);
+      for (const film of [...FILMS, RARE_FILM].filter((one) => !one.mono)) {
+        const out = through(skin, film.id);
+        expect(out[0]).toBeGreaterThan(out[1]);
+        expect(out[1]).toBeGreaterThan(out[2]);
+        expect(Math.abs(hue(out) - hue(skin))).toBeLessThan(0.2);
+      }
+    }
+    expect(skinness(60, 140, 50)).toBe(0);
+    expect(skinness(90, 120, 200)).toBe(0);
+  });
+
+  it("gives leaves a different colour in each film, and none in black and white", () => {
+    const leaves = FILMS.map((film) => through([70, 130, 50], film.id));
+    expect(new Set(leaves.map(String)).size).toBe(FILMS.length);
+    const [r, g, b] = through([70, 130, 50], "den");
+    expect([r, g]).toEqual([b, r]);
   });
 });
 

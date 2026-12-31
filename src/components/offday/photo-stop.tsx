@@ -15,6 +15,7 @@ type Lang = "en" | "vi";
 export function PhotoStop({
   spot,
   place,
+  met,
   lang,
   onLang,
   onCancel,
@@ -22,10 +23,11 @@ export function PhotoStop({
 }: {
   spot: OffdaySpot;
   place: number | null;
+  met: number;
   lang: Lang;
   onLang: (lang: Lang) => void;
   onCancel: () => void;
-  onSubmit: (id: string, drawing: OffdayDrawing) => void;
+  onSubmit: (id: string, drawing: OffdayDrawing, film: string | null) => void;
 }) {
   const name: LocalizedText = spot.name;
   return (
@@ -34,6 +36,7 @@ export function PhotoStop({
       animalName={name}
       shortName={spot.short}
       place={place}
+      met={met}
       lang={lang}
       onLang={onLang}
       onCancel={onCancel}
@@ -52,7 +55,7 @@ export function PhotoStop({
           durationSec: 1,
           autoSubmit: false,
           createdAt: new Date().toISOString(),
-        });
+        }, shot.film);
       }}
     />
   );

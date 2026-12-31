@@ -12,7 +12,8 @@ export const MILESTONES: { id: Milestone; at: number }[] = [
 /** Animals photographed so far. Hidden spots are a bonus and do not count. */
 export const animalsMet = (state: { drawings: Record<string, unknown> }): number => ANIMALS.filter((animal) => state.drawings[animal.id]).length;
 
-export const isOpen = (id: Milestone, met: number): boolean => met >= MILESTONES.find((one) => one.id === id)!.at;
+export const milestoneAt = (id: Milestone): number => MILESTONES.find((one) => one.id === id)!.at;
+export const isOpen = (id: Milestone, met: number): boolean => met >= milestoneAt(id);
 /** The next thing to open, or null when everything is. */
 export const nextMilestone = (met: number) => MILESTONES.find((one) => met < one.at) ?? null;
 /** What this very photo opened. */

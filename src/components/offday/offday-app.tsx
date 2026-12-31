@@ -17,6 +17,7 @@ import { addRetake, clearNotes } from "@/lib/offday/wrap-notes";
 import { OdLang, OdLogo, OdPill, OdScreen, OdSticker, type Lang, type T } from "./ink";
 import { FinalsScreen } from "./finals-screen";
 import { IntroScreen } from "./intro-screen";
+import { animalsMet } from "@/data/offday/milestones";
 import { PhotoStop } from "./photo-stop";
 import { PersonalMap } from "./personal-map";
 import { PrintResult } from "./print-result";
@@ -184,12 +185,12 @@ export function OffDayApp() {
   }, [screen.name, state.user, isAuthenticated]);
 
   const onSubmit = useCallback(
-    (animalId: string, drawing: OffdayDrawing) => {
+    (animalId: string, drawing: OffdayDrawing, film?: string | null) => {
       update((s) => withDrawing(s, animalId, drawing));
       pilotLog("station_complete", {
         stationId: animalId,
         step: "result",
-        payload: { durationSec: drawing.durationSec, filterId: drawing.filterId ?? "" },
+        payload: { durationSec: drawing.durationSec, filterId: drawing.filterId ?? "", ...(film ? { film } : {}) },
       });
       setScreen({ name: "result", animalId });
     },
@@ -282,6 +283,7 @@ export function OffDayApp() {
           key={screen.runId}
           spot={spot}
           place={placeOf(state, spot)}
+          met={animalsMet(state)}
           lang={lang}
           onLang={setLang}
           onCancel={() => {
