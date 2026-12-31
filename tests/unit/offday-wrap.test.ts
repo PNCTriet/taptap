@@ -4,6 +4,7 @@ import { wrapLine } from "@/data/offday/wrap-copy";
 import { LOOP_S, countUp, planWrap } from "@/features/offday/carousel/plan";
 import { boil } from "@/lib/offday/canvas-kit";
 import { liveFrame, type LivePhoto } from "@/lib/offday/live-photo";
+import { dropStrays } from "@/lib/offday/person-segment";
 import { TEMPLATE_IDS, templateFor } from "@/lib/offday/templates";
 
 describe("wrap plan", () => {
@@ -58,5 +59,27 @@ describe("photo templates", () => {
       expect(TEMPLATE_IDS).toContain(templateFor(spot.id));
       for (const lang of ["vi", "en"] as const) expect(wrapLine(spot.id)[lang].split("\n")).toHaveLength(2);
     }
+  });
+});
+
+describe("person cut-out", () => {
+  // One letter per pixel: H head, b body, . empty.
+  const clean = (rows: string[]) => {
+    const w = rows[0]!.length;
+    const text = rows.join("");
+    const data = new Uint8ClampedArray(text.length * 4);
+    [...text].forEach((c, i) => (data[i * 4 + 3] = c === "." ? 0 : 255));
+    dropStrays(data, w, rows.length, (i) => text[i] === "H");
+    return rows.map((row, y) => [...row].map((c, x) => (data[(y * w + x) * 4 + 3] ? c : ".")).join(""));
+  };
+
+  it("drops a passer-by cut off by the edge of the photo", () => {
+    expect(clean(["bb......", "bb..HH..", "b..bbbb.", "...bbbb."])).toEqual(["........", "....HH..", "...bbbb.", "...bbbb."]);
+  });
+
+  it("keeps the visitor when no head shows anywhere, and a loose hand away from the edge", () => {
+    expect(clean(["bb......", "bb......"])).toEqual(["bb......", "bb......"]);
+    const hand = ["........", ".b.HH...", ".b.bbb..", "...bbb.."];
+    expect(clean(hand)).toEqual(hand);
   });
 });

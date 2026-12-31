@@ -173,7 +173,7 @@ function coverSlide(ctx: Ctx, scene: WrapScene, t: number, locale: Locale) {
   handText(ctx, `${DAYS[locale][scene.day.getDay()]} ${dayMonth(scene.day)}`, 664, 146, 46, { max: 370 });
   handText(ctx, locale === "vi" ? "ở Thảo Cầm Viên" : "at Saigon Zoo", 664, 202, 46, { max: 370 });
   rays(ctx, t);
-  const first = scene.stops[scene.plan.mids[0]?.[0] ?? ""];
+  const first = scene.stops[scene.coverId ?? ""];
   if (scene.person) {
     const { person } = scene;
     const k = Math.min(640 / person.w, 830 / person.h);

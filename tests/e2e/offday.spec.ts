@@ -168,6 +168,20 @@ test.describe("Off Day ink UI", () => {
     await expect(page.getByTestId("wrapped-carousel")).toBeVisible();
   });
 
+  test("wrap cover: change the photo, turn the cut-out off, and find both kept", async ({ page }) => {
+    await open(page, "/wrapped", ["voi", "huou", "ngua"]);
+    const wrap = page.getByTestId("wrapped-carousel");
+    await expect(wrap).toHaveAttribute("data-cover", "voi");
+    await page.getByTestId("wrap-cover-swap").click();
+    await expect(wrap).toHaveAttribute("data-cover", "huou");
+    await page.getByTestId("wrap-cover-cut").click();
+    await expect(page.getByTestId("wrap-cover-cut")).toHaveText("Cut-out: off");
+    await expect(wrap).toHaveAttribute("data-person", "photo");
+    await page.reload();
+    await expect(wrap).toHaveAttribute("data-cover", "huou");
+    await expect(page.getByTestId("wrap-cover-cut")).toHaveAttribute("aria-pressed", "false");
+  });
+
   test("locate button asks for GPS and explains an uncalibrated map", async ({ page, context }) => {
     await context.grantPermissions(["geolocation"]);
     await context.setGeolocation({ latitude: 10.7875, longitude: 106.7055 });
