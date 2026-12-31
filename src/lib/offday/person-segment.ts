@@ -13,7 +13,8 @@ const WASM = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${VERSION}/wa
 const MODEL =
   "https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_multiclass_256x256/float32/1/selfie_multiclass_256x256.tflite";
 const MODEL_CACHE = "taptap_offday_model_v1";
-const TIMEOUT_MS = 15_000;
+/** Long enough for the model to arrive over a phone connection; the whole photo shows meanwhile. */
+const TIMEOUT_MS = 30_000;
 /** The model's classes. The rest are body skin, clothes, and shoes, hats and bags. */
 const BACKGROUND = 0;
 const HAIR = 1;
@@ -53,13 +54,8 @@ function getSegmenter(): Promise<Segmenter | null> {
   return segmenter;
 }
 
-/** Starts the download early, while the visitor is still framing a photo. */
-export function warmPersonCut(): void {
-  void getSegmenter();
-}
-
-/** Same-size transparent cut-out, the box the people fill (0..1), and whether a face shows. */
-export type PersonCut = Picture & { box: { x: number; y: number; w: number; h: number }; face: boolean };
+/** Same-size transparent cut-out, the box the people fill (0..1). */
+export type PersonCut = Picture & { box: { x: number; y: number; w: number; h: number } };
 
 /**
  * Clears patches that are not the visitor: specks smaller than a tenth of the biggest
@@ -123,11 +119,9 @@ async function cut(src: string): Promise<PersonCut | null> {
   const cols = new Uint32Array(w);
   const rows = new Uint32Array(h);
   let people = 0;
-  let face = 0;
   for (let i = 0; i < w * h; i++) {
     if (data.data[i * 4 + 3]! < 128) continue;
     people++;
-    if ((masks[FACE]?.[i] ?? 0) > 0.5) face++;
     cols[i % w]!++;
     rows[Math.floor(i / w)]!++;
   }
@@ -144,12 +138,12 @@ async function cut(src: string): Promise<PersonCut | null> {
   };
   const [x0, x1] = span(cols, h * 0.01);
   const [y0, y1] = span(rows, w * 0.01);
-  return { el: made.canvas, w, h, face: face > people * 0.01, box: { x: x0 / w, y: y0 / h, w: (x1 - x0) / w, h: (y1 - y0) / h } };
+  return { el: made.canvas, w, h, box: { x: x0 / w, y: y0 / h, w: (x1 - x0) / w, h: (y1 - y0) / h } };
 }
 
-export async function cutPerson(src: string, timeoutMs = TIMEOUT_MS): Promise<PersonCut | null> {
+export async function cutPerson(src: string): Promise<PersonCut | null> {
   try {
-    return await Promise.race([cut(src), new Promise<null>((resolve) => window.setTimeout(() => resolve(null), timeoutMs))]);
+    return await Promise.race([cut(src), new Promise<null>((resolve) => window.setTimeout(() => resolve(null), TIMEOUT_MS))]);
   } catch {
     return null;
   }

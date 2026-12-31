@@ -8,7 +8,6 @@ import { SLIDE_H, SLIDE_W } from "@/features/offday/carousel/plan";
 import { SaveDialog, type SaveJob } from "@/features/offday/carousel/save-dialog";
 import {
   cutCover,
-  findCover,
   loadWrapScene,
   readCoverChoice,
   saveCoverChoice,
@@ -47,13 +46,12 @@ export function CarouselScreen({
   const copy = COPY[locale];
   const reduced = usePrefersReducedMotion();
   const [loaded, setLoaded] = useState<LoadedWrap | null>(null);
-  const [choice, setChoice] = useState<CoverChoice>({ id: null, cut: true });
+  const [choice, setChoice] = useState<CoverChoice>({ id: null, cut: false });
   const [cover, setCover] = useState<Cover | null>(null);
   const [cutting, setCutting] = useState(false);
   const [at, setAt] = useState(0);
   const [job, setJob] = useState<SaveJob | null>(null);
   const stripRef = useRef<HTMLDivElement>(null);
-  const autoRef = useRef<Promise<Cover> | null>(null);
   const cutsRef = useRef(new Map<string, Picture>());
   const canvasRefs = useRef<(HTMLCanvasElement | null)[]>([]);
 
@@ -64,7 +62,6 @@ export function CarouselScreen({
     let active = true;
     void loadWrapScene(state, tour).then((next) => {
       if (!active) return;
-      autoRef.current = null;
       cutsRef.current.clear();
       setCover(null);
       setChoice(readCoverChoice(next.scene.plan.mids.flat()));
@@ -75,32 +72,22 @@ export function CarouselScreen({
     };
   }, [state, tour]);
 
-  // The whole photo shows at once; the cut-out takes its place when it is ready.
+  // The whole photo shows at once; a cut-out takes its place when it is ready.
   useEffect(() => {
     if (!loaded) return;
+    const coverId = choice.id ?? loaded.scene.coverId;
+    const kept = choice.cut && coverId ? (cutsRef.current.get(coverId) ?? null) : null;
+    setCover({ coverId, person: kept });
+    const working = choice.cut && !!coverId && !kept;
+    setCutting(working);
+    if (!working) return;
     let active = true;
-    const { id, cut } = choice;
-    if (id) setCover({ coverId: id, person: cutsRef.current.get(id) ?? null });
-    if (!cut) {
-      setCutting(false);
-      setCover((now) => ({ coverId: id ?? now?.coverId ?? loaded.scene.coverId, person: null }));
-      return;
-    }
-    void (async () => {
-      setCutting(true);
-      let next: Cover;
-      if (id) {
-        const person = cutsRef.current.get(id) ?? (await cutCover(loaded, id));
-        if (person) cutsRef.current.set(id, person);
-        next = { coverId: id, person };
-      } else {
-        autoRef.current ??= findCover(loaded);
-        next = await autoRef.current;
-      }
+    void cutCover(loaded, coverId).then((person) => {
+      if (person) cutsRef.current.set(coverId, person);
       if (!active) return;
-      setCover(next);
+      setCover({ coverId, person });
       setCutting(false);
-    })();
+    });
     return () => {
       active = false;
     };
@@ -214,7 +201,7 @@ export function CarouselScreen({
           <button
             type="button"
             aria-pressed={choice.cut}
-            onClick={() => choose({ id: choice.id ?? scene?.coverId ?? null, cut: !choice.cut })}
+            onClick={() => choose({ ...choice, cut: !choice.cut })}
             data-testid="wrap-cover-cut"
           >
             {choice.cut ? copy.cutOn : copy.cutOff}

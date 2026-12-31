@@ -6,7 +6,6 @@ import { loadAnimalArt } from "@/lib/offday/animal-art";
 import { drawCover, loadHandFont, loadPicture, makeCanvas, type Picture } from "@/lib/offday/canvas-kit";
 import { compressPhotoBlob } from "@/lib/offday/drawing";
 import { PHOTO_MODES, renderFilterShot, type PhotoMode } from "@/lib/offday/filters";
-import { cutPerson, warmPersonCut } from "@/lib/offday/person-segment";
 import {
   BOOTH_SHOTS,
   TEMPLATE_H,
@@ -82,8 +81,6 @@ const COPY = {
 } as const;
 
 /** One frame every 130 ms, the last 8 kept: about the second before the shutter. */
-/** The magazine cover saves without the cut-out rather than keep the visitor waiting longer. */
-const COVER_WAIT_MS = 5000;
 const BURST_EVERY_MS = 130;
 const BURST_KEEP = 8;
 const LIVE_W = 540;
@@ -153,11 +150,6 @@ export function PhotoStudio({ animalId, animalName, shortName, place, lang, onLa
       active = false;
     };
   }, [animalId]);
-
-  // Ready by the time the photo is taken, and by the wrap at the end of the walk.
-  useEffect(() => {
-    if (withTemplate) warmPersonCut();
-  }, [withTemplate]);
 
   // The last second of the camera, for the moving wrap. Stays on the phone.
   useEffect(() => {
@@ -242,9 +234,8 @@ export function PhotoStudio({ animalId, animalName, shortName, place, lang, onLa
     if (isTemplate(mode)) {
       const made = makeCanvas(TEMPLATE_W, TEMPLATE_H);
       const loaded = await Promise.all(photos.map(loadPicture));
-      const person = mode === "cover" ? await cutPerson(photos[0]!, COVER_WAIT_MS) : null;
       if (made && art) {
-        paintTemplate(made.ctx, mode, art, { name: short, at: new Date(), place, locale: lang }, loaded, 0, person);
+        paintTemplate(made.ctx, mode, art, { name: short, at: new Date(), place, locale: lang }, loaded);
         dataUrl = made.canvas.toDataURL("image/jpeg", 0.86);
       }
     } else dataUrl = await renderFilterShot(photos[0]!, animalId, mode);

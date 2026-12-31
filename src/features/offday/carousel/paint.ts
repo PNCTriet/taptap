@@ -182,7 +182,15 @@ function coverSlide(ctx: Ctx, scene: WrapScene, t: number, locale: Locale) {
     ctx.rotate((boil(t) * 0.9 * Math.PI) / 180);
     ctx.drawImage(person.el, (-person.w * k) / 2, -person.h * k, person.w * k, person.h * k);
     ctx.restore();
-  } else if (first) photoCard(ctx, first, 356, 850, 540, 700, -3, t, 0);
+  } else if (first) {
+    // Whole photos in a loose stack: the chosen one in front, the next two stops peeking out.
+    const ids = scene.plan.mids.flat();
+    const at = ids.indexOf(first.id);
+    const behind = [1, 2].map((n) => ids[(at + n) % ids.length]!).filter((id, i, all) => id !== first.id && all.indexOf(id) === i);
+    if (behind[1]) photoCard(ctx, scene.stops[behind[1]]!, 250, 806, 470, 610, -13, t, 2);
+    if (behind[0]) photoCard(ctx, scene.stops[behind[0]]!, 478, 812, 470, 610, 10, t, 1);
+    photoCard(ctx, first, 360, 868, 520, 680, -2, t, 0);
+  }
   stars(ctx, scene.stars, 800, 420, 150, t, 1);
 }
 

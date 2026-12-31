@@ -7,7 +7,6 @@ import { SaveDialog, type SaveJob } from "@/features/offday/carousel/save-dialog
 import { loadAnimalArt } from "@/lib/offday/animal-art";
 import { loadHandFont } from "@/lib/offday/canvas-kit";
 import { liveFrame, loadLivePhoto } from "@/lib/offday/live-photo";
-import { cutPerson } from "@/lib/offday/person-segment";
 import { loadShots } from "@/lib/offday/shots-store";
 import type { OffdayDrawing } from "@/lib/offday/state";
 import { isTemplate, loadTemplateArt, paintTemplate } from "@/lib/offday/templates";
@@ -18,10 +17,9 @@ async function templateJob(animal: OffdaySpot, drawing: OffdayDrawing, place: nu
   const id = drawing.filterId;
   const shots = await loadShots(animal.id);
   if (!isTemplate(id) || !shots?.photos.length) return null;
-  const [art, live, person] = await Promise.all([
+  const [art, live] = await Promise.all([
     loadTemplateArt(loadAnimalArt(animal.id)),
     loadLivePhoto(shots),
-    id === "cover" ? cutPerson(shots.photos[0]!) : null,
     loadHandFont(),
   ]);
   const info = { name: animal.short[lang], at: new Date(drawing.createdAt), place, locale: lang };
@@ -29,9 +27,8 @@ async function templateJob(animal: OffdaySpot, drawing: OffdayDrawing, place: nu
     stem: `offday-${animal.id}`,
     paints: [
       (ctx, t) => {
-        // A cut-out person sits on top of the photo, so that photo has to hold still.
-        const photos = id === "booth" ? live.photos : [person ? live.photos[0]! : liveFrame(live, t)];
-        paintTemplate(ctx, id, art, info, photos, t, person);
+        const photos = id === "booth" ? live.photos : [liveFrame(live, t)];
+        paintTemplate(ctx, id, art, info, photos, t);
       },
     ],
   };

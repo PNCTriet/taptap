@@ -2,7 +2,7 @@
  * Photo templates, one opened at each station:
  *  - booth: four shots in a row on a photobooth strip, the animal leaning in
  *  - ticket: an entry ticket for that enclosure
- *  - cover: a magazine cover, the logo behind the person
+ *  - cover: a magazine cover
  * The camera preview, the saved picture and the moving clip all use paintTemplate.
  */
 import { ANIMAL_IDS } from "@/data/offday/stickers";
@@ -177,7 +177,7 @@ function ticket(ctx: CanvasRenderingContext2D, art: TemplateArt, info: TemplateI
   }
 }
 
-function cover(ctx: CanvasRenderingContext2D, art: TemplateArt, info: TemplateInfo, photos: (Picture | null)[], t: number, person: Picture | null) {
+function cover(ctx: CanvasRenderingContext2D, art: TemplateArt, info: TemplateInfo, photos: (Picture | null)[], t: number) {
   const vi = info.locale === "vi";
   ctx.fillStyle = "#2c3a22";
   ctx.fillRect(0, 0, TEMPLATE_W, TEMPLATE_H);
@@ -189,8 +189,8 @@ function cover(ctx: CanvasRenderingContext2D, art: TemplateArt, info: TemplateIn
   shade.addColorStop(1, "rgba(20,30,14,0)");
   ctx.fillStyle = shade;
   ctx.fillRect(0, 0, TEMPLATE_W, 460);
-  logoAt(ctx, art.logoWhite, 70, 44, 940);
-  if (person) drawCover(ctx, person, 0, 0, TEMPLATE_W, bandTop, 0.2);
+  // Small and in the corner, so it stays clear of faces.
+  logoAt(ctx, art.logoWhite, 60, 44, 480);
   ctx.fillStyle = WRAP_YELLOW;
   ctx.fillRect(0, bandTop, TEMPLATE_W, TEMPLATE_H - bandTop);
   ctx.fillStyle = "#000";
@@ -222,9 +222,8 @@ export function paintTemplate(
   info: TemplateInfo,
   photos: (Picture | null)[],
   t = 0,
-  person: Picture | null = null
 ) {
   if (id === "booth") booth(ctx, art, info, photos, t);
   else if (id === "ticket") ticket(ctx, art, info, photos, t);
-  else cover(ctx, art, info, photos, t, person);
+  else cover(ctx, art, info, photos, t);
 }
