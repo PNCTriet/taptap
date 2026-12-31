@@ -7,7 +7,7 @@
  */
 import { ANIMAL_IDS } from "@/data/offday/stickers";
 import type { AnimalArt } from "./animal-art";
-import { WRAP_YELLOW, clock, dayMonth, drawCover, handText, loadPicture, wobblyBox, type Picture } from "./canvas-kit";
+import { clock, dayMonth, drawCover, handText, loadPicture, wobblyBox, type Picture } from "./canvas-kit";
 
 export type TemplateId = "booth" | "ticket" | "cover";
 export const TEMPLATE_IDS: TemplateId[] = ["booth", "ticket", "cover"];
@@ -88,7 +88,7 @@ const rock = (t: number, deg: number) => Math.sin((t * Math.PI * 2) / 3) * deg;
 
 function booth(ctx: CanvasRenderingContext2D, art: TemplateArt, info: TemplateInfo, photos: (Picture | null)[], t: number) {
   const vi = info.locale === "vi";
-  ctx.fillStyle = WRAP_YELLOW;
+  ctx.fillStyle = "#e6e6e6";
   ctx.fillRect(0, 0, TEMPLATE_W, TEMPLATE_H);
   ctx.save();
   ctx.translate(326, 675);
@@ -133,10 +133,10 @@ function ticketPath(ctx: CanvasRenderingContext2D) {
 
 function ticket(ctx: CanvasRenderingContext2D, art: TemplateArt, info: TemplateInfo, photos: (Picture | null)[], t: number) {
   const vi = info.locale === "vi";
-  ctx.fillStyle = "#fff";
+  ctx.fillStyle = "#111";
   ctx.fillRect(0, 0, TEMPLATE_W, TEMPLATE_H);
   ticketPath(ctx);
-  ctx.fillStyle = WRAP_YELLOW;
+  ctx.fillStyle = "#fff";
   ctx.fill();
   ctx.lineWidth = 6;
   ctx.strokeStyle = "#000";
@@ -191,7 +191,7 @@ function cover(ctx: CanvasRenderingContext2D, art: TemplateArt, info: TemplateIn
   ctx.fillRect(0, 0, TEMPLATE_W, 460);
   // Small and in the corner, so it stays clear of faces.
   logoAt(ctx, art.logoWhite, 60, 44, 480);
-  ctx.fillStyle = WRAP_YELLOW;
+  ctx.fillStyle = "#fff";
   ctx.fillRect(0, bandTop, TEMPLATE_W, TEMPLATE_H - bandTop);
   ctx.fillStyle = "#000";
   ctx.fillRect(0, bandTop, TEMPLATE_W, 6);
@@ -204,7 +204,7 @@ function cover(ctx: CanvasRenderingContext2D, art: TemplateArt, info: TemplateIn
   ctx.translate(180, 960);
   ctx.rotate(((-4 + rock(t, 2)) * Math.PI) / 180);
   wobblyBox(ctx, -128, -66, 256, 132, 20);
-  ctx.fillStyle = WRAP_YELLOW;
+  ctx.fillStyle = "#fff";
   ctx.fill();
   ctx.lineWidth = 5;
   ctx.strokeStyle = "#000";

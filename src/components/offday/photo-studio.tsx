@@ -539,7 +539,7 @@ export function PhotoStudio({ animalId, animalName, shortName, place, met, lang,
       ) : null}
 
       <div className="od-cam-filters" role="tablist" aria-label={copy.dialog}>
-        {(withTemplate ? (["print", template, ...PHOTO_MODES] as PhotoMode[]) : PHOTO_MODES).map((id) => (
+        {(withTemplate ? (["print", template] as PhotoMode[]) : PHOTO_MODES).map((id) => (
           <button
             key={id}
             type="button"

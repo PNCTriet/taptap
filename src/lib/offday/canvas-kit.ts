@@ -1,5 +1,4 @@
 /** Small canvas helpers shared by the photo templates and the wrap carousel. */
-export const WRAP_YELLOW = "#fffb78";
 export const WRAP_INK = "#000000";
 export const HAND_FONT = '"Offday Hand", "Quicksand", system-ui, sans-serif';
 

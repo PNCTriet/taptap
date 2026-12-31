@@ -68,7 +68,7 @@ export function ResultScreen({ animal, drawing, count, place, lang, t, onContinu
       : t({ en: `You finished this stop · ${count}`, vi: `Bạn đã xong chặng này · ${count}` });
 
   return (
-    <section className="od-ink od-result" aria-label={t(animal.name)}>
+    <section className={`od-ink od-result${template ? " is-mono" : ""}`} aria-label={t(animal.name)}>
       <OdLogo />
       <h1>{heading}</h1>
       <button type="button" className="od-result-card" onClick={() => setFlipped(true)} aria-label={t({ en: "See a fun fact", vi: "Xem một điều thú vị" })}>

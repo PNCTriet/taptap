@@ -118,12 +118,12 @@ test.describe("Off Day ink UI", () => {
     await expect(page.getByTestId("od-map")).toBeVisible();
   });
 
-  test("camera filters, capture, result and fun fact", async ({ page }) => {
-    await open(page, "/?tag=voi", []);
+  test("group A: camera filters, capture, result and fun fact", async ({ page }) => {
+    await open(page, "/?tag=voi&p=P01&g=A", []);
     const dialog = page.getByRole("dialog");
     await expect(dialog).toHaveAccessibleName("Take a photo");
     await expect(dialog).toHaveAttribute("data-animal", "voi");
-    await expect(dialog.getByRole("tab", { name: "Instant" })).toHaveAttribute("aria-selected", "true");
+    await expect(dialog.getByRole("tab", { name: "Frame" })).toHaveAttribute("aria-selected", "true");
 
     await dialog.getByTestId("od-lang").click();
     await expect(dialog.getByRole("tab", { name: "Khung" })).toBeVisible();
@@ -210,7 +210,7 @@ test.describe("Off Day ink UI", () => {
     await expect(page.getByTestId("od-film-den")).toHaveAttribute("aria-pressed", "true");
     await page.getByTestId("od-film-dem").click();
     await expect(page.getByTestId("od-film-dem")).toHaveAttribute("aria-pressed", "true");
-    await page.getByRole("tab", { name: "Frame" }).click();
+    await page.getByRole("tab").nth(1).click();
     await expect(page.getByTestId("od-film-dem")).toHaveCount(0);
   });
 
@@ -265,7 +265,8 @@ test.describe("Off Day ink UI", () => {
     await expect(page.getByTestId("od-map")).toBeVisible();
     await page.goto("/?tag=voi&src=nfc");
     await expect(page.getByRole("tab", { name: "Instant" })).toHaveAttribute("aria-selected", "true");
-    await expect(page.getByRole("tab")).toHaveCount(5);
+    await expect(page.getByRole("tab")).toHaveCount(2);
+    await expect(page.getByRole("tab", { name: "Frame" })).toHaveCount(0);
     await page.goto("/wrapped");
     await expect(page.getByTestId("wrapped-carousel")).toBeVisible();
   });
