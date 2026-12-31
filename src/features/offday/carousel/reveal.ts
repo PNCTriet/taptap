@@ -1,6 +1,6 @@
 /**
- * The moment at the last stop. It picks up where the opening ended, in the tunnel of print frames; every print of the
- * day circles in it, faster and faster, is pulled in, and bursts into pieces that build an animal. One flash turns the page white and says who
+ * The moment at the last stop. The question mark from the opening is back; every print of the day circles it, faster
+ * and faster, is pulled in, and bursts into pieces that build an animal. One flash turns the page white and says who
  * the visitor is. A 9:16 clip that is watched once.
  */
 import { WRAP_RESULT_INTRO } from "@/data/offday/wrap-lines";
@@ -8,7 +8,7 @@ import { cellsOf, mosaicOf, mosaicPhotos } from "@/features/offday/carousel/mosa
 import type { WrapScene } from "@/features/offday/carousel/scene";
 import { resultOf } from "@/lib/offday/wrap-words";
 import { drawCover, makeCanvas, tinted, type Picture } from "@/lib/offday/canvas-kit";
-import { PEN, PrintShop, burst, fitWriting, jitter, underline, write, type Fitted, type Writing } from "@/lib/offday/instax";
+import { MARKER, PEN, PrintShop, burst, fitWriting, jitter, underline, write, type Fitted, type Writing } from "@/lib/offday/instax";
 
 type Ctx = CanvasRenderingContext2D;
 export const REVEAL_W = 1080;
@@ -67,27 +67,21 @@ export function makeReveal(scene: WrapScene, locale: "en" | "vi", scale: number)
     ctx.restore();
   };
 
-  /** Print frames inside print frames, the last picture of the opening. `depth` counts the frames flown through so far. */
-  const tunnel = (ctx: Ctx, depth: number, alpha: number) => {
+  const mark = (ctx: Ctx, size: number, deg: number) => {
+    if (size < 4) return;
     ctx.save();
     ctx.translate(MID.x, MID.y);
-    ctx.strokeStyle = "#fff";
-    for (let k = Math.ceil(-12 - depth); k + depth < 13; k++) {
-      const at = k + depth;
-      const grow = 1.163 ** at;
-      ctx.save();
-      ctx.rotate(((40 - 7.5 * at) * Math.PI) / 180);
-      ctx.globalAlpha = alpha * clamp((at + 12) / 5);
-      ctx.lineWidth = 10.8 * grow;
-      ctx.strokeRect(-331 * grow, -422 * grow, 662 * grow, 844 * grow);
-      ctx.restore();
-    }
+    ctx.rotate((deg * Math.PI) / 180);
+    ctx.font = `400 ${size}px ${MARKER}`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "alphabetic";
+    ctx.fillStyle = "#fff";
+    const m = ctx.measureText("?");
+    ctx.fillText("?", (m.actualBoundingBoxLeft - m.actualBoundingBoxRight) / 2, (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2);
     ctx.restore();
   };
-  /** Never more than three frames a second past any point, so the tunnel does not flicker. */
-  const depthAt = (t: number) => 0.6 * t + 0.24 * t ** 2.2;
 
-  /** Where print i is on its way around the middle. `z` is 1 in front, -1 behind. */
+  /** Where print i is on its way around the question mark. `z` is 1 in front, -1 behind. */
   const orbit = (i: number, t: number) => {
     const come = out(during(t, 0.3 + i * 0.09, 0.7));
     const pull = during(t, PULL + (i % 4) * 0.03, 0.34) ** 2;
@@ -112,26 +106,16 @@ export function makeReveal(scene: WrapScene, locale: "en" | "vi", scale: number)
               shop.print(ctx, { pic }, { kind: "square", w: 300, cx: at.x, cy: at.y, deg: at.deg }, { scale: at.size, alpha: lag ? 0.22 : 1 });
             }
       };
-      tunnel(ctx, depthAt(t), 1);
       draw(false);
+      const beat = 1 + 0.05 * Math.sin(t * 9) * during(t, 0.6, 1.4);
+      const gone = during(t, PULL + 0.1, 0.34);
+      mark(ctx, 1080 * beat * (1 - gone ** 3) * (1 + 0.25 * Math.sin(gone * Math.PI)), jitter(t).deg * 3 - 4);
       draw(true);
-      const strip = out(during(t, 0.4, 0.3));
-      if (t < PULL && strip) {
-        // On a strip of paper, like the lines of the opening that sit over the tunnel.
-        const move = jitter(t);
-        ctx.save();
-        ctx.translate(REVEAL_W / 2 + move.x, 200 + move.y);
-        ctx.rotate(((-2.5 + move.deg) * Math.PI) / 180);
-        ctx.fillStyle = "#fff";
-        ctx.fillRect(-430, -86, 860 * strip, 172);
-        ctx.restore();
-        say(ctx, vi ? `${photos.length} điểm, ${photos.length} tấm` : `${photos.length} stops, ${photos.length} photos`, 134, { size: 104, max: 780, rows: 1, color: "#111" }, t, 0.55, 0.55);
-      }
+      if (t < PULL) say(ctx, vi ? `${photos.length} điểm, ${photos.length} tấm` : `${photos.length} stops, ${photos.length} photos`, 130, { size: 108, max: 960, rows: 1, color: "#fff" }, t, 0.5, 0.6);
       return;
     }
 
     const s = t - BURST;
-    if (s < 0.3) tunnel(ctx, depthAt(t), 1 - s / 0.3);
     const shake = during(t, 4, FLASH - 4) ** 2 * 26 + (1 - during(t, BURST, 0.3)) * 22;
     const zoom = 1 + 0.16 * during(t, 3.7, FLASH - 3.7) ** 2;
     ctx.save();
