@@ -295,7 +295,7 @@
 .od-print .od-wrap-tools { margin-top: 4px; }
 .od-print .od-result-actions { margin-top: auto; padding-top: 8px; }
 
-/* Opening: a 12 s film of liquid metal under words drawn on its clock (lib/offday/intro-motion.ts). */
+/* Opening: a 24 s film of Nhi's drawings under words drawn on its clock (lib/offday/intro-motion.ts). */
 .od-intro { height: 100dvh; overflow: hidden; background: #fff; color: #0d0d0d; -webkit-tap-highlight-color: transparent; }
 .od-intro.is-done { background: #000; color: #fff; }
 .od-intro video, .od-intro-end { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
