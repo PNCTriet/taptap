@@ -18,6 +18,7 @@ import {
   type TemplateArt,
 } from "@/lib/offday/templates";
 import type { LocalizedText } from "@/types/domain";
+import { readPilotGroup, showsNewWrap } from "@/lib/offday/pilot-group";
 import { pilotLog } from "@/lib/offday/pilot-track";
 import { OdLang, OdLogo, type Lang } from "./ink";
 
@@ -110,7 +111,8 @@ const SCATTER = [
 
 export function PhotoStudio({ animalId, animalName, shortName, place, lang, onLang, onCancel, onConfirm }: PhotoStudioProps) {
   const template = templateFor(animalId);
-  const [mode, setMode] = useState<PhotoMode>(template);
+  const [withTemplate] = useState(() => showsNewWrap(readPilotGroup()));
+  const [mode, setMode] = useState<PhotoMode>(withTemplate ? template : "frame");
   const [count, setCount] = useState<number | null>(null);
   const [flash, setFlash] = useState(0);
   const [art, setArt] = useState<TemplateArt | null>(null);
@@ -388,7 +390,7 @@ export function PhotoStudio({ animalId, animalName, shortName, place, lang, onLa
       </div>
 
       <div className="od-cam-filters" role="tablist" aria-label={copy.dialog}>
-        {[template, ...PHOTO_MODES].map((id) => (
+        {(withTemplate ? [template, ...PHOTO_MODES] : PHOTO_MODES).map((id) => (
           <button
             key={id}
             type="button"

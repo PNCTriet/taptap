@@ -91,14 +91,18 @@ export function ResultScreen({ animal, drawing, count, place, lang, t, onContinu
               {t({ en: "Continue", vi: "Tiếp tục" })}
             </OdPill>
           </div>
-          <div className="od-result-more">
-            <OdPill onClick={() => setFlipped(true)}>{t({ en: "Flip", vi: "Lật thẻ" })}</OdPill>
-            {template ? (
+          {template ? (
+            <div className="od-result-more">
+              <OdPill onClick={() => setFlipped(true)}>{t({ en: "Flip", vi: "Lật thẻ" })}</OdPill>
               <OdPill onClick={() => void save()} disabled={preparing} data-testid="od-template-save">
                 {t({ en: "Save for IG", vi: "Lưu đăng IG" })}
               </OdPill>
-            ) : null}
-          </div>
+            </div>
+          ) : (
+            <OdPill className="od-result-flip" onClick={() => setFlipped(true)}>
+              {t({ en: "Flip", vi: "Lật thẻ" })}
+            </OdPill>
+          )}
         </>
       )}
 

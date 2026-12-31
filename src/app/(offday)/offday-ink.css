@@ -122,6 +122,7 @@
   position: absolute; left: 28%; right: 28%; top: 34%; margin: 0; color: #111; font-size: 12px; line-height: 16px; text-align: center;
 }
 .od-fact .od-ink-pill { margin-top: 18px; position: relative; z-index: 2; }
+.od-result-flip { margin-top: 14px; }
 .od-result-more { display: flex; gap: 12px; width: 100%; margin-top: 12px; }
 .od-result-more .od-ink-pill { flex: 1; padding: 0 12px; }
 

@@ -15,6 +15,7 @@ import { computeTour, type LiveTrack } from "@/features/offday/wrapped/tour";
 import { useAdminMap } from "@/components/offday/use-admin-map";
 import { loadState, saveState, type OffdayState } from "@/lib/offday/state";
 import { loadTrack, saveTrack, type OffdayTrack } from "@/lib/offday/track";
+import { readPilotGroup, showsNewWrap } from "@/lib/offday/pilot-group";
 import { pageLoadMs, pilotLog } from "@/lib/offday/pilot-track";
 
 type DownloadScreen = "strava" | "collection" | "titles";
@@ -40,6 +41,7 @@ export function WrappedApp() {
 
   useEffect(() => {
     const opened = Date.now();
+    if (!showsNewWrap(readPilotGroup())) setScreen("strava");
     const saved = loadState();
     const has = Object.keys(saved.drawings).length > 0;
     setDemo(!has);

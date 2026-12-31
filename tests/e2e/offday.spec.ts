@@ -148,6 +148,26 @@ test.describe("Off Day ink UI", () => {
     expect(stored.drawings.huou.filterId).toBe("booth");
   });
 
+  test("pilot group A keeps the old camera and recap; a group B link switches the phone", async ({ page }) => {
+    await open(page, "/?p=P01&g=A", ["huou"]);
+    await expect(page.getByTestId("od-map")).toBeVisible();
+    // Station tags carry no group: the phone has to remember it.
+    await page.goto("/?tag=voi&src=nfc");
+    await expect(page.getByRole("tab", { name: "Frame" })).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByRole("tab")).toHaveCount(3);
+    await page.goto("/wrapped");
+    await expect(page.getByTestId("wrapped-strava")).toBeVisible();
+    await expect(page.getByTestId("wrapped-carousel")).toHaveCount(0);
+
+    await page.goto("/?p=P06&g=b");
+    await expect(page.getByTestId("od-map")).toBeVisible();
+    await page.goto("/?tag=voi&src=nfc");
+    await expect(page.getByRole("tab", { name: "Ticket" })).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByRole("tab")).toHaveCount(4);
+    await page.goto("/wrapped");
+    await expect(page.getByTestId("wrapped-carousel")).toBeVisible();
+  });
+
   test("locate button asks for GPS and explains an uncalibrated map", async ({ page, context }) => {
     await context.grantPermissions(["geolocation"]);
     await context.setGeolocation({ latitude: 10.7875, longitude: 106.7055 });
