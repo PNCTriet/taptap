@@ -40,6 +40,7 @@ test.describe("Off Day ink UI", () => {
     await page.goto("/?reset");
     await expect(page).toHaveURL(/\/$/);
     await expect(page.getByTestId("od-intro")).toBeVisible();
+    await page.getByTestId("od-intro-skip").click();
     await page.getByTestId("od-intro-go").click();
     await expect(page.getByTestId("od-map")).toBeVisible();
     await page.reload();
@@ -159,6 +160,7 @@ test.describe("Off Day ink UI", () => {
   test("an instant print gets a line by itself, falls into the wrap, and the third one opens the album", async ({ page }) => {
     // A station tag as the first thing opened: the question, then straight to that station's camera.
     await page.goto("/?reset&tag=voi");
+    await page.getByTestId("od-intro-skip").click();
     await page.getByTestId("od-intro-go").click();
     await expect(page.getByTestId("od-photo-live")).toHaveAttribute("data-animal", "voi");
     const clues = new Set<string>();

@@ -293,100 +293,26 @@
 .od-print .od-wrap-tools { margin-top: 4px; }
 .od-print .od-result-actions { margin-top: auto; padding-top: 8px; }
 
-/* Opening: hello on white, the question on black with a slot machine, then the wrap in three beats. 9 s in all. */
-.od-intro { height: 100dvh; opacity: 0; --w: min(216px, 25dvh); }
-.od-intro.is-ready { opacity: 1; }
-.od-intro:not(.is-ready) *, .od-intro.is-done *, .od-intro.is-done *::before { animation: none !important; }
-.od-intro h1, .od-intro h2, .od-finals h1 { margin: 0; text-align: center; white-space: pre-line; font: 400 44px/50px "Offday Marker", "Quicksand", sans-serif; }
-.od-intro-hello { position: absolute; inset: 0; visibility: hidden; }
-.is-ready:not(.is-done) .od-intro-hello { visibility: visible; }
-.od-intro-hello img { position: absolute; width: 28%; height: 12.5dvh; object-fit: contain; animation: od-pop 0.35s cubic-bezier(0.3, 1.8, 0.5, 1) backwards; }
-.od-intro-hello h2 { position: absolute; inset: 39% 0 auto; font-size: 42px; line-height: 48px; animation: od-wipe 0.6s 0.35s both; }
-.od-intro-hello p { position: absolute; inset: calc(39% + 108px) 0 auto; margin: 0; text-align: center; white-space: pre-line; font: 400 21px/27px "Offday Pen", "Quicksand", sans-serif; animation: od-wipe 0.6s 0.8s both; }
-.od-intro-hello i { position: absolute; left: 50%; top: 46%; width: 60px; height: 60px; margin: -30px; border: 5px solid #111; border-radius: 50%; animation: od-ring 1s both; }
-.od-intro-hello i:nth-child(2) { animation-delay: 0.18s; }
-.od-intro-hello i:nth-child(3) { animation-delay: 0.36s; }
-.od-intro-night {
-  position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; padding: calc(var(--od-safe-top) + 11dvh) 24px calc(var(--od-safe-bottom) + 28px); background: #0d0d0d; color: #fff;
-  animation: od-night 0.55s 2s cubic-bezier(0.6, 0, 0.9, 0.4) backwards;
-}
-.od-intro-night h1 { min-height: 100px; animation: od-ask 9s linear; }
-.od-intro-night h2 { position: absolute; inset: calc(var(--od-safe-top) + 11dvh) 0 auto; font-size: 36px; line-height: 43px; opacity: 0; }
-.od-intro-night .beat-1 { animation: od-beat 1.25s 4.75s; }
-.od-intro-night .beat-2 { animation: od-beat 1.35s 6s; }
-.od-intro-night .beat-3 { animation: od-beat 1.4s 7.35s; }
-.od-intro-stage { position: relative; flex: 1; align-self: stretch; margin: 0 -24px; display: grid; place-items: center; }
-.od-intro-print {
-  grid-area: 1 / 1; box-sizing: border-box; position: relative; width: var(--w); height: calc(var(--w) * 1.5); padding: calc(var(--w) * 0.065); border-radius: 5px; background: #fbfbf9; color: #111; transform: rotate(-3deg);
-}
-.od-intro-print > div { position: relative; width: 100%; height: calc(var(--w) * 1.08); overflow: hidden; background: #ecece9; }
-.od-intro-print > div > img { position: absolute; inset: 12%; width: 76%; height: 76%; object-fit: contain; }
-.od-intro-print > span { position: relative; display: block; height: calc(var(--w) * 0.29); overflow: hidden; text-align: center; font: 400 calc(var(--w) * 0.15) / calc(var(--w) * 0.29) "Offday Marker", "Quicksand", sans-serif; }
-.od-intro-print ol { height: 2000%; margin: 0; padding: 0; list-style: none; transform: translateY(-95%); animation: od-reel 2s 2.5s cubic-bezier(0.16, 0.62, 0.12, 1) backwards; }
-.od-intro-print li { display: grid; place-items: center; height: 5%; white-space: nowrap; }
-.od-intro-print li img { width: 78%; aspect-ratio: 1; object-fit: contain; }
-.od-intro-print li b { font: 400 calc(var(--w) * 0.95) / 1 "Offday Marker", "Quicksand", sans-serif; }
-.od-intro-print.is-main { animation: od-main 7.05s 1.95s both; }
-.od-intro-print.is-one, .od-intro-print.is-two { visibility: hidden; }
-.od-intro-print.is-one { animation: od-one 2.6s 4.75s; }
-.od-intro-print.is-two { animation: od-two 1.35s 6s; }
-.od-intro-clue { position: absolute; left: 0; right: 0; bottom: 0; margin: 0; text-align: center; white-space: pre-line; font: 400 25px/31px "Offday Pen", "Quicksand", sans-serif; opacity: 0; animation: od-beat 1.1s 6.25s; }
-.od-intro-slides { position: absolute; top: 50%; left: 50%; display: flex; gap: 10px; visibility: hidden; animation: od-slides 1.5s 7.35s cubic-bezier(0.45, 0, 0.15, 1); }
-.od-intro-slides div { box-sizing: border-box; flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; width: calc(var(--w) * 1.1); height: calc(var(--w) * 1.38); padding: 12px; background: #fff; color: #111; text-align: center; white-space: pre-line; font: 400 34px/38px "Offday Marker", "Quicksand", sans-serif; }
-.od-intro-slides b { font-weight: 400; }
-.od-intro-slides img { width: 58%; }
-.od-intro-burst { grid-area: 1 / 1; width: calc(var(--w) * 2.05); opacity: 0; animation: od-burst 0.55s 4.4s; }
-.od-intro-burst line { stroke: #fff; stroke-width: 3.4; stroke-linecap: round; }
-.od-intro-sub { margin: 0 0 18px; text-align: center; white-space: pre-line; font: 400 22px/28px "Offday Pen", "Quicksand", sans-serif; animation: od-rise 0.4s 8.5s backwards; }
-.od-intro-night > .od-ink-pill { width: 100%; animation: od-rise 0.4s 8.65s backwards; }
+/* Opening: a 12 s film of liquid metal under words drawn on its clock (lib/offday/intro-motion.ts). */
+.od-intro { height: 100dvh; overflow: hidden; background: #000; color: #fff; }
+.od-intro video, .od-intro-end { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+.od-intro:not(.is-done) .od-intro-end { visibility: hidden; }
+.od-intro-words { position: absolute; inset: 0; bottom: var(--od-safe-bottom); text-align: center; font: 400 36px/41px "Offday Marker", "Quicksand", sans-serif; pointer-events: none; }
+.od-intro-words p { position: absolute; left: 0; right: 0; bottom: 76px; margin: 0; visibility: hidden; }
+.od-intro-words span { display: block; }
+.od-intro-words b { display: inline-block; font-weight: 400; white-space: nowrap; }
+.od-intro-words i { display: inline-block; font-style: normal; }
+.od-intro-words .is-lead { bottom: 114px; font-size: 26px; line-height: 29px; }
+.od-intro-words .is-animal { bottom: 58px; font-size: min(50px, 13.6vw); line-height: 56px; }
+.od-intro-words .is-beat { bottom: 0; padding: 84px 0 70px; font-size: 31px; line-height: 36px; }
+.od-intro-words .is-shade { bottom: calc(-1 * var(--od-safe-bottom)); height: 226px; background: linear-gradient(transparent, #000 42%); }
+.od-intro-words .is-long { font-size: min(26px, 7.2vw); line-height: 32px; }
+.od-intro-words .is-ask { top: calc(var(--od-safe-top) + 8.5dvh); bottom: auto; font-size: min(36px, 5.6dvh); line-height: 1.14; }
+.od-intro-words .is-sub { bottom: 104px; font-size: 18px; line-height: 23px; }
+.od-intro > .od-ink-pill { position: absolute; left: 24px; right: 24px; bottom: calc(var(--od-safe-bottom) + 28px); animation: od-rise 0.4s backwards; }
 .od-skip { position: absolute; left: 50%; bottom: calc(var(--od-safe-bottom) + 16px); z-index: 8; min-height: 44px; padding: 0 20px; border: 0; background: none; color: #fff; mix-blend-mode: difference; transform: translateX(-50%); font: 700 15px/1 "Quicksand", sans-serif; cursor: pointer; }
-.od-intro .od-skip { animation: od-gone 0.2s 8.3s both; }
-@keyframes od-gone { 100% { opacity: 0; visibility: hidden; } }
 @keyframes od-pop { 0% { transform: scale(0); } }
-@keyframes od-wipe { 0% { clip-path: inset(-20% 100% -20% 0); } 100% { clip-path: inset(-20% 0 -20% 0); } }
-@keyframes od-ring { 0% { transform: scale(0.3); opacity: 1; } 100% { transform: scale(9); opacity: 0; } }
 @keyframes od-rise { 0% { transform: translateY(40px); opacity: 0; } }
-@keyframes od-night { 0% { clip-path: circle(0 at 50% 46%); } 100% { clip-path: circle(130dvh at 50% 46%); } }
-/* Percentages of 9 s: written at 2.4 s, gone at 4.7, back at 8.5. */
-@keyframes od-ask {
-  0%, 26.5% { clip-path: inset(-20% 100% -20% 0); opacity: 1; }
-  34% { clip-path: inset(-20% 0 -20% 0); opacity: 1; }
-  52% { clip-path: inset(-20% 0 -20% 0); opacity: 1; }
-  53% { opacity: 0; }
-  93.5% { clip-path: inset(-20% 0 -20% 0); opacity: 0; }
-  96% { opacity: 1; }
-}
-@keyframes od-beat { 0% { opacity: 0; transform: translateY(26px) scale(0.9); } 14% { opacity: 1; transform: none; } 88% { opacity: 1; } 100% { opacity: 0; } }
-@keyframes od-reel { 0% { transform: translateY(0); } 92% { transform: translateY(-95.4%); } 100% { transform: translateY(-95%); } }
-/* 7.05 s from 1.95: drops in, shakes while the reel stops, leaves for the beats, comes back as the last slide. */
-@keyframes od-main {
-  0% { transform: translateY(-90dvh) rotate(-22deg); }
-  6% { transform: translateY(14px) rotate(2deg); }
-  9%, 34% { transform: rotate(-3deg); }
-  35.5% { transform: rotate(5deg) scale(1.12); }
-  37% { transform: rotate(-6deg) scale(1.1); }
-  38.5% { transform: rotate(-3deg) scale(1); }
-  40% { transform: rotate(-3deg); }
-  43% { transform: translateX(110vw) rotate(24deg); }
-  86% { transform: translateX(110vw) rotate(12deg); }
-  95% { transform: rotate(-5deg) scale(1.06); }
-  100% { transform: rotate(-3deg); }
-}
-@keyframes od-one {
-  0% { visibility: visible; transform: translateY(-80dvh) rotate(-30deg); }
-  11% { transform: rotate(3deg) scale(1.02); filter: brightness(3); }
-  22%, 46% { transform: rotate(-3deg); filter: none; }
-  54%, 92% { transform: translateX(-43%) rotate(-6deg) scale(0.8); }
-  100% { visibility: visible; transform: translateX(-120vw) rotate(-20deg) scale(0.8); }
-}
-@keyframes od-two {
-  0% { visibility: visible; transform: translateY(-80dvh) rotate(30deg); }
-  20% { transform: translateX(43%) rotate(9deg) scale(0.83); filter: brightness(3); }
-  34%, 86% { transform: translateX(43%) rotate(5deg) scale(0.8); filter: none; }
-  100% { visibility: visible; transform: translateX(-120vw) rotate(-14deg) scale(0.8); }
-}
-@keyframes od-slides { 0% { visibility: visible; transform: translate(50vw, -50%); } 100% { visibility: visible; transform: translate(calc(-50vw - 100%), -50%); } }
-@keyframes od-burst { 0% { opacity: 1; transform: scale(0.75); } 70% { opacity: 1; } 100% { opacity: 0; transform: scale(1.35); } }
 
 /* Eighth stop: two shapes meet on black. */
 .od-finals, .od-reveal { background: #0d0d0d; color: #fff; }
