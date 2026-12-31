@@ -321,6 +321,7 @@
 .od-ink-pill.is-ghost { border-color: #fff; background: none; color: #fff; }
 .od-finals { display: flex; flex-direction: column; align-items: center; height: 100dvh; min-height: 560px; box-sizing: border-box; padding: calc(var(--od-safe-top) + 6dvh) 0 calc(var(--od-safe-bottom) + 20px); opacity: 0; }
 .od-finals.is-ready { opacity: 1; }
+.od-finals h1 { margin: 0; text-align: center; white-space: pre-line; font: 400 44px/50px "Offday Marker", "Quicksand", sans-serif; }
 .od-finals:not(.is-ready) * { animation: none !important; }
 .od-finals > p { margin: 12px 24px 0; text-align: center; white-space: pre-line; font: 400 21px/27px "Offday Pen", "Quicksand", sans-serif; }
 .od-finals-pair { position: relative; display: flex; justify-content: center; gap: 18px; width: 100%; margin: auto 0; }
@@ -338,7 +339,7 @@
   .od-finals { padding-top: calc(var(--od-safe-top) + 14px); padding-bottom: calc(var(--od-safe-bottom) + 12px); }
   .od-finals figure { --w: min(158px, 41vw, 17dvh); }
   .od-finals > p { margin-top: 6px; font-size: 18px; line-height: 23px; }
-  .od-finals figcaption { margin-top: 12px; font-size: 15px; line-height: 18px; }
+  .od-finals figcaption { margin: 12px -15px 0; font-size: 14px; line-height: 18px; }
   .od-finals .od-finals-togo { margin-bottom: 12px; }
 }
 .od-finals small { display: block; font: 700 14px/20px "Quicksand", sans-serif; }
