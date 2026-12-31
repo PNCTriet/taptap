@@ -168,22 +168,14 @@ test.describe("Off Day ink UI", () => {
     await expect(page.getByTestId("wrapped-carousel")).toBeVisible();
   });
 
-  test("wrap cover: whole photos by default, cut-out only on request, and the choice is kept", async ({ page }) => {
-    const models: string[] = [];
-    page.on("request", (r) => /tasks-vision|tflite/.test(r.url()) && models.push(r.url()));
+  test("wrap cover: the visitor can swap the photo, and the choice is kept", async ({ page }) => {
     await open(page, "/wrapped", ["voi", "huou", "ngua"]);
     const wrap = page.getByTestId("wrapped-carousel");
     await expect(wrap).toHaveAttribute("data-cover", "voi");
-    await expect(wrap).toHaveAttribute("data-person", "photo");
     await page.getByTestId("wrap-cover-swap").click();
     await expect(wrap).toHaveAttribute("data-cover", "huou");
-    expect(models).toEqual([]);
-    await page.getByTestId("wrap-cover-cut").click();
-    await expect(page.getByTestId("wrap-cover-cut")).toHaveText("Cut-out: on");
-    await expect.poll(() => models.length).toBeGreaterThan(0);
     await page.reload();
     await expect(wrap).toHaveAttribute("data-cover", "huou");
-    await expect(page.getByTestId("wrap-cover-cut")).toHaveAttribute("aria-pressed", "true");
   });
 
   test("locate button asks for GPS and explains an uncalibrated map", async ({ page, context }) => {

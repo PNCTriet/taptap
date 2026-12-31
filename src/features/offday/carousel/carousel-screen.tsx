@@ -6,24 +6,14 @@ import { usePrefersReducedMotion } from "@/components/ui/use-reduced-motion";
 import { paintSlide, slideLayers, type SlideLayers } from "@/features/offday/carousel/paint";
 import { SLIDE_H, SLIDE_W } from "@/features/offday/carousel/plan";
 import { SaveDialog, type SaveJob } from "@/features/offday/carousel/save-dialog";
-import {
-  cutCover,
-  loadWrapScene,
-  readCoverChoice,
-  saveCoverChoice,
-  type Cover,
-  type CoverChoice,
-  type LoadedWrap,
-  type WrapScene,
-} from "@/features/offday/carousel/scene";
-import type { Picture } from "@/lib/offday/canvas-kit";
+import { loadWrapScene, readCover, saveCover, type WrapScene } from "@/features/offday/carousel/scene";
 import type { OffdayTour } from "@/features/offday/wrapped/tour";
 import type { OffdayState } from "@/lib/offday/state";
 import { pilotLog } from "@/lib/offday/pilot-track";
 
 const COPY = {
-  vi: { head: "Wrap của bạn xong rồi nè,\nvuốt qua coi thử!", making: "Đang ghép wrap từ ảnh của bạn…", strip: "Wrap của bạn, vuốt ngang để xem", prev: "Slide trước", next: "Slide sau", save: "Lưu đăng IG", more: "Tiếp tục", map: "Về bản đồ", swap: "Đổi ảnh bìa", cutOn: "Tách nền: bật", cutOff: "Tách nền: tắt", cutting: "Đang tách nền…", whole: "Không tách được người, dùng nguyên ảnh." },
-  en: { head: "Your wrap is ready,\nswipe through it!", making: "Putting your photos together…", strip: "Your wrap, swipe sideways", prev: "Previous slide", next: "Next slide", save: "Save for IG", more: "Continue", map: "Back to the map", swap: "Change cover photo", cutOn: "Cut-out: on", cutOff: "Cut-out: off", cutting: "Cutting out…", whole: "No one to cut out here, so the whole photo stays." },
+  vi: { head: "Wrap của bạn xong rồi nè,\nvuốt qua coi thử!", making: "Đang ghép wrap từ ảnh của bạn…", strip: "Wrap của bạn, vuốt ngang để xem", prev: "Slide trước", next: "Slide sau", save: "Lưu đăng IG", more: "Tiếp tục", map: "Về bản đồ", swap: "Đổi ảnh bìa" },
+  en: { head: "Your wrap is ready,\nswipe through it!", making: "Putting your photos together…", strip: "Your wrap, swipe sideways", prev: "Previous slide", next: "Next slide", save: "Save for IG", more: "Continue", map: "Back to the map", swap: "Change cover photo" },
 } as const;
 
 /** Slides are drawn at this share of 1080x1350 on screen; files are always full size. */
@@ -45,26 +35,21 @@ export function CarouselScreen({
 }) {
   const copy = COPY[locale];
   const reduced = usePrefersReducedMotion();
-  const [loaded, setLoaded] = useState<LoadedWrap | null>(null);
-  const [choice, setChoice] = useState<CoverChoice>({ id: null, cut: false });
-  const [cover, setCover] = useState<Cover | null>(null);
-  const [cutting, setCutting] = useState(false);
+  const [loaded, setLoaded] = useState<WrapScene | null>(null);
+  const [coverId, setCoverId] = useState<string | null>(null);
   const [at, setAt] = useState(0);
   const [job, setJob] = useState<SaveJob | null>(null);
   const stripRef = useRef<HTMLDivElement>(null);
-  const cutsRef = useRef(new Map<string, Picture>());
   const canvasRefs = useRef<(HTMLCanvasElement | null)[]>([]);
 
-  const stops = useMemo(() => loaded?.scene.plan.mids.flat() ?? [], [loaded]);
-  const scene = useMemo<WrapScene | null>(() => (loaded ? { ...loaded.scene, ...cover } : null), [loaded, cover]);
+  const stops = useMemo(() => loaded?.plan.mids.flat() ?? [], [loaded]);
+  const scene = useMemo<WrapScene | null>(() => (loaded ? { ...loaded, coverId: coverId ?? loaded.coverId } : null), [loaded, coverId]);
 
   useEffect(() => {
     let active = true;
     void loadWrapScene(state, tour).then((next) => {
       if (!active) return;
-      cutsRef.current.clear();
-      setCover(null);
-      setChoice(readCoverChoice(next.scene.plan.mids.flat()));
+      setCoverId(readCover(next.plan.mids.flat()));
       setLoaded(next);
     });
     return () => {
@@ -72,34 +57,10 @@ export function CarouselScreen({
     };
   }, [state, tour]);
 
-  // The whole photo shows at once; a cut-out takes its place when it is ready.
-  useEffect(() => {
-    if (!loaded) return;
-    const coverId = choice.id ?? loaded.scene.coverId;
-    const kept = choice.cut && coverId ? (cutsRef.current.get(coverId) ?? null) : null;
-    setCover({ coverId, person: kept });
-    const working = choice.cut && !!coverId && !kept;
-    setCutting(working);
-    if (!working) return;
-    let active = true;
-    void cutCover(loaded, coverId).then((person) => {
-      if (person) cutsRef.current.set(coverId, person);
-      if (!active) return;
-      setCover({ coverId, person });
-      setCutting(false);
-    });
-    return () => {
-      active = false;
-    };
-  }, [loaded, choice]);
-
-  const choose = (next: CoverChoice) => {
-    setChoice(next);
-    saveCoverChoice(next);
-  };
   const swapCover = () => {
-    const now = stops.indexOf(scene?.coverId ?? "");
-    choose({ ...choice, id: stops[(now + 1) % stops.length] ?? null });
+    const next = stops[(stops.indexOf(scene?.coverId ?? "") + 1) % stops.length]!;
+    setCoverId(next);
+    saveCover(next);
   };
 
   // Only the slides in view are painted. The loop pauses while files are being made.
@@ -153,7 +114,7 @@ export function CarouselScreen({
   };
 
   return (
-    <div className="od-ink od-recap od-wrap" data-testid="wrapped-carousel" data-person={cutting ? "finding" : scene?.person ? "cut" : "photo"} data-cover={scene?.coverId ?? undefined}>
+    <div className="od-ink od-recap od-wrap" data-testid="wrapped-carousel" data-cover={scene?.coverId ?? undefined}>
       <div className="od-recap-head">
         <OdLogo />
       </div>
@@ -191,22 +152,11 @@ export function CarouselScreen({
           ›
         </button>
       </div>
-      {stops.length && at === 0 ? (
+      {stops.length > 1 && at === 0 ? (
         <div className="od-wrap-cover">
-          {stops.length > 1 ? (
-            <button type="button" onClick={swapCover} data-testid="wrap-cover-swap">
-              {copy.swap}
-            </button>
-          ) : null}
-          <button
-            type="button"
-            aria-pressed={choice.cut}
-            onClick={() => choose({ ...choice, cut: !choice.cut })}
-            data-testid="wrap-cover-cut"
-          >
-            {choice.cut ? copy.cutOn : copy.cutOff}
+          <button type="button" onClick={swapCover} data-testid="wrap-cover-swap">
+            {copy.swap}
           </button>
-          <p role="status">{!choice.cut ? "" : cutting ? copy.cutting : scene?.person ? "" : copy.whole}</p>
         </div>
       ) : null}
       <div className="od-recap-bar">
