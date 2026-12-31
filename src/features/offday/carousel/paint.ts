@@ -66,7 +66,10 @@ function paintCard(ctx: Ctx, scene: WrapScene, layers: SlideLayers, card: Card, 
   ctx.save();
   ctx.translate(card.cx, card.cy);
   ctx.rotate((card.deg * Math.PI) / 180);
-  lasso(ctx, box.w + 34, box.h + 34, t, t < 0.5 ? 1 : Math.max(0, Math.min(1, (t - from) / 0.9)), layers.ink);
+  // The line moves, so it has to stay clear of the slide joins.
+  const turn = Math.abs((card.deg * Math.PI) / 180);
+  const spare = Math.min(card.cx, SLIDE_W - card.cx) - 24 - Math.sin(turn) * (box.h / 2 + 17) * 1.04;
+  lasso(ctx, Math.min(box.w + 34, (spare * 2) / 1.04), box.h + 34, t, t < 0.5 ? 1 : Math.max(0, Math.min(1, (t - from) / 0.9)), layers.ink);
   ctx.restore();
 }
 
