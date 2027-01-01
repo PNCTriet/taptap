@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { CaptionPicker } from "@/components/offday/caption-picker";
 import { OdLogo, OdPill } from "@/components/offday/ink";
+import { OwnWords } from "@/components/offday/own-words";
 import { usePrefersReducedMotion } from "@/components/ui/use-reduced-motion";
 import { layoutWrap, tapsOf } from "@/features/offday/carousel/layout";
 import { paintSlide, slideLayers, type SlideLayers } from "@/features/offday/carousel/paint";
@@ -13,8 +13,8 @@ import { arrange, loadWrapPhotos, type WrapPhotos, type WrapScene } from "@/feat
 import type { OffdayTour } from "@/features/offday/wrapped/tour";
 import type { OffdayState } from "@/lib/offday/state";
 import { pilotLog } from "@/lib/offday/pilot-track";
-import { loadNotes, saveNotes, withLine, withOwn, type WrapNotes } from "@/lib/offday/wrap-notes";
-import { captionChoices, captionSpot, nextLine, wrapSpots } from "@/lib/offday/wrap-words";
+import { loadNotes, saveNotes, withOwn, type WrapNotes } from "@/lib/offday/wrap-notes";
+import { nextLine, wrapSpots } from "@/lib/offday/wrap-words";
 
 const COPY = {
   vi: {
@@ -27,10 +27,11 @@ const COPY = {
     more: "Tiếp tục",
     map: "Về bản đồ",
     swap: "Đổi ảnh bìa",
-    lines: "Đổi câu khác",
+    lines: "Random câu",
+    done: "Xong",
     edit: "Đổi câu",
     keep: "Ảnh chỉ nằm trên máy này. Nhớ lưu trước khi về nha.",
-    hint: "Chạm vào câu nào là đổi được câu đó.",
+    hint: "Chạm vào chữ dưới ảnh để sửa, chạm câu khác để random.",
     album: "Album của bạn nè,\nvuốt qua coi thử!",
     again: "Xem lại lúc lật",
     walk: "Đi tiếp",
@@ -45,10 +46,11 @@ const COPY = {
     more: "Continue",
     map: "Back to the map",
     swap: "Change cover photo",
-    lines: "Change the words",
+    lines: "Random lines",
+    done: "Done",
     edit: "Change",
     keep: "Your photos are only on this phone. Save before you go.",
-    hint: "Tap any words to change them.",
+    hint: "Tap the words under a photo to edit, any other line for a random one.",
     album: "Here is your album,\nswipe through it!",
     again: "Watch the reveal",
     walk: "Keep going",
@@ -84,6 +86,8 @@ export function CarouselScreen({
   const [notes, setNotes] = useState<WrapNotes | null>(null);
   /** The stop whose photo is getting other words. Everything else in the wrap only swaps to another line. */
   const [editing, setEditing] = useState<string | null>(null);
+  /** A new random line starts the text box over. */
+  const [rolls, setRolls] = useState(0);
   const [at, setAt] = useState(0);
   const [revealing, setRevealing] = useState(reveal);
   const [job, setJob] = useState<SaveJob | null>(null);
@@ -282,21 +286,27 @@ export function CarouselScreen({
           }}
         />
       ) : null}
-      {editing && scene && notes && photos ? (
+      {editing && scene && notes ? (
         <>
           <div className="od-save-shade" onClick={() => setEditing(null)} aria-hidden />
           <div className="od-ink-dl od-line" role="dialog" aria-modal="true" aria-label={copy.edit} onKeyDown={(event) => event.key === "Escape" && setEditing(null)}>
-            <p>{(scene.words[`c:${editing}`]?.text[0] ?? "").replace(/\n/g, " ")}</p>
-            <CaptionPicker
-              stop={editing}
-              choices={captionChoices(captionSpot(editing, scene.order.indexOf(editing)), scene.words, photos.facts(notes), notes, locale)}
-              picked={scene.words[`c:${editing}`]?.id ?? null}
-              own={notes.own[`c:${editing}`]?.[0] ?? null}
+            <OwnWords
+              key={rolls}
+              text={scene.words[`c:${editing}`]?.text[0] ?? ""}
               lang={locale}
-              onPick={(id) => change(withLine(notes, `c:${editing}`, id))}
-              onOwn={(typed) => change(withOwn(notes, `c:${editing}`, typed))}
-              onClose={() => setEditing(null)}
+              onType={(typed) => change(withOwn(notes, `c:${editing}`, typed))}
             />
+            <div className="od-line-bar">
+              <OdPill onClick={() => {
+                  swapLines([`c:${editing}`]);
+                  setRolls(rolls + 1);
+                }} data-testid="wrap-words-swap">
+                {copy.lines}
+              </OdPill>
+              <OdPill className="is-ink" onClick={() => setEditing(null)} data-testid="wrap-words-done">
+                {copy.done}
+              </OdPill>
+            </div>
           </div>
         </>
       ) : null}

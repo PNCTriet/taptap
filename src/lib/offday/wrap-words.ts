@@ -233,15 +233,30 @@ export function pickFinalists(facts: WrapFacts, notes: WrapNotes): string[] {
 
 export const resultOf = (animal: string): WrapResult => WRAP_RESULTS.find((result) => result.animal === animal)!;
 
+/** Written for one stop only, not for every enclosure. */
+export const isStopLine = (line: AnyLine) => line.needs?.stop?.length === 1;
+
 /** Every line that is true for this spot, best first. */
 export function linesFor(spot: WrapSpot, facts: WrapFacts, notes: WrapNotes, bank: AnyLine[] = BANK): AnyLine[] {
   const all = bank.filter((line) => fits(line, spot, facts, notes));
   if (spot.slot === "ketqua") return rankResults(all as WrapResult[], notes);
-  const open = all.sort((a, b) => shuffle(notes.seed, a.id) - shuffle(notes.seed, b.id));
+  // Another photo at the same stop gets another order, so it does not come back with the same line.
+  const seed = notes.seed + (spot.stop ? notes.retakes[spot.stop] ?? 0 : 0);
+  const open = all.sort((a, b) => shuffle(seed, a.id) - shuffle(seed, b.id));
   const told = open.filter((line) => line.needs);
   const plain = open.filter((line) => !line.needs);
-  // What the visitor actually did comes first. Captions take turns, so the animals do not get every line.
-  const plainFirst = spot.slot === "chuthich" && (spot.index ?? 0) % 2 === 1 && !told.some((line) => line.needs?.minRetakes);
+  if (spot.slot === "chuthich") {
+    const again = told.filter((line) => line.needs?.minRetakes);
+    const stop = told.filter(isStopLine);
+    const any = [...told.filter((line) => !isStopLine(line) && !line.needs?.minRetakes), ...plain];
+    // Two lines written for this stop, then one that fits any stop. Every third photo starts with the latter.
+    const mixed: AnyLine[] = [];
+    for (let turn = (spot.index ?? 0) % 3; stop.length || any.length; turn++) {
+      const line = (turn % 3 === 2 ? any.shift() ?? stop.shift() : stop.shift() ?? any.shift())!;
+      mixed.push(line);
+    }
+    return [...again, ...mixed];
+  }
   // A clue should lead somewhere: ones about a possible result first, and only the finalists once they are known.
   if (spot.slot === "manhmoi") {
     const to = (line: AnyLine) => ("animal" in line ? line.animal : undefined);
@@ -251,7 +266,7 @@ export function linesFor(spot: WrapSpot, facts: WrapFacts, notes: WrapNotes, ban
   }
   const rank = (line: AnyLine) => (line.needs?.minRetakes ? 0 : 1);
   told.sort((a, b) => rank(a) - rank(b));
-  return plainFirst ? [...plain, ...told] : [...told, ...plain];
+  return [...told, ...plain];
 }
 
 const say = (line: AnyLine, known: Record<string, string | null>, locale: "en" | "vi") =>
@@ -311,20 +326,4 @@ export function nextLine(spot: WrapSpot, words: WrapWords, facts: WrapFacts, not
     return { ...notes, own, picks: { ...notes.picks, [spot.key]: line.id } };
   }
   return null;
-}
-
-export type CaptionChoice = { id: string; text: string };
-
-/** What a visitor can put under one photo: lines written for that stop only, and lines that fit any stop. */
-export function captionChoices(spot: WrapSpot, words: WrapWords, facts: WrapFacts, notes: WrapNotes, locale: "en" | "vi"): { stop: CaptionChoice[]; any: CaptionChoice[] } {
-  const elsewhere = new Set(Object.entries(words).flatMap(([key, word]) => (key !== spot.key && word.id ? [word.id] : [])));
-  const known = values(facts, spot, notes, locale);
-  const open = linesFor(spot, facts, notes).filter((line) => !elsewhere.has(line.id));
-  const own = (line: AnyLine) => line.needs?.stop?.length === 1;
-  const read = (lines: AnyLine[]) => lines.map((line) => ({ id: line.id, text: say(line, known, locale)[0]! }));
-  return {
-    stop: read(open.filter(own)),
-    // What happened at this very photo first, then the rest.
-    any: read(open.filter((line) => !own(line)).sort((a, b) => Number(!a.needs) - Number(!b.needs))),
-  };
 }

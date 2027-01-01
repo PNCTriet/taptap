@@ -92,12 +92,6 @@ export function withOwn(notes: WrapNotes, key: string, typed: string): WrapNotes
   return { ...notes, own: text ? { ...own, [key]: [text] } : own };
 }
 
-/** A line from the bank for a spot, in place of whatever was there. */
-export function withLine(notes: WrapNotes, key: string, id: string): WrapNotes {
-  const next = withOwn(notes, key, "");
-  return { ...next, picks: { ...next.picks, [key]: id } };
-}
-
 /** The next photo there may get another line ("take 3, stubborn"), unless the visitor wrote their own. */
 export function addRetake(stopId: string): void {
   const notes = loadNotes();

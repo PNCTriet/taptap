@@ -219,7 +219,7 @@ test.describe("Off Day ink UI", () => {
       if (i) await page.goto(`/?tag=${id}`);
       await page.locator('input[type="file"]').setInputFiles(SAMPLE);
       await expect(page.getByTestId("od-photo-result")).toBeVisible();
-      await expect(page.getByTestId("od-print-line")).toHaveAccessibleName(/^Change the words: .+/);
+      await expect(page.getByTestId("od-print-line")).toHaveAccessibleName(/^Edit words: .+/);
       await page.getByTestId("od-print-next").click();
       const strip = page.getByTestId("od-wrap-strip");
       await expect(strip).toHaveAttribute("data-count", String(i + 1));
@@ -235,13 +235,14 @@ test.describe("Off Day ink UI", () => {
 
     // Only the words under a photo can be written by hand. Other lines swap to another one.
     await page.locator('[data-testid="wrap-line-c:hama"]').click();
-    await page.getByTestId("od-words-own").click();
-    await page.getByRole("textbox").fill("our own words");
-    await page.getByTestId("od-words-done").click();
+    await page.getByTestId("wrap-words-swap").click();
+    await expect(page.getByTestId("od-print-write")).not.toHaveValue(line);
+    await page.getByTestId("od-print-write").pressSequentially("our own words");
+    await page.getByTestId("wrap-words-done").click();
     await expect(page.locator('[data-testid="wrap-line-c:hama"]')).toHaveAccessibleName("Change: our own words");
     const title = (await page.getByTestId("wrap-line-album").getAttribute("aria-label"))!;
     await page.getByTestId("wrap-line-album").click();
-    await expect(page.getByTestId("od-words")).toHaveCount(0);
+    await expect(page.getByTestId("od-print-write")).toHaveCount(0);
     await expect(page.getByTestId("wrap-line-album")).not.toHaveAccessibleName(title);
     await page.reload();
     await expect(page.locator('[data-testid="wrap-line-c:hama"]')).toHaveAccessibleName("Change: our own words");
@@ -254,29 +255,35 @@ test.describe("Off Day ink UI", () => {
     await expect(page.getByTestId("od-map")).toBeVisible();
   });
 
-  test("the words on a print: lines for this stop, lines for any stop, or your own", async ({ page }) => {
+  test("the words on a print: a random line, or the visitor writes on the print itself", async ({ page }) => {
     await open(page, "/?tag=casau", []);
     await page.locator('input[type="file"]').setInputFiles(SAMPLE);
     const line = page.getByTestId("od-print-line");
-    await page.getByTestId("od-print-swap").click();
-    await expect(page.getByTestId("od-words-stop")).toHaveText("Crocodile");
-    const options = page.locator(".od-words-list button");
-    expect(await options.count()).toBeGreaterThanOrEqual(5);
-    await options.filter({ hasText: "a red flag" }).click();
-    await expect(line).toHaveAccessibleName("Change the words: a red flag that swims");
-    await page.getByTestId("od-words-any").click();
-    await expect(options.filter({ hasText: "a red flag" })).toHaveCount(0);
-    await options.last().click();
-    const shared = (await options.last().innerText()).replace(/\s+/g, " ");
-    await expect(line).toHaveAccessibleName(`Change the words: ${shared}`);
-    await page.getByTestId("od-words-own").click();
-    await page.getByRole("textbox").fill("met the boss");
-    await expect(line).toHaveAccessibleName("Change the words: met the boss");
-    // Nothing written: the last picked line is back.
-    await page.getByRole("textbox").fill("");
-    await expect(line).toHaveAccessibleName(`Change the words: ${shared}`);
-    await page.getByRole("textbox").fill("met the boss");
-    await page.getByTestId("od-words-done").click();
+    const said = async () => (await line.getAttribute("aria-label"))!;
+    const seen = new Set([await said()]);
+    for (let i = 0; i < 5; i++) {
+      await page.getByTestId("od-print-swap").click();
+      seen.add(await said());
+    }
+    expect(seen.size).toBe(6);
+
+    // The text box opens on the print with the line selected, so typing replaces it.
+    const last = await said();
+    await page.getByTestId("od-print-edit").click();
+    const box = page.getByTestId("od-print-write");
+    await expect(box).toBeFocused();
+    await box.pressSequentially("met the boss");
+    await page.getByTestId("od-print-done").click();
+    expect(await said()).toBe("Edit words: met the boss");
+
+    // Nothing written: the random line is back. Tapping the words edits them too.
+    await line.click();
+    await box.fill("");
+    await page.getByTestId("od-print-done").click();
+    expect(await said()).toBe(last);
+    await line.click();
+    await box.fill("met the boss");
+    await page.getByTestId("od-print-done").click();
     await page.getByTestId("od-print-next").click();
     await expect(page.locator('li[data-stop="casau"] span')).toHaveText("met the boss");
   });

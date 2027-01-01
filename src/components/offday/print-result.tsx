@@ -10,15 +10,17 @@ import { PEN, PrintShop, caption, cardBox, landed, loadInstaxFonts, undeveloped,
 import { liveFrame, loadLivePhoto, type LivePhoto } from "@/lib/offday/live-photo";
 import { loadShots } from "@/lib/offday/shots-store";
 import type { OffdayState } from "@/lib/offday/state";
-import { loadNotes, saveNotes, withLine, withOwn, type WrapNotes } from "@/lib/offday/wrap-notes";
-import { captionChoices, captionSpot, chooseWords, wrapFacts } from "@/lib/offday/wrap-words";
-import { CaptionPicker } from "./caption-picker";
+import { loadNotes, saveNotes, withOwn, type WrapNotes } from "@/lib/offday/wrap-notes";
+import { captionSpot, chooseWords, nextLine, wrapFacts } from "@/lib/offday/wrap-words";
+import { OwnWords } from "./own-words";
 import { OdLogo, OdPill, type Lang } from "./ink";
 
 const COPY = {
   vi: {
-    line: "Đổi chữ",
-    save: "Lưu tấm này",
+    line: "Random câu",
+    edit: "Sửa chữ",
+    done: "Xong",
+    save: "Lưu ảnh",
     flip: "Lật thẻ",
     front: "Lật lại",
     retake: "Chụp lại",
@@ -26,8 +28,10 @@ const COPY = {
     shot: "Ảnh vừa chụp",
   },
   en: {
-    line: "Change the words",
-    save: "Save this one",
+    line: "Random line",
+    edit: "Edit words",
+    done: "Done",
+    save: "Save",
     flip: "Flip",
     front: "Flip back",
     retake: "Retake",
@@ -87,7 +91,8 @@ export function PrintResult({
   const word = words[key];
   const text = word?.text[0] ?? "";
   const textRef = useRef(text);
-  textRef.current = text;
+  // While the words are being edited they are on the text box, not on the drawing.
+  textRef.current = editing ? "" : text;
 
   const change = (next: WrapNotes) => {
     setNotes(next);
@@ -141,7 +146,12 @@ export function PrintResult({
     if (reduced) paint(1000);
     else raf = requestAnimationFrame(paint);
     return () => cancelAnimationFrame(raf);
-  }, [live, reduced, job, reduced ? text : ""]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [live, reduced, job, reduced ? textRef.current : ""]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const swap = () => {
+    const next = nextLine(captionSpot(spot.id, state.order.indexOf(spot.id)), words, facts, notes);
+    if (next) change(next);
+  };
 
   /** The print alone on white, as a clip or a photo for a story or a post. */
   const save = () => {
@@ -172,13 +182,17 @@ export function PrintResult({
   };
 
   return (
-    <section className={`od-ink od-result od-print${editing ? " is-editing" : ""}`} aria-label={spot.name[lang]} data-testid="od-print-result">
+    <section className="od-ink od-result od-print" aria-label={spot.name[lang]} data-testid="od-print-result">
       <OdLogo />
       <h1>{heading}</h1>
       <div className={`od-print-card${flipped ? " is-flipped" : ""}`} style={{ aspectRatio: `${VIEW_W} / ${VIEW_H}` }}>
         <div className="front" aria-hidden={flipped}>
           <canvas ref={canvasRef} width={VIEW_W * 1.5} height={VIEW_H * 1.5} role="img" aria-label={copy.shot} data-testid="od-photo-result" />
-          <button type="button" tabIndex={flipped ? -1 : 0} aria-label={`${copy.line}: ${text.replace(/\n/g, " ")}`} onClick={() => setEditing(true)} data-testid="od-print-line" />
+{editing ? (
+            <OwnWords text={text} lang={lang} onType={(typed) => change(withOwn(notes, key, typed))} />
+          ) : (
+            <button type="button" tabIndex={flipped ? -1 : 0} aria-label={`${copy.edit}: ${text.replace(/\n/g, " ")}`} onClick={() => setEditing(true)} data-testid="od-print-line" />
+          )}
         </div>
         <div className="back" aria-hidden={!flipped}>
           {getAnimal(spot.id) ? (
@@ -190,21 +204,19 @@ export function PrintResult({
       </div>
       {notice ? <p role="status">{notice}</p> : null}
       {editing ? (
-        <CaptionPicker
-          stop={spot.id}
-          choices={captionChoices(captionSpot(spot.id, state.order.indexOf(spot.id)), words, facts, notes, lang)}
-          picked={word?.id ?? null}
-          own={notes.own[key]?.[0] ?? null}
-          lang={lang}
-          onPick={(id) => change(withLine(notes, key, id))}
-          onOwn={(typed) => change(withOwn(notes, key, typed))}
-          onClose={() => setEditing(false)}
-        />
+        <div className="od-print-own">
+          <OdPill className="is-ink" onClick={() => setEditing(false)} data-testid="od-print-done">
+            {copy.done}
+          </OdPill>
+        </div>
       ) : (
         <>
           <div className="od-wrap-tools">
-            <button type="button" onClick={() => setEditing(true)} disabled={flipped} data-testid="od-print-swap">
+            <button type="button" onClick={swap} disabled={flipped} data-testid="od-print-swap">
               {copy.line}
+            </button>
+            <button type="button" onClick={() => setEditing(true)} disabled={flipped} data-testid="od-print-edit">
+              {copy.edit}
             </button>
             <button type="button" onClick={() => setFlipped((on) => !on)} data-testid="od-print-flip">
               {flipped ? copy.front : copy.flip}
