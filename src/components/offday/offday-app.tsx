@@ -8,6 +8,7 @@ import { STICKER_SCATTER } from "@/data/offday/stickers";
 import { computeTour } from "@/features/offday/wrapped/tour";
 import { OFFDAY_BYPASS_MANDATORY_LOGIN } from "@/lib/offday/auth-access";
 import { WRAPPED_PATH } from "@/lib/offday/map";
+import { useVariantBase } from "@/lib/variant-base";
 import { syncMedia } from "@/lib/offday/media-sync";
 import { pilotLog } from "@/lib/offday/pilot-track";
 import { clearShots } from "@/lib/offday/shots-store";
@@ -69,6 +70,7 @@ export function OffDayApp() {
   const [lang, setLang] = useLang();
   const t: T = (text) => text[lang];
   const router = useRouter();
+  const base = useVariantBase();
   const [state, setState] = useState<OffdayState>(emptyState);
   const [screen, setScreen] = useState<Screen>({ name: "loading" });
   const [signInError, setSignInError] = useState<string | null>(null);
@@ -227,7 +229,7 @@ export function OffDayApp() {
       } else setScreen({ name: "map" });
       return;
     }
-    const res = await signInWithGoogle("/?step=map");
+    const res = await signInWithGoogle(`${base || "/"}?step=map`);
     if (!res.ok) {
       setSignInError(res.error ?? "error");
       pilotLog("login_stall", { step: "login", payload: { message: String(res.error ?? "error").slice(0, 80) } });
@@ -261,7 +263,7 @@ export function OffDayApp() {
           avatarUrl={isAuthenticated ? user?.avatarUrl ?? null : null}
           t={t}
           onBack={() => setScreen(state.user || OFFDAY_BYPASS_MANDATORY_LOGIN ? { name: "map" } : { name: "login" })}
-          onRecap={() => router.push(WRAPPED_PATH)}
+          onRecap={() => router.push(`${base}${WRAPPED_PATH}`)}
           onSignOut={
             state.user
               ? () => {
@@ -343,13 +345,13 @@ export function OffDayApp() {
           walk={walk}
           lang={lang}
           onMap={(to) => setScreen({ name: "map", to })}
-          onOpen={() => router.push(WRAPPED_PATH)}
+          onOpen={() => router.push(`${base}${WRAPPED_PATH}`)}
           onFinals={() => setScreen({ name: "finals" })}
         />
       );
       break;
     case "finals":
-      content = <FinalsScreen state={state} walk={walk} lang={lang} onAlbum={() => router.push(WRAPPED_PATH)} onNext={() => setScreen({ name: "map" })} />;
+      content = <FinalsScreen state={state} walk={walk} lang={lang} onAlbum={() => router.push(`${base}${WRAPPED_PATH}`)} onNext={() => setScreen({ name: "map" })} />;
       break;
     case "login":
       content = (
@@ -377,7 +379,7 @@ export function OffDayApp() {
           track={track}
           onProfile={() => setScreen({ name: "profile" })}
           onVisited={(id) => update((s) => ({ ...s, visited: { ...s.visited, [id]: new Date().toISOString() } }))}
-          onFinish={() => router.push(WRAPPED_PATH)}
+          onFinish={() => router.push(`${base}${WRAPPED_PATH}`)}
         />
       );
       break;

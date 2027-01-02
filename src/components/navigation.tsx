@@ -20,7 +20,11 @@ export function NavigationShell({ children }: { children: React.ReactNode }) {
     (pathname?.startsWith("/b2b") ?? false) ||
     pathname === "/taptap" ||
     pathname === "/wrapped" ||
-    (pathname?.startsWith("/offday") ?? false);
+    (pathname?.startsWith("/offday") ?? false) ||
+    pathname === "/op1" ||
+    pathname === "/op2" ||
+    (pathname?.startsWith("/op1/") ?? false) ||
+    (pathname?.startsWith("/op2/") ?? false);
 
   const navItems = [
     {

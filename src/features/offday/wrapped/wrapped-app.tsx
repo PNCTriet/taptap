@@ -1,6 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { useVariantBase } from "@/lib/variant-base";
 import { useEffect, useMemo, useState } from "react";
 import { OdLang } from "@/components/offday/ink";
 import { useLang } from "@/components/offday/use-lang";
@@ -33,6 +34,7 @@ export function WrappedApp() {
   const [language, setLanguage] = useLang();
   const copy = wrappedCopy(language);
   const router = useRouter();
+  const base = useVariantBase();
   const [state, setState] = useState<OffdayState | null>(null);
   const [demo, setDemo] = useState(false);
   const [screen, setScreen] = useState<ScreenId>("carousel");
@@ -75,8 +77,8 @@ export function WrappedApp() {
   }, [state, live]);
 
   const tour = useMemo(() => (state ? computeTour(state, live) : null), [state, live]);
-  const toMap = () => router.push("/?step=map");
-  const toProfile = () => router.push("/?step=profile");
+  const toMap = () => router.push(`${base || "/"}?step=map`);
+  const toProfile = () => router.push(`${base || "/"}?step=profile`);
   const openDownload = () => {
     if (screen !== "carousel") setDownload(KIND[screen]);
   };
