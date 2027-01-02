@@ -6,6 +6,8 @@ import { useExplorer } from "@/context/explorer-context";
 import { ANIMALS, FIRST_ANIMAL, MEMORIAL_ANIMAL, getAnimal } from "@/variants/op2/data/offday/animals";
 import { WRAPPED_PATH } from "@/variants/op2/lib/offday/map";
 import { useVariantBase } from "@/lib/variant-base";
+import { pilotLog } from "@/lib/offday/pilot-track";
+import { OFFDAY_BYPASS_MANDATORY_LOGIN } from "@/lib/offday/auth-access";
 import { syncMedia } from "@/variants/op2/lib/offday/media-sync";
 import { emptyState, loadState, resetState, saveState, withDrawing, type OffdayDrawing, type OffdayState } from "@/variants/op2/lib/offday/state";
 import { IntroScreen, StoryScreen, markStorySeen } from "./intro";
@@ -56,7 +58,11 @@ export function OffDayApp() {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const resetting = params.has("reset");
-    const loaded = resetting ? resetState() : loadState();
+    let loaded = resetting ? resetState() : loadState();
+    if (OFFDAY_BYPASS_MANDATORY_LOGIN && !loaded.user) {
+      loaded = { ...loaded, user: GUEST };
+      saveState(loaded);
+    }
     if (resetting) {
       markStorySeen(false);
       resetTrack();
@@ -64,7 +70,9 @@ export function OffDayApp() {
     setState(loaded);
     const tag = getAnimal(params.get("tag"));
     let next: Screen;
-    if (tag) next = { name: "draw", animalId: tag.id, runId: Date.now() };
+    if (tag) {
+      next = { name: "draw", animalId: tag.id, runId: Date.now() };
+    }
     else if (params.get("auth_error")) {
       next = { name: "login" };
       setSignInError("callback_failed");
@@ -116,9 +124,25 @@ export function OffDayApp() {
     window.scrollTo(0, 0);
   }, [screen]);
 
+  useEffect(() => {
+    if (screen.name === "map") pilotLog("map_open", { step: "map" });
+    if (screen.name === "login") pilotLog("login_shown", { step: "login" });
+    if (screen.name === "draw") pilotLog("station_enter", { stationId: screen.animalId, src: "unknown", step: "photo" });
+  }, [screen]);
+
+  useEffect(() => {
+    if (screen.name !== "login") return;
+    if (state.user || isAuthenticated) pilotLog("login_ok", { step: "login" });
+  }, [screen.name, state.user, isAuthenticated]);
+
   const onSubmit = useCallback(
     (animalId: string, drawing: OffdayDrawing) => {
       update((s) => withDrawing(s, animalId, drawing));
+      pilotLog("station_complete", {
+        stationId: animalId,
+        step: "result",
+        payload: { durationSec: drawing.durationSec, filterId: drawing.filterId ?? "" },
+      });
       setScreen({ name: "result", animalId });
     },
     [update]
@@ -141,7 +165,12 @@ export function OffDayApp() {
       return;
     }
     const res = await signInWithGoogle(`${base || "/"}?step=map`);
-    if (!res.ok) setSignInError(res.error ?? "error");
+    if (!res.ok) {
+      setSignInError(res.error ?? "error");
+      pilotLog("login_stall", { step: "login", payload: { message: String(res.error ?? "error").slice(0, 80) } });
+    } else {
+      pilotLog("login_ok", { step: "login" });
+    }
   };
 
   const dark = screen.name === "result" && screen.animalId === MEMORIAL_ANIMAL;
@@ -199,6 +228,7 @@ export function OffDayApp() {
           animalId={animal.id}
           animalName={animal.name}
           onCancel={() => {
+            pilotLog("station_leave", { stationId: animal.id, step: "photo" });
             if (state.order.length > 0 && (state.user || isAuthenticated)) setScreen({ name: "map" });
             else if (state.order.length > 0) setScreen({ name: "login" });
           }}

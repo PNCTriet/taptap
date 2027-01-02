@@ -76,7 +76,10 @@ export function pilotLog(
   extra: Omit<PilotEventInput, "id" | "type" | "t"> = {}
 ): void {
   if (typeof window === "undefined") return;
-  enqueueEvent({ id: newId(), type, t: Date.now(), ...extra });
+  // Side-by-side versions (/op1, /op2) share this logger: tag each event with the version it came from.
+  const variant = /^\/(op\d+)(\/|$)/.exec(window.location.pathname)?.[1];
+  const payload = variant ? { ...extra.payload, variant } : extra.payload;
+  enqueueEvent({ id: newId(), type, t: Date.now(), ...extra, ...(payload ? { payload } : {}) });
   void flushNow();
 }
 
