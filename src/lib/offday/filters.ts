@@ -6,9 +6,13 @@
  */
 import { ANIMAL_IDS, OFFDAY_INK, OFFDAY_YELLOW, maskSrc, outlineSrc, stickerSrc } from "@/data/offday/stickers";
 
-export type PhotoMode = "frame" | "mask" | "scatter";
+import type { TemplateId } from "./templates";
 
-export const PHOTO_MODES: PhotoMode[] = ["frame", "mask", "scatter"];
+export type FilterMode = "frame" | "mask" | "scatter";
+/** What the camera can make: an instant print for the wrap, the three filters, or the template this station opens. */
+export type PhotoMode = "print" | FilterMode | TemplateId;
+
+export const PHOTO_MODES: FilterMode[] = ["frame", "mask", "scatter"];
 
 function loadImg(src: string): Promise<HTMLImageElement | null> {
   return new Promise((resolve) => {
@@ -38,7 +42,7 @@ async function drawSticker(ctx: CanvasRenderingContext2D, id: string, x: number,
   ctx.restore();
 }
 
-export async function renderFilterShot(photoSrc: string, animalId: string, mode: PhotoMode): Promise<string> {
+export async function renderFilterShot(photoSrc: string, animalId: string, mode: FilterMode): Promise<string> {
   const photo = await loadImg(photoSrc);
   if (!photo) return photoSrc;
   const w = 1080;

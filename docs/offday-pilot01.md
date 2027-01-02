@@ -15,6 +15,16 @@ The server sets a long-lived httpOnly `tt_guest` cookie bound to that player. La
 
 Suggested split: P01–P05 group A, P06–P10 group B, half iPhone half Android.
 
+## What each group sees
+
+| | Group A | Group B |
+| :--- | :--- | :--- |
+| Camera | Frame, Cutout, Stickers | The same three, plus the station's template (photobooth, ticket or magazine cover), which opens first |
+| Recap | Map, collection, title | The swipeable wrap first, then map, collection, title |
+| Saving for Instagram | Recap download as before | Wrap and templates as moving MP4 clips or photos |
+
+The phone remembers the group from the player link, so station tags stay the same for everyone. A phone with no group sees the group B version. Opening another player link with `g=` switches it.
+
 ## Station links (NFC vs QR)
 
 Write these URLs onto the tags and printed QR codes. `src` is how the log tells NFC from QR.

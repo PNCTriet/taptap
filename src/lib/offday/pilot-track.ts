@@ -12,6 +12,7 @@ import {
   type PilotEventInput,
   type PilotEventType,
 } from "@/lib/offday/pilot";
+import { rememberPilotGroup } from "@/lib/offday/pilot-group";
 import { backoffMs, beaconBody, enqueueEvent, flushQueue, readQueue } from "@/lib/offday/pilot-queue";
 
 let started = false;
@@ -108,6 +109,8 @@ export async function bindPilotSession(search = window.location.search): Promise
       }),
     });
     bound = res.ok;
+    // The server knows the group when the link had none, or this browser forgot it.
+    if (res.ok) rememberPilotGroup(((await res.json().catch(() => null)) as { group?: unknown } | null)?.group);
     return bound;
   } catch {
     return false;
@@ -119,6 +122,7 @@ export function startPilotClient(): () => void {
   started = true;
 
   const captured = window.location.search;
+  rememberPilotGroup(new URLSearchParams(captured).get("g"));
   void bindPilotSession(captured).then((ok) => {
     if (!ok) return;
     const params = new URLSearchParams(captured);
