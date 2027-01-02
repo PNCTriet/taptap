@@ -75,7 +75,7 @@ describe("Off Day path graph", () => {
     expect(existsSync(join(process.cwd(), "src/app/(offday)/wrapped/page.tsx"))).toBe(true);
     expect(existsSync(join(process.cwd(), "src/app/(offday)/page.tsx"))).toBe(true);
     const app = readFileSync(join(process.cwd(), "src/components/offday/offday-app.tsx"), "utf8");
-    expect(app).toContain("router.push(WRAPPED_PATH)");
+    expect(app).toContain("router.push(`${base}${WRAPPED_PATH}`)");
   });
 
   it("has a single walking graph, and Wrapped routes over it", () => {
